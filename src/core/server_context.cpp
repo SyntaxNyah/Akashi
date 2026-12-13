@@ -25,6 +25,7 @@
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
+#include "core/backgrounds.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
@@ -36,6 +37,7 @@
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
+#include "core/music/music.h"
 #include "core/network_service.h"
 #include "core/permission_registry.h"
 #include "core/rule_actions.h"
@@ -503,6 +505,10 @@ void ServerContext::buildCore()
     m_services->registerService(std::shared_ptr<akashi::LogService>(m_log_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::TextFilterRegistry>(m_text_filter_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::RuleRegistry>(m_rule_registry, [](auto *) {}));
+    m_actions = new akashi::Actions(*m_world, m_player_directory, *m_rule_registry, *m_log_service, m_services);
+    m_music = std::make_unique<akashi::Music>(*m_actions, *m_world);
+    m_background_changes = std::make_unique<akashi::Backgrounds>(*this);
+    m_services->registerService(std::shared_ptr<akashi::Actions>(m_actions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::AuthenticatorRegistry>(m_authenticator_registry, [](auto *) {}));
     m_services->registerService(std::make_shared<akashi::CoreModerationService>(db_manager, this));
 }
@@ -2076,6 +2082,7 @@ void ServerContext::shutdown()
     delete m_auth_throttle;
     delete m_command_registry;
     delete m_permission_registry;
+    delete m_actions;
     delete m_rule_registry;
     delete m_text_filter_registry;
     delete m_server_settings;
@@ -2370,24 +2377,11 @@ void ServerContext::onJukeboxMusicListChanged(akashi::Area *f_area)
 
 void ServerContext::onJukeboxSongStarted(akashi::Area *f_area, const akashi::JukeboxSong &f_song)
 {
-    broadcast(ao2::MusicToClient{.song = f_song.real_name}.write(), f_area->id());
-
-    // A jukebox-driven change has no acting slot or session; the
-    // music_changed after rules still run so reactions fire, under the
-    // null actor, and no actor keys are stamped into this payload.
-    akashi::RuleContext l_ctx;
-    l_ctx.player_state_id = -1;
-    l_ctx.client_session_id = -1;
-    l_ctx.area_id = f_area->id();
-    l_ctx.floor_id = f_area->floorId();
-    l_ctx.services = services();
-    l_ctx.payload = {{QStringLiteral("song"), f_song.real_name}, {QStringLiteral("source"), QStringLiteral("jukebox")}};
-    const akashi::Floor *l_floor = floorById(f_area->floorId());
-    akashi::RuleRegistry::runAfter(akashi::AreaEvents::MusicChanged, l_ctx,
-                                   f_area->afterRules(),
-                                   l_floor ? l_floor->after_rules : QVector<akashi::AfterRuleEntry>{});
-    // The committed fact reaches the global observers here too.
-    m_rule_registry->notifyObservers(akashi::AreaEvents::MusicChanged, l_ctx);
+    const akashi::Song l_song{.song = f_song.real_name, .source = akashi::music::Source::Jukebox, .title = f_song.name};
+    const akashi::Outcome l_outcome = m_music->play(akashi::Actor::server(QStringLiteral("Jukebox")), f_area->id(), l_song);
+    if (!l_outcome.is_done) {
+        qCInfo(akashiServer).noquote() << "The jukebox could not play" << f_song.name << "in" << f_area->name() + ":" << l_outcome.text;
+    }
 }
 
 void ServerContext::onAreaAboutToBeRemoved(akashi::Area *f_area)

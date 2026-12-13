@@ -1,5 +1,6 @@
 #pragma once
 
+#include "akashi/action.h"
 #include "akashi/area_rule.h"
 #include "akashi/command_context.h"
 #include "akashi/command_shadow.h"
@@ -84,6 +85,25 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     bool removeGrant(const QString &f_permission, const Audience &f_audience);
     // Takes a permission away from everyone who carries the sanction.
     bool addSanctionMask(const QString &f_sanction_id, const QString &f_permission_id);
+
+    // --- "actions": what happens in an area ---
+    //
+    // Every action goes through the same steps, whoever starts it. The first
+    // four functions join one of them; a lower order runs earlier. They
+    // return false when the server has no action of that name.
+
+    // The actions this server knows, like "play_music".
+    QStringList actions() const;
+    bool addActionChange(const QString &f_action, int f_order, ActionChange f_function);
+    bool addActionCheck(const QString &f_action, int f_order, ActionCheck f_function);
+    bool addActionView(const QString &f_action, int f_order, ActionView f_function);
+    bool addActionDone(const QString &f_action, int f_order, ActionDone f_function);
+    // Does something itself, under f_name or else the plugin's id. Values it
+    // leaves out keep their defaults. Returns why it was refused.
+    Refusal perform(const QString &f_action, int f_area_id, const QVariantMap &f_values, const QString &f_name = {});
+    // Does it as a player, in the area where they are. They need the permission
+    // and have to keep to the area rules, as if they did it themselves.
+    Refusal performFor(int f_client_id, const QString &f_action, const QVariantMap &f_values);
 
     // --- "rules": events and area rules ---
 

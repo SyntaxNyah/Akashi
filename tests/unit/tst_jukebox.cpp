@@ -124,10 +124,6 @@ class tst_Jukebox : public QObject
     void validateSongRejectsUnapprovedCdnUrl();
     void validateSongRejectsBadScheme();
 
-    // ── Music state ─────────────────────────────────────────────
-    void changeMusicStoresState();
-    void changeAmbienceEmitsSignal();
-
     // ── queueSong ───────────────────────────────────────────────
     void queueSongResolvesFromCatalog();
     void queueSongRejectsUnknownSong();
@@ -615,28 +611,6 @@ void tst_Jukebox::validateSongRejectsBadScheme()
 {
     const QStringList l_cdns = {"my.cdn.com"};
     QVERIFY(!Jukebox::validateSong("ftp://my.cdn.com/song.opus", l_cdns));
-}
-
-// ── Music state ─────────────────────────────────────────────────
-
-void tst_Jukebox::changeMusicStoresState()
-{
-    Jukebox l_jukebox;
-
-    l_jukebox.changeMusic("Pursuit.opus", "Phoenix");
-    QCOMPARE(l_jukebox.currentSong(), "Pursuit.opus");
-    QCOMPARE(l_jukebox.musicPlayedBy(), "Phoenix");
-}
-
-void tst_Jukebox::changeAmbienceEmitsSignal()
-{
-    Jukebox l_jukebox;
-    QSignalSpy l_spy(&l_jukebox, &Jukebox::ambienceChanged);
-
-    l_jukebox.changeAmbience("rain.opus");
-    QCOMPARE(l_jukebox.currentAmbience(), "rain.opus");
-    QCOMPARE(l_spy.size(), 1);
-    QCOMPARE(l_spy.at(0).at(0).toString(), "rain.opus");
 }
 
 // ── queueSong ───────────────────────────────────────────────────

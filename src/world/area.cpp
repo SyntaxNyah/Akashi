@@ -7,6 +7,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 
 namespace akashi {
 
@@ -46,23 +47,23 @@ Area::Area(const QString &f_settings_group, int f_id, int f_floor_id, int f_x,
     };
 
     f_areas_ini->beginGroup(f_settings_group);
-    m_settings.background = f_areas_ini->value("background", "gs4").toString();
-    m_settings.protected_area = f_areas_ini->value("protected_area", "false").toBool();
-    m_settings.iniswap_allowed = f_areas_ini->value("iniswap_allowed", "true").toBool();
-    m_settings.background_locked = f_areas_ini->value("bg_locked", "false").toBool();
-    m_evidence_store.setAccess(l_access_from_string(f_areas_ini->value("evidence_mod", "ffa").toString()));
-    m_settings.blankposting_allowed = f_areas_ini->value("blankposting_allowed", "true").toBool();
-    m_settings.area_message = f_areas_ini->value("area_message").toString();
-    m_settings.send_area_message_on_join = f_areas_ini->value("send_area_message_on_join", false).toBool();
-    m_settings.force_immediate = f_areas_ini->value("force_immediate", "false").toBool();
-    m_settings.music_allowed = f_areas_ini->value("toggle_music", "true").toBool();
-    m_settings.shownames_allowed = f_areas_ini->value("shownames_allowed", "true").toBool();
-    m_settings.ignore_background_list = f_areas_ini->value("ignore_bglist", "false").toBool();
-    m_settings.jukebox_enabled = f_areas_ini->value("jukebox_enabled", "false").toBool();
-    m_settings.play_command_enabled = f_areas_ini->value("playcmd_enabled", "false").toBool();
-    m_settings.wtce_allowed = f_areas_ini->value("wtce_enabled", "true").toBool();
-    m_settings.shouts_allowed = f_areas_ini->value("shouts_enabled", "true").toBool();
-    m_settings.medieval_mode = f_areas_ini->value("medieval_mode", "false").toBool();
+    m_state.settings.background = f_areas_ini->value("background", "gs4").toString();
+    m_state.settings.protected_area = f_areas_ini->value("protected_area", "false").toBool();
+    m_state.settings.iniswap_allowed = f_areas_ini->value("iniswap_allowed", "true").toBool();
+    m_state.settings.background_locked = f_areas_ini->value("bg_locked", "false").toBool();
+    m_state.evidence_store.setAccess(l_access_from_string(f_areas_ini->value("evidence_mod", "ffa").toString()));
+    m_state.settings.blankposting_allowed = f_areas_ini->value("blankposting_allowed", "true").toBool();
+    m_state.settings.area_message = f_areas_ini->value("area_message").toString();
+    m_state.settings.send_area_message_on_join = f_areas_ini->value("send_area_message_on_join", false).toBool();
+    m_state.settings.force_immediate = f_areas_ini->value("force_immediate", "false").toBool();
+    m_state.settings.music_allowed = f_areas_ini->value("toggle_music", "true").toBool();
+    m_state.settings.shownames_allowed = f_areas_ini->value("shownames_allowed", "true").toBool();
+    m_state.settings.ignore_background_list = f_areas_ini->value("ignore_bglist", "false").toBool();
+    m_state.settings.jukebox_enabled = f_areas_ini->value("jukebox_enabled", "false").toBool();
+    m_state.settings.play_command_enabled = f_areas_ini->value("playcmd_enabled", "false").toBool();
+    m_state.settings.wtce_allowed = f_areas_ini->value("wtce_enabled", "true").toBool();
+    m_state.settings.shouts_allowed = f_areas_ini->value("shouts_enabled", "true").toBool();
+    m_state.settings.medieval_mode = f_areas_ini->value("medieval_mode", "false").toBool();
     f_areas_ini->endGroup();
 
     setupComponents();
@@ -74,12 +75,6 @@ void Area::setupComponents()
         m_timers.append(new QTimer(this));
     }
     m_jukebox = new Jukebox(this);
-    connect(m_jukebox, &Jukebox::songStarted, this, &Area::onJukeboxSongStarted);
-}
-
-void Area::onJukeboxSongStarted(const JukeboxSong &f_song)
-{
-    m_jukebox->changeMusic(f_song.name, QStringLiteral("Jukebox"));
 }
 
 void Area::addPlayer(int f_player_id)
@@ -169,7 +164,7 @@ Area::OwnerRemoval Area::removeOwner(int f_player_id)
     Q_EMIT ownersChanged();
     uninvite(f_player_id);
 
-    if (m_owners.isEmpty() && m_lock_state != LockState::Free) {
+    if (m_owners.isEmpty() && m_state.lock_state != LockState::Free) {
         setLockState(LockState::Free);
         return OwnerRemoval::RemovedAndUnlocked;
     }
@@ -192,18 +187,29 @@ bool Area::uninvite(int f_player_id)
 
 void Area::setLockState(LockState f_state)
 {
-    if (f_state != m_lock_state) {
-        m_lock_state = f_state;
-        Q_EMIT lockStateChanged(m_lock_state);
+    if (f_state != m_state.lock_state) {
+        m_state.lock_state = f_state;
+        Q_EMIT lockStateChanged(m_state.lock_state);
+    }
+}
+
+void Area::restore(const State &f_state)
+{
+    const State l_now = std::exchange(m_state, f_state);
+    if (l_now.lock_state != m_state.lock_state) {
+        Q_EMIT lockStateChanged(m_state.lock_state);
+    }
+    if (l_now.status != m_state.status) {
+        Q_EMIT statusChanged(m_state.status);
     }
 }
 
 void Area::setStatus(const QString &f_status)
 {
     const QString l_status = f_status.left(30);
-    if (l_status != m_status) {
-        m_status = l_status;
-        Q_EMIT statusChanged(m_status);
+    if (l_status != m_state.status) {
+        m_state.status = l_status;
+        Q_EMIT statusChanged(m_state.status);
     }
 }
 
@@ -237,78 +243,49 @@ bool Area::changeStatus(const QString &f_name)
 
 int Area::evidenceIndexByVisibleIndex(int f_visible_index, const QString &f_client_pos, bool f_is_cm) const
 {
-    return m_evidence_store.itemIndexByVisibleIndex(f_visible_index, f_is_cm, f_client_pos);
+    return m_state.evidence_store.itemIndexByVisibleIndex(f_visible_index, f_is_cm, f_client_pos);
 }
 
 int Area::visibleIndexByEvidenceIndex(int f_evidence_index, const QString &f_client_pos, bool f_is_cm) const
 {
-    return m_evidence_store.visibleIndexByItemIndex(f_evidence_index, f_is_cm, f_client_pos);
+    return m_state.evidence_store.visibleIndexByItemIndex(f_evidence_index, f_is_cm, f_client_pos);
 }
 
 QList<Evidence> Area::visibleEvidence(bool f_can_see_hidden, const QString &f_side) const
 {
-    return m_evidence_store.visibleItems(f_can_see_hidden, f_side);
-}
-
-QString Area::currentMusic() const
-{
-    return m_jukebox->currentSong();
-}
-
-QString Area::currentAmbience() const
-{
-    return m_jukebox->currentAmbience();
-}
-
-QString Area::musicPlayerBy() const
-{
-    return m_jukebox->musicPlayedBy();
-}
-
-void Area::setMusicPlayedBy(const QString &f_music_player)
-{
-    m_jukebox->changeMusic(m_jukebox->currentSong(), f_music_player);
-}
-
-void Area::setCurrentMusic(const QString &f_current_song)
-{
-    m_jukebox->changeMusic(f_current_song, m_jukebox->musicPlayedBy());
+    return m_state.evidence_store.visibleItems(f_can_see_hidden, f_side);
 }
 
 void Area::changeMusic(const QString &f_source, const QString &f_new_song)
 {
-    m_jukebox->changeMusic(f_new_song, f_source);
-}
-
-void Area::changeAmbience(const QString &f_new_song)
-{
-    m_jukebox->changeAmbience(f_new_song);
+    m_state.music = f_new_song;
+    m_state.music_played_by = f_source;
 }
 
 void Area::changeHP(Side f_side, int f_new_hp)
 {
     if (f_side == Side::DEFENCE) {
-        m_def_hp = std::clamp(f_new_hp, 0, 10);
+        m_state.def_hp = std::clamp(f_new_hp, 0, 10);
     }
     else if (f_side == Side::PROSECUTOR) {
-        m_pro_hp = std::clamp(f_new_hp, 0, 10);
+        m_state.pro_hp = std::clamp(f_new_hp, 0, 10);
     }
 }
 
 void Area::appendJudgelog(const QString &f_new_log)
 {
-    if (m_judgelog.size() == 10) {
-        m_judgelog.removeFirst();
+    if (m_state.judgelog.size() == 10) {
+        m_state.judgelog.removeFirst();
     }
-    m_judgelog.append(f_new_log);
+    m_state.judgelog.append(f_new_log);
 }
 
 bool Area::addNotecard(const QString &f_owner, const QString &f_notecard)
 {
-    m_notecards[f_owner] = f_notecard;
+    m_state.notecards[f_owner] = f_notecard;
 
     if (f_notecard.isNull()) {
-        m_notecards.remove(f_owner);
+        m_state.notecards.remove(f_owner);
         return false;
     }
     return true;
@@ -317,23 +294,23 @@ bool Area::addNotecard(const QString &f_owner, const QString &f_notecard)
 QStringList Area::takeNotecards()
 {
     QStringList l_notecards;
-    for (auto l_it = m_notecards.constBegin(); l_it != m_notecards.constEnd(); ++l_it) {
+    for (auto l_it = m_state.notecards.constBegin(); l_it != m_state.notecards.constEnd(); ++l_it) {
         l_notecards << l_it.key() << ": " << l_it.value() << "\n";
     }
 
-    m_notecards.clear();
+    m_state.notecards.clear();
     return l_notecards;
 }
 
 QString Area::areaMessage() const
 {
-    return m_settings.area_message.isEmpty() ? QStringLiteral("No area message set.") : m_settings.area_message;
+    return m_state.settings.area_message.isEmpty() ? QStringLiteral("No area message set.") : m_state.settings.area_message;
 }
 
 void Area::toggleJukebox()
 {
-    m_settings.jukebox_enabled = !m_settings.jukebox_enabled;
-    if (m_settings.jukebox_enabled) {
+    m_state.settings.jukebox_enabled = !m_state.settings.jukebox_enabled;
+    if (m_state.settings.jukebox_enabled) {
         m_jukebox->start();
     }
     else {

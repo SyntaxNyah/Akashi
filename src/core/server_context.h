@@ -67,6 +67,9 @@ class DatabaseService;
 class LogService;
 class DiscordHook;
 class PacketService;
+class Actions;
+class Backgrounds;
+class Music;
 class RuleRegistry;
 class Scheduler;
 class TextFilterRegistry;
@@ -571,6 +574,11 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
     akashi::TextFilterRegistry *textFilterRegistry() const;
 
+    // Everything that happens in an area goes through this.
+    akashi::Actions *actions() const { return m_actions; }
+    akashi::Music *music() const { return m_music.get(); }
+    akashi::Backgrounds *backgroundChanges() const { return m_background_changes.get(); }
+
     akashi::RuleRegistry *ruleRegistry() const;
 
     akashi::World *world() const;
@@ -822,6 +830,9 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::PermissionRegistry *m_permission_registry = nullptr;
     akashi::AuthThrottle *m_auth_throttle = nullptr;
     akashi::RuleRegistry *m_rule_registry = nullptr;
+    akashi::Actions *m_actions = nullptr;
+    std::unique_ptr<akashi::Music> m_music;
+    std::unique_ptr<akashi::Backgrounds> m_background_changes;
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;
     akashi::AuthenticatorRegistry *m_authenticator_registry = nullptr;
 

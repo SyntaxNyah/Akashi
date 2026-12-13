@@ -1,5 +1,6 @@
 #pragma once
 
+#include "akashi/action.h"
 #include "akashi_core_export.h"
 #include "connection/connection.h"
 #include "core/command_service.h"
@@ -316,21 +317,15 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QStringList applyTestimony(const QStringList &f_fields) override;
     void broadcastIc(const QStringList &f_fields, int f_evidence_index) override;
     bool hasSong(const QString &f_name) const override;
-    bool isDjBlocked() const override;
-    std::optional<QString> playMusic(const QString &f_song, MusicSource f_source, int f_char_id, int f_effects) override;
-    // The ambience verb; commands are its only doors, so it lives off the
-    // packet context. The source is PlayCommand or Background.
-    std::optional<QString> playAmbience(const QString &f_song, MusicSource f_source);
+    void pickSong(const QString &f_entry, int f_effects) override;
+    // Who this is, for an action.
+    Actor actor() const;
 
-    // The scene verbs below are command-only doors like playAmbience: each
+    // The scene verbs below are command-only doors: each
     // owns its rules, the mutation and the broadcasts, and returns the
     // refusal reason or nothing when done.
 
-    // Background: rules, the list validation, the BN broadcast, the
-    // background's ambience through playAmbience, and the area notice.
-    std::optional<QString> changeBackground(const QString &f_background);
-
-    // The background side, checked by the same background rules.
+    // The background side, checked by the same rules as the background.
     std::optional<QString> changeBackgroundSide(const QString &f_side);
 
     // Status: validates against the known names, then rules, the commit

@@ -50,6 +50,13 @@ configure_file(src/core/softwareinformation.h.in softwareinformation.h)
 # plugins that use the server's internals can reach; src/shared is a library
 # of its own for what every layer needs. Everything else in src/ is private to the core build.
 set(AKASHI_SOURCES
+  src/include/akashi/action.h
+  src/core/actions.cpp
+  src/core/include/core/actions.h
+  src/core/backgrounds.cpp
+  src/core/backgrounds.h
+  src/core/music/music.cpp
+  src/core/music/music.h
   src/core/include/core/config_service.h
   src/core/log_service.cpp
   src/core/include/core/log_service.h

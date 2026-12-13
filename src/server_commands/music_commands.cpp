@@ -5,6 +5,7 @@
 #include "akashi/permissions.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
+#include "core/music/music.h"
 #include "core/server_context.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
@@ -16,39 +17,23 @@ void cmdPlay(CommandContext &f_context)
 {
     QString l_song = f_context.arguments().join(" ");
     akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    if (l_self->isDjBlocked()) {
-        f_context.reply("You are blocked from changing the music.");
-        return;
-    }
-    if (l_song == "sin.mp3") {
+    if (l_song == "sin.mp3" && l_self->canPerform(akashi::permission::change_music)) {
         l_self->closeSocket();
         return;
     }
-    if (l_song.contains('/') && !akashi::Jukebox::validateSong(l_song, f_context.server()->cdnList())) {
-        f_context.reply("The song you tried to play is not from an approved CDN.");
-        return;
-    }
-    // Free play is checked by the check_free_play floor rule.
-    if (auto l_refusal = l_self->playMusic(l_song, akashi::MusicSource::PlayCommand, -1, 0)) {
-        f_context.reply(*l_refusal);
+    const Outcome l_outcome = f_context.server()->music()->play(l_self->actor(), f_context.areaId(), {l_song, music::Source::Play});
+    if (!l_outcome.text.isEmpty()) {
+        f_context.reply(l_outcome.text);
     }
 }
 
 void cmdPlayAmbience(CommandContext &f_context)
 {
     akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    if (l_self->isDjBlocked()) {
-        f_context.reply("You are blocked from changing the ambience.");
-        return;
-    }
-    QString l_song = f_context.arguments().join(" ");
-    if (l_song.contains('/') && !akashi::Jukebox::validateSong(l_song, f_context.server()->cdnList())) {
-        f_context.reply("The song you tried to play is not from an approved CDN.");
-        return;
-    }
-    // Free play is checked by the check_free_play floor rule.
-    if (auto l_refusal = l_self->playAmbience(l_song, akashi::MusicSource::PlayCommand)) {
-        f_context.reply(*l_refusal);
+    const QString l_song = f_context.arguments().join(" ");
+    const Outcome l_outcome = f_context.server()->music()->playAmbience(l_self->actor(), f_context.areaId(), {l_song, music::Source::Play});
+    if (!l_outcome.text.isEmpty()) {
+        f_context.reply(l_outcome.text);
     }
 }
 

@@ -12,6 +12,7 @@
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/log_service.h"
+#include "core/music/music.h"
 #include "core/permission_registry.h"
 #include "core/player_state_observer.h"
 #include "core/server_context.h"
@@ -1396,107 +1397,33 @@ bool ClientSession::hasSong(const QString &f_name) const
     return m_server->areaById(areaId())->jukebox()->hasSong(f_name);
 }
 
-bool ClientSession::isDjBlocked() const
+Actor ClientSession::actor() const
 {
-    return !canPerform(permission::change_music);
+    return {.client_id = clientId(),
+            .player_id = player()->id(),
+            .character_id = m_server->characterId(character()),
+            .character = character(),
+            .showname = characterName(),
+            .ooc_name = name(),
+            .ipid = session_ipid};
 }
 
-std::optional<QString> ClientSession::playMusic(const QString &f_song, akashi::MusicSource f_source, int f_char_id, int f_effects)
+void ClientSession::pickSong(const QString &f_entry, int f_effects)
 {
-    const QString l_source = akashi::musicSourceName(f_source);
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::MusicChanged, {{QStringLiteral("song"), f_song}, {QStringLiteral("source"), l_source}})) {
-        return l_rule_block;
+    const akashi::Area *l_area = m_server->areaById(areaId());
+    // A category on the list has no file extension; picking one stops the music.
+    const QString l_song = f_entry.contains(QLatin1Char('.')) ? f_entry : ao2::STOP_MUSIC;
+    if (l_area->isJukeboxEnabled()) {
+        sendServerMessage(m_server->music()->request(actor(), areaId(), {l_song, music::Source::List}).text);
+        return;
     }
-
-    QString l_song = f_song;
-    // A category on the list has no file extension; picking one stops the
-    // music.
-    if (f_source == akashi::MusicSource::List && !l_song.contains(QStringLiteral("."))) {
-        l_song = ao2::STOP_MUSIC;
+    // A name on the list may stand for another file.
+    const auto l_info = l_area->jukebox()->songInfo(l_song);
+    const Song l_play{.song = l_info ? l_info->real_name : l_song, .source = music::Source::List, .effects = f_effects};
+    const Outcome l_outcome = m_server->music()->play(actor(), areaId(), l_play);
+    if (!l_outcome.text.isEmpty()) {
+        sendServerMessage(l_outcome.text);
     }
-
-    akashi::Area *l_area = m_server->areaById(areaId());
-
-    // The jukebox intercepts list picks. The queue's answer is feedback to
-    // the requester, not a refusal.
-    if (f_source == akashi::MusicSource::List && l_area->isJukeboxEnabled()) {
-        sendServerMessage(l_area->jukebox()->queueSong(clientId(), l_song));
-        return std::nullopt;
-    }
-
-    // A list name may be an alias for the real file.
-    if (f_source == akashi::MusicSource::List && l_song != ao2::STOP_MUSIC) {
-        if (const auto l_info = l_area->jukebox()->songInfo(l_song)) {
-            l_song = l_info->real_name;
-        }
-    }
-
-    m_server->logService()->log({.type = log_type::Music,
-                                 .area = l_area->name(),
-                                 .char_name = character() + " " + characterName(),
-                                 .ooc_name = name(),
-                                 .ipid = session_ipid,
-                                 .message = l_song});
-
-    // An empty showname would show as "played by ." in /currentmusic.
-    l_area->changeMusic(characterName().isEmpty() ? character() : characterName(), l_song);
-
-    // The music list echoes the client's claimed character and effects, /play
-    // looks the character up and sends no effects.
-    ao2::MusicToClient l_music{.song = l_song, .showname = characterName(), .loops = true, .channel = 0};
-    if (f_source == akashi::MusicSource::List) {
-        l_music.character = f_char_id;
-        l_music.effects = f_effects;
-    }
-    else {
-        l_music.character = m_server->characterId(character());
-    }
-    broadcastArea(l_music.write());
-
-    runAfterRule(akashi::AreaEvents::MusicChanged, {{QStringLiteral("song"), l_song}, {QStringLiteral("source"), l_source}});
-    return std::nullopt;
-}
-
-std::optional<QString> ClientSession::playAmbience(const QString &f_song, akashi::MusicSource f_source)
-{
-    const QString l_source = akashi::musicSourceName(f_source);
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::AmbienceChanged, {{QStringLiteral("song"), f_song}, {QStringLiteral("source"), l_source}})) {
-        return l_rule_block;
-    }
-
-    m_server->areaById(areaId())->changeAmbience(f_song);
-    broadcastArea(ao2::MusicToClient{.song = f_song, .showname = characterName(), .loops = true, .channel = 1}.write());
-
-    runAfterRule(akashi::AreaEvents::AmbienceChanged, {{QStringLiteral("song"), f_song}, {QStringLiteral("source"), l_source}});
-    return std::nullopt;
-}
-
-std::optional<QString> ClientSession::changeBackground(const QString &f_background)
-{
-    const QVariantMap l_payload = {{QStringLiteral("background"), f_background}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::BackgroundChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    akashi::Area *l_area = m_server->areaById(areaId());
-    if (!m_server->backgrounds().contains(f_background, Qt::CaseInsensitive) && !l_area->ignoreBgList()) {
-        return QStringLiteral("Invalid background name.");
-    }
-
-    l_area->setBackground(f_background);
-    broadcastArea(ao2::BackgroundToClient{.background = f_background, .position = l_area->side()}.write());
-
-    // The background brings its own ambience; the ambience verb owns that
-    // change, so its rules see the source "background" and exactly one MC
-    // goes out. No configured song means silence.
-    const QString l_ambience = m_server->configStore()->settings("ambience")->value(f_background + "/ambience").toString();
-    if (auto l_refusal = playAmbience(l_ambience.isEmpty() ? QString(ao2::STOP_MUSIC) : l_ambience, akashi::MusicSource::Background)) {
-        sendServerMessage(*l_refusal);
-    }
-
-    runAfterRule(akashi::AreaEvents::BackgroundChanged, l_payload);
-    sendServerMessageArea(character() + " changed the background to " + f_background);
-    return std::nullopt;
 }
 
 std::optional<QString> ClientSession::changeBackgroundSide(const QString &f_side)

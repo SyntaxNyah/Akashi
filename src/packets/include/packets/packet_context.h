@@ -45,29 +45,6 @@ struct PairInfo
     bool paired = false;
 };
 
-// Which door a music or ambience change came through. Rules read it as the
-// payload's "source" value; List and PlayCommand are the music doors,
-// PlayCommand and Background the ambience doors.
-enum class MusicSource
-{
-    List,
-    PlayCommand,
-    Background,
-};
-
-inline QString musicSourceName(MusicSource f_source)
-{
-    switch (f_source) {
-    case MusicSource::List:
-        return QStringLiteral("list");
-    case MusicSource::PlayCommand:
-        return QStringLiteral("play");
-    case MusicSource::Background:
-        return QStringLiteral("background");
-    }
-    return QStringLiteral("list");
-}
-
 // Everything a packet handler may see and do. The connection implements it,
 // so handlers never depend on the server's concrete classes.
 class AKASHI_CORE_EXPORT PacketContext
@@ -171,13 +148,9 @@ class AKASHI_CORE_EXPORT PacketContext
 
     // Music.
     virtual bool hasSong(const QString &f_name) const = 0;
-    virtual bool isDjBlocked() const = 0;
-    // The music verb: rules, jukebox interception, alias resolution, the
-    // area mutation and the MC broadcast. The list door passes the client's
-    // claimed character id and effects; /play leaves them empty. Returns
-    // the refusal reason, or nothing when the change (or jukebox queue
-    // feedback) went through.
-    virtual std::optional<QString> playMusic(const QString &f_song, MusicSource f_source, int f_char_id, int f_effects) = 0;
+    // Plays the entry of the music list, or asks the jukebox for it, and tells
+    // the client when that is refused.
+    virtual void pickSong(const QString &f_entry, int f_effects) = 0;
 
     // Judge controls.
     virtual bool isWtceBlocked() const = 0;

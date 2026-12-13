@@ -259,11 +259,9 @@ class FakeContext : public akashi::PacketContext
         calls.append("broadcastIc");
     }
 
-    bool dj_blocked = false;
     bool wtce_blocked = false;
     bool wtce_ready = true;
     // A set refusal makes the matching verb refuse like a rule block.
-    QString music_refusal;
     QString wtce_refusal;
     QString penalty_refusal;
     QList<akashi::Packet> area_broadcasts;
@@ -279,14 +277,9 @@ class FakeContext : public akashi::PacketContext
     QList<FloorArea> floor_areas = {{0, 0, 0}, {0, 1, 1}};
 
     bool hasSong(const QString &f_name) const override { return music_name_list.contains(f_name); }
-    bool isDjBlocked() const override { return dj_blocked; }
-
-    std::optional<QString> playMusic(const QString &f_song, akashi::MusicSource f_source, int f_char_id, int f_effects) override
+    void pickSong(const QString &f_entry, int f_effects) override
     {
-        calls.append("playMusic:" + f_song + "|" + akashi::musicSourceName(f_source) + "|" + QString::number(f_char_id) + "|" + QString::number(f_effects));
-        if (!music_refusal.isEmpty())
-            return music_refusal;
-        return std::nullopt;
+        calls.append("pickSong:" + f_entry + "|" + QString::number(f_effects));
     }
 
     bool isWtceBlocked() const override { return wtce_blocked; }

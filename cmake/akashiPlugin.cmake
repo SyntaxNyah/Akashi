@@ -34,6 +34,10 @@ function(akashi_add_plugin name)
             file(REMOVE ${CMAKE_CURRENT_BINARY_DIR}/${name}_autogen/timestamp)
             file(WRITE ${_stamp} "${_headers_hash}")
         endif()
+        # What moc writes is only noticed by the next build, so the objects
+        # depend on the hash themselves.
+        set_property(SOURCE ${PLUGIN_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/${name}_autogen/mocs_compilation.cpp
+            APPEND PROPERTY OBJECT_DEPENDS ${_stamp})
         if(NOT AKASHI_NO_INTERNALS_WARNING)
             message(WARNING "${name} uses the server's internals. They can change with any server "
                 "build, so it has to be rebuilt with every server and may need changes to compile. "

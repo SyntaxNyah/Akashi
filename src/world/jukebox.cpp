@@ -265,35 +265,6 @@ bool Jukebox::validateSong(const QString &f_name, const QStringList &f_cdns)
     return false;
 }
 
-// ── Music state ──────────────────────────────────────────────────
-
-QString Jukebox::currentSong() const
-{
-    return m_current_song;
-}
-
-QString Jukebox::currentAmbience() const
-{
-    return m_current_ambience;
-}
-
-QString Jukebox::musicPlayedBy() const
-{
-    return m_played_by;
-}
-
-void Jukebox::changeMusic(const QString &f_song, const QString &f_played_by)
-{
-    m_current_song = f_song;
-    m_played_by = f_played_by;
-}
-
-void Jukebox::changeAmbience(const QString &f_song)
-{
-    m_current_ambience = f_song;
-    Q_EMIT ambienceChanged(f_song);
-}
-
 // ── Playback engine ──────────────────────────────────────────────
 
 bool Jukebox::isPlaying() const

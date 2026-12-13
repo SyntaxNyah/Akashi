@@ -1,6 +1,7 @@
 # Unit tests. Each test runs in its own folder with a copy of the config fixtures.
 set(UNIT_TESTS
     acl_roles_handler
+    actions
     area
     config_loading
     databaseservice

@@ -63,6 +63,7 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
 
     // The floor-wide music catalog every jukebox layers its customs on.
     Floor &defaultFloor() { return m_default_floor; }
+    const Floor &defaultFloor() const { return m_default_floor; }
 
     // --- Building and config ---
 

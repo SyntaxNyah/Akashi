@@ -1,0 +1,6 @@
+{
+    "id": "akashi.play-once",
+    "version": "1.0.0",
+    "about": "Adds /play_once, a song that does not loop. Shows how a plugin starts an action for a player.",
+    "uses": ["actions", "commands"]
+}

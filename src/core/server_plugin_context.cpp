@@ -2,6 +2,8 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
+#include "core/actions.h"
+#include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/console_menu.h"
 #include "core/database_service.h"
@@ -43,6 +45,7 @@ bool ServerPluginContext::log(const LogEvent &f_event)
 QStringList ServerPluginContext::features()
 {
     return {
+        QStringLiteral("actions"),
         QStringLiteral("all-databases"),
         QStringLiteral("commands"),
         QStringLiteral("console"),
@@ -180,6 +183,73 @@ bool ServerPluginContext::addSanctionMask(const QString &f_sanction_id, const QS
     }
     const auto l_permissions = server<PermissionRegistry>("akashi.permissions");
     return l_permissions && l_permissions->registerSanctionMask(f_sanction_id, f_permission_id, pluginId());
+}
+
+QStringList ServerPluginContext::actions() const
+{
+    const auto l_actions = server<Actions>("akashi.actions");
+    return l_actions ? l_actions->names() : QStringList();
+}
+
+bool ServerPluginContext::addActionChange(const QString &f_action, int f_order, ActionChange f_function)
+{
+    if (!allows(QStringLiteral("actions"), QStringLiteral("change the action ") + f_action)) {
+        return false;
+    }
+    const auto l_actions = server<Actions>("akashi.actions");
+    return l_actions && l_actions->addChange(f_action, f_order, std::move(f_function), pluginId());
+}
+
+bool ServerPluginContext::addActionCheck(const QString &f_action, int f_order, ActionCheck f_function)
+{
+    if (!allows(QStringLiteral("actions"), QStringLiteral("check the action ") + f_action)) {
+        return false;
+    }
+    const auto l_actions = server<Actions>("akashi.actions");
+    return l_actions && l_actions->addCheck(f_action, f_order, std::move(f_function), pluginId());
+}
+
+bool ServerPluginContext::addActionView(const QString &f_action, int f_order, ActionView f_function)
+{
+    if (!allows(QStringLiteral("actions"), QStringLiteral("change the view of the action ") + f_action)) {
+        return false;
+    }
+    const auto l_actions = server<Actions>("akashi.actions");
+    return l_actions && l_actions->addView(f_action, f_order, std::move(f_function), pluginId());
+}
+
+bool ServerPluginContext::addActionDone(const QString &f_action, int f_order, ActionDone f_function)
+{
+    if (!allows(QStringLiteral("actions"), QStringLiteral("hear of the action ") + f_action)) {
+        return false;
+    }
+    const auto l_actions = server<Actions>("akashi.actions");
+    return l_actions && l_actions->addDone(f_action, f_order, std::move(f_function), pluginId());
+}
+
+Refusal ServerPluginContext::perform(const QString &f_action, int f_area_id, const QVariantMap &f_values, const QString &f_name)
+{
+    const auto l_actions = server<Actions>("akashi.actions");
+    if (!l_actions || !allows(QStringLiteral("actions"), QStringLiteral("perform the action ") + f_action)) {
+        return QStringLiteral("This plugin may not perform actions.");
+    }
+    const Outcome l_outcome = l_actions->perform(Actor::server(f_name.isEmpty() ? pluginId() : f_name), f_area_id, f_action, f_values);
+    return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
+}
+
+Refusal ServerPluginContext::performFor(int f_client_id, const QString &f_action, const QVariantMap &f_values)
+{
+    const auto l_actions = server<Actions>("akashi.actions");
+    if (!l_actions || !allows(QStringLiteral("actions"), QStringLiteral("perform the action ") + f_action)) {
+        return QStringLiteral("This plugin may not perform actions.");
+    }
+    const auto l_directory = server<PlayerDirectory>("akashi.players");
+    const ClientSession *l_client = l_directory ? l_directory->clientById(f_client_id) : nullptr;
+    if (!l_client) {
+        return QStringLiteral("The player is not there anymore.");
+    }
+    const Outcome l_outcome = l_actions->perform(l_client->actor(), l_client->areaId(), f_action, f_values);
+    return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
 }
 
 bool ServerPluginContext::addObserver(const QString &f_event, int f_order, ObserverFunction f_function)

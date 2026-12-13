@@ -65,14 +65,6 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
     // ── Song validation ──────────────────────────────────────────
     static bool validateSong(const QString &f_name, const QStringList &f_cdns);
 
-    // ── Music state ───────────────────
-    QString currentSong() const;
-    QString currentAmbience() const;
-    QString musicPlayedBy() const;
-
-    void changeMusic(const QString &f_song, const QString &f_played_by);
-    void changeAmbience(const QString &f_song);
-
     // ── Playback (existing jukebox engine) ───────────────────────
     bool isPlaying() const;
     QString currentSongName() const;
@@ -94,7 +86,6 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
 
   Q_SIGNALS:
     void songStarted(const akashi::JukeboxSong &f_song);
-    void ambienceChanged(const QString &f_song);
     void musicListChanged();
 
   private:
@@ -106,11 +97,6 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
     // Per-area custom overrides
     QStringList m_custom_ordered;
     QHash<QString, JukeboxSong> m_custom_songs;
-
-    // Music state
-    QString m_current_song;
-    QString m_current_ambience;
-    QString m_played_by;
 
     // Playback engine
     QTimer *m_timer;

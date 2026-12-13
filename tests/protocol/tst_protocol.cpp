@@ -189,6 +189,9 @@ class ProtocolTest : public QObject
     void whyExplainsResolutionAndDumpGrantsLists();
     void commandsSayWhatIsWrongWithTheirArguments();
     void removingAnAreaLeavesTheOthersAlone();
+    void songsComeFromTheListTheCommandAndTheJukebox();
+    void backgroundBringsItsAmbience();
+    void aPluginPlaysASongForAPlayer();
     void liftingASanctionHoldsFromEveryAddress();
     void commandsDoNotClaimWhatTheyDidNotDo();
     void comingBackTakesTheOldPlace();
@@ -1242,6 +1245,105 @@ void ProtocolTest::removingAnAreaLeavesTheOthersAlone()
     QVERIFY(answerTo(mod, QStringLiteral("/saveworld")).contains(QStringLiteral("cannot be read")));
     QVERIFY(l_file.open(QIODevice::ReadOnly));
     QCOMPARE(l_file.readAll(), QByteArray("{ half an edit"));
+}
+
+void ProtocolTest::backgroundBringsItsAmbience()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    TestClient player;
+    joinServer(player, 1);
+    player.waitForIdle();
+    while (player.pendingCount() > 0) {
+        player.takeNext();
+    }
+    QVERIFY(answerTo(mod, QStringLiteral("/bg nowhere")).contains(QStringLiteral("Invalid background name.")));
+    mod.send(QStringLiteral("CT#Tester#/bg gs4#%"));
+    player.waitForIdle();
+    QStringList l_packets;
+    while (player.pendingCount() > 0) {
+        l_packets.append(player.takeNext());
+    }
+    QCOMPARE(l_packets.size(), 3);
+    QVERIFY(l_packets[0].startsWith(QStringLiteral("BN#gs4#")));
+    QVERIFY(l_packets[1].contains(QStringLiteral("changed the background to gs4")));
+    QCOMPARE(l_packets[2], QStringLiteral("MC#~stop.mp3#-1##1#1#%"));
+}
+
+void ProtocolTest::aPluginPlaysASongForAPlayer()
+{
+    const QString l_plugin = QStringLiteral(PLAY_ONCE_PLUGIN);
+    QVERIFY(QDir(m_workdir->path()).mkpath(QStringLiteral("plugins")));
+    QVERIFY(QFile::copy(l_plugin, m_workdir->path() + "/plugins/" + QFileInfo(l_plugin).fileName()));
+    restartWith(QStringLiteral("Options/motd"), QStringLiteral("Hello"));
+
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    const QString l_played = answerTo(mod, QStringLiteral("/play_once own.opus"));
+    QVERIFY2(l_played.contains(QStringLiteral("MC#own.opus#1##0#0#%")), qPrintable(l_played));
+    const QString l_looped = answerTo(mod, QStringLiteral("/play own.opus"));
+    QVERIFY2(l_looped.contains(QStringLiteral("MC#own.opus#1##1#0#%")), qPrintable(l_looped));
+
+    // It is the player who plays it, so what holds for /play holds here.
+    QVERIFY(answerTo(mod, QStringLiteral("/currentmusic")).contains(QStringLiteral("own.opus played by Phoenix")));
+    QVERIFY(answerTo(mod, QStringLiteral("/play_once http://bad.example/song.mp3")).contains(QStringLiteral("approved CDN")));
+    answerTo(mod, QStringLiteral("/block_dj %1").arg(mod.player_id));
+    const QString l_blocked = answerTo(mod, QStringLiteral("/play_once own.opus"));
+    QVERIFY2(l_blocked.contains(QStringLiteral("You are blocked from changing the music.")), qPrintable(l_blocked));
+    QVERIFY(!l_blocked.contains(QStringLiteral("MC#")));
+}
+
+void ProtocolTest::songsComeFromTheListTheCommandAndTheJukebox()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    TestClient player;
+    joinServer(player, 1);
+    const QString l_listed = QStringLiteral("Ace Attorney/Trial/[AA] Trial.opus");
+    // Everything the other client gets while one does something.
+    const auto l_heard = [&](TestClient &f_client, const QString &f_packet) {
+        for (TestClient *l_client : {&mod, &player}) {
+            l_client->waitForIdle();
+            while (l_client->pendingCount() > 0) {
+                l_client->takeNext();
+            }
+        }
+        f_client.send(f_packet);
+        player.waitForIdle();
+        QStringList l_packets;
+        while (player.pendingCount() > 0) {
+            l_packets.append(player.takeNext());
+        }
+        return l_packets;
+    };
+
+    QCOMPARE(l_heard(mod, QStringLiteral("MC#%1#1#Nick#2#%").arg(l_listed)), QStringList(QStringLiteral("MC#%1#1##1#0#2#%").arg(l_listed)));
+    QVERIFY(answerTo(player, QStringLiteral("/currentmusic")).contains(l_listed));
+    // A category stops the music.
+    QCOMPARE(l_heard(mod, QStringLiteral("MC#== Trial ==#1#%")), QStringList(QStringLiteral("MC#~stop.mp3#1##1#0#0#%")));
+    // A spectator cannot pick one, and hears why.
+    QVERIFY(l_heard(player, QStringLiteral("MC#%1#-1#%").arg(l_listed)).join(QString()).contains(QStringLiteral("Spectators are blocked")));
+
+    QVERIFY(answerTo(mod, QStringLiteral("/play http<colon>//bad.example/song.mp3").replace(QStringLiteral("<colon>"), QStringLiteral(":"))).contains(QStringLiteral("approved CDN")));
+    QCOMPARE(l_heard(mod, QStringLiteral("CT#Tester#/play own.opus#%")), QStringList(QStringLiteral("MC#own.opus#1##1#0#%")));
+    QCOMPARE(l_heard(mod, QStringLiteral("CT#Tester#/play_ambience rain.opus#%")), QStringList(QStringLiteral("MC#rain.opus#-1##1#1#%")));
+
+    answerTo(mod, QStringLiteral("/block_dj %1").arg(mod.player_id));
+    QVERIFY(answerTo(mod, QStringLiteral("/play own.opus")).contains(QStringLiteral("You are blocked from changing the music.")));
+    QVERIFY(answerTo(mod, QStringLiteral("/play sin.mp3")).contains(QStringLiteral("You are blocked from changing the music.")));
+    QVERIFY(answerTo(mod, QStringLiteral("/play_ambience rain.opus")).contains(QStringLiteral("You are blocked from changing the ambience.")));
+    answerTo(mod, QStringLiteral("/unblock_dj %1").arg(mod.player_id));
+
+    // The jukebox plays what was asked for, under its own name.
+    answerTo(mod, QStringLiteral("/addmusic jukebox.opus, real.opus, 60"));
+    answerTo(mod, QStringLiteral("/togglejukebox"));
+    const QStringList l_jukebox = l_heard(mod, QStringLiteral("MC#jukebox.opus#1#%"));
+    QCOMPARE(l_jukebox, QStringList(QStringLiteral("MC#real.opus#-1#Jukebox#1#0#%")));
+    const QString l_now = answerTo(player, QStringLiteral("/currentmusic"));
+    QVERIFY2(l_now.contains(QStringLiteral("jukebox.opus played by Jukebox")), qPrintable(l_now));
 }
 
 void ProtocolTest::liftingASanctionHoldsFromEveryAddress()

@@ -38,17 +38,7 @@ class MusicChangeHandler : public PacketHandler
             f_context.sendServerMessage("Spectators are blocked from changing the music.");
             return;
         }
-        if (f_context.isDjBlocked()) {
-            f_context.sendServerMessage("You are blocked from changing the music.");
-            return;
-        }
-
-        // The verb owns everything from the rules on: jukebox interception,
-        // alias resolution, the mutation, the broadcast and the music log.
-        const auto l_refusal = f_context.playMusic(l_music->entry, MusicSource::List, l_music->character, l_music->effects.value_or(0));
-        if (l_refusal) {
-            f_context.sendServerMessage(*l_refusal);
-        }
+        f_context.pickSong(l_music->entry, l_music->effects.value_or(0));
     }
 };
 

@@ -2,6 +2,7 @@
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
+#include "core/backgrounds.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/server_context.h"
@@ -376,14 +377,9 @@ void cmdBackground(CommandContext &f_context)
     if (!l_client) {
         return;
     }
-    if (!l_client->canActInArea()) {
-        f_context.reply("Spectators are blocked from changing the background.");
-        return;
-    }
-    // The verb owns the background rules, the validation, the BN broadcast,
-    // the background's ambience and the area notice.
-    if (auto l_refusal = l_client->changeBackground(f_context.arguments().join(" "))) {
-        f_context.reply(*l_refusal);
+    const Outcome l_outcome = f_context.server()->backgroundChanges()->change(l_client->actor(), f_context.areaId(), {f_context.arguments().join(" ")});
+    if (!l_outcome.text.isEmpty()) {
+        f_context.reply(l_outcome.text);
     }
 }
 

@@ -1,16 +1,22 @@
 // AI-generated: written by Claude.
 #include "akashi/server_plugin.h"
+#include "core/actions.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/log_service.h"
+#include "core/music/music.h"
 #include "core/permission_registry.h"
+#include "core/player_directory.h"
 #include "core/scheduler.h"
 #include "core/text_filter_registry.h"
 #include "plugins/service_registry.h"
+#include "world/area.h"
 #include "world/rule_registry.h"
+#include "world/world.h"
 
 #include <QDir>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -90,6 +96,7 @@ class tst_PluginContext : public QObject
     void grantsHaveTheirLimits();
     void jobsOfTwoPluginsCanShareAName();
     void logTemplatesOfTheServerStay();
+    void actionsCanBeJoinedAndStarted();
 
   private:
     QTemporaryDir m_dir;
@@ -259,6 +266,61 @@ void tst_PluginContext::logTemplatesOfTheServerStay()
     QVERIFY(l_context->addLogTemplate(QStringLiteral("dice"), QStringLiteral("rolled {message}")));
     QVERIFY(l_context->log({.type = QStringLiteral("dice"), .area = QStringLiteral("Hall"), .message = QStringLiteral("6")}));
     QCOMPARE(l_context->recentLog(QStringLiteral("Hall")), QStringList{QStringLiteral("rolled 6")});
+}
+
+void tst_PluginContext::actionsCanBeJoinedAndStarted()
+{
+    QSettings l_areas_ini(m_dir.filePath("blank_areas.ini"), QSettings::IniFormat);
+    const PlayerDirectory l_players;
+    ContextRig l_rig({QStringLiteral("actions")});
+    World l_world(l_rig.rules.get(), &l_rig.services, &l_areas_ini);
+    l_world.createFloor(QStringLiteral("Floor"));
+    const auto l_actions = std::make_shared<Actions>(l_world, l_players, *l_rig.rules, *l_rig.log, &l_rig.services);
+    const Music l_songs(*l_actions, l_world);
+    l_rig.services.registerService(l_actions);
+
+    const auto l_context = l_rig.context();
+    QCOMPARE(l_context->actions(), QStringList({"play_ambience", "play_music", "request_song"}));
+    const QString l_music = QStringLiteral("play_music");
+    const QString l_song = QStringLiteral("song");
+    QStringList l_heard;
+    QVERIFY(l_context->addActionChange(l_music, 0, [l_song](const ActionInfo &, QVariantMap &f_values) {
+        if (f_values[l_song] == QStringLiteral("old.opus")) {
+            f_values[l_song] = QStringLiteral("new.opus");
+        }
+    }));
+    QVERIFY(l_context->addActionCheck(l_music, 0, [l_song](const ActionInfo &f_info) {
+        return f_info.values[l_song] == QStringLiteral("loud.opus") ? Refusal(QStringLiteral("Too loud.")) : std::nullopt;
+    }));
+    QVERIFY(l_context->addActionDone(l_music, 0, [l_song, &l_heard](const ActionInfo &f_info) {
+        l_heard << f_info.actor.displayName() + QLatin1Char(' ') + f_info.values[l_song].toString();
+    }));
+    QVERIFY(!l_context->addActionDone(QStringLiteral("play_musik"), 0, [](const ActionInfo &) {}));
+
+    QCOMPARE(l_context->perform(l_music, 0, {{l_song, QStringLiteral("old.opus")}}), Refusal());
+    QCOMPARE(l_world.areaById(0)->currentMusic(), QStringLiteral("new.opus"));
+    QCOMPARE(l_world.areaById(0)->musicPlayerBy(), QStringLiteral("test.plugin"));
+    QCOMPARE(l_context->perform(l_music, 0, {{l_song, QStringLiteral("loud.opus")}}), Refusal(QStringLiteral("Too loud.")));
+    QVERIFY(l_context->perform(l_music, 0, {}));
+    // The source is an enum in the server and a word for plugins.
+    const QString l_source = QStringLiteral("source");
+    QVERIFY(l_context->perform(l_music, 0, {{l_song, QStringLiteral("a.opus")}, {l_source, QStringLiteral("palyed")}}));
+    QVERIFY(l_context->perform(l_music, 0, {{l_song, QStringLiteral("a.opus")}, {l_source, 1}}));
+    QCOMPARE(l_heard, QStringList({"test.plugin new.opus"}));
+
+    QString l_heard_source;
+    l_actions->addDone(l_music, 0, [&](const ActionInfo &f_info) { l_heard_source = f_info.values[l_source].toString(); }, QStringLiteral("other"));
+    l_rig.services.unregisterEverythingOf(QStringLiteral("test.plugin"));
+    QCOMPARE(l_context->perform(l_music, 0, {{l_song, QStringLiteral("a.opus")}, {l_source, QStringLiteral("jukebox")}}), Refusal());
+    QCOMPARE(l_heard_source, QStringLiteral("jukebox"));
+    QCOMPARE(l_context->perform(l_music, 0, {{l_song, QStringLiteral("loud.opus")}}, QStringLiteral("Bot")), Refusal());
+    QCOMPARE(l_world.areaById(0)->musicPlayerBy(), QStringLiteral("Bot"));
+    QCOMPARE(l_heard.size(), 1);
+
+    ContextRig l_without({});
+    l_without.services.registerService(l_actions);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("add \"actions\""));
+    QVERIFY(l_without.context()->perform(l_music, 0, {{l_song, QStringLiteral("a.opus")}}));
 }
 
 } // namespace unittests

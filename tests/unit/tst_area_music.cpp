@@ -51,19 +51,19 @@ void tst_AreaMusic::musicChangeCallsTheVerb()
     // character id, and a defaulted effects field.
     FakeContext l_context;
     run(Packet("MC", {"song1.opus", "2"}), l_context);
-    QCOMPARE(l_context.calls, QStringList({"playMusic:song1.opus|list|2|0"}));
+    QCOMPARE(l_context.calls, QStringList({"pickSong:song1.opus|0"}));
 
     // The effects field passes through when the client sends one.
     FakeContext l_effects;
     run(Packet("MC", {"song1.opus", "2", "", "5"}), l_effects);
-    QCOMPARE(l_effects.calls, QStringList({"playMusic:song1.opus|list|2|5"}));
+    QCOMPARE(l_effects.calls, QStringList({"pickSong:song1.opus|5"}));
 
     // A category pick reaches the verb unnormalized; stopping the music
     // is the verb's job now.
     FakeContext l_category;
     l_category.music_name_list << "== Music ==";
     run(Packet("MC", {"== Music ==", "0"}), l_category);
-    QCOMPARE(l_category.calls, QStringList({"playMusic:== Music ==|list|0|0"}));
+    QCOMPARE(l_category.calls, QStringList({"pickSong:== Music ==|0"}));
 }
 
 void tst_AreaMusic::musicChangeRespectsTheBlocks()
@@ -78,18 +78,6 @@ void tst_AreaMusic::musicChangeRespectsTheBlocks()
     l_locked.area_act_allowed = false;
     run(Packet("MC", {"song1.opus", "0"}), l_locked);
     QCOMPARE(l_locked.calls, QStringList({"message:Spectators are blocked from changing the music."}));
-
-    FakeContext l_dj;
-    l_dj.dj_blocked = true;
-    run(Packet("MC", {"song1.opus", "0"}), l_dj);
-    QCOMPARE(l_dj.calls, QStringList({"message:You are blocked from changing the music."}));
-
-    // The music rules live in the verb; its refusal comes back to the
-    // sender as a server message.
-    FakeContext l_disabled;
-    l_disabled.music_refusal = "Music is disabled in this area.";
-    run(Packet("MC", {"song1.opus", "0"}), l_disabled);
-    QCOMPARE(l_disabled.calls, QStringList({"playMusic:song1.opus|list|0|0", "message:Music is disabled in this area."}));
 }
 
 void tst_AreaMusic::unknownArgumentMovesToTheNamedArea()
