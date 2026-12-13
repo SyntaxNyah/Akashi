@@ -717,19 +717,53 @@ QList<akashi::ClientSession *> ServerContext::applySanction(const QString &f_ipi
 
 QList<akashi::ClientSession *> ServerContext::removeSanction(const QString &f_ipid, const QString &f_sanction)
 {
-    // The stored row remembers the hardware id, so the lift reaches the
-    // person's other windows even when only the IPID names them.
-    const auto l_row = db_manager->sanctionRow(f_ipid, f_sanction);
-    db_manager->removeSanction(f_ipid, f_sanction);
-    m_scheduler->cancel(sanctionJobId(f_ipid, f_sanction));
-    const QList<akashi::ClientSession *> l_sessions = sessionsForIdentity(f_ipid, l_row.has_value() ? l_row->hwid : QString());
-    for (akashi::ClientSession *l_client : l_sessions) {
-        l_client->setSanction(f_sanction, false);
-        if (f_sanction == akashi::sanction::charcurse) {
-            l_client->clearCharCurse();
+    // A sanction is stored under the address it was given at and follows the
+    // person's hardware id. They may have come back from another address since,
+    // so every row that covers them goes, or the next connection brings the
+    // sanction back.
+    QStringList l_hwids;
+    if (const auto l_row = db_manager->sanctionRow(f_ipid, f_sanction)) {
+        l_hwids.append(l_row->hwid);
+    }
+    QList<akashi::ClientSession *> l_sessions = clientsByIpid(f_ipid);
+    for (const akashi::ClientSession *l_client : std::as_const(l_sessions)) {
+        l_hwids.append(l_client->hwid());
+    }
+    l_hwids.removeAll(QString());
+    l_hwids.removeDuplicates();
+
+    QStringList l_ipids{f_ipid};
+    for (const QString &l_hwid : std::as_const(l_hwids)) {
+        const QList<DbManager::SanctionInfo> l_rows = db_manager->sanctionsForIdentity(f_ipid, l_hwid, QDateTime::currentSecsSinceEpoch());
+        for (const DbManager::SanctionInfo &l_row : l_rows) {
+            if (l_row.sanction == f_sanction) {
+                l_ipids.append(l_row.ipid);
+            }
+        }
+        const QList<akashi::ClientSession *> l_same_hwid = clientsByHwid(l_hwid);
+        for (akashi::ClientSession *l_client : l_same_hwid) {
+            if (!l_sessions.contains(l_client)) {
+                l_sessions.append(l_client);
+            }
         }
     }
+    l_ipids.removeDuplicates();
+    for (const QString &l_ipid : std::as_const(l_ipids)) {
+        db_manager->removeSanction(l_ipid, f_sanction);
+        m_scheduler->cancel(sanctionJobId(l_ipid, f_sanction));
+    }
+    for (akashi::ClientSession *l_client : std::as_const(l_sessions)) {
+        clearSanctionOnSession(l_client, f_sanction);
+    }
     return l_sessions;
+}
+
+void ServerContext::clearSanctionOnSession(akashi::ClientSession *f_client, const QString &f_sanction)
+{
+    f_client->setSanction(f_sanction, false);
+    if (f_sanction == akashi::sanction::charcurse) {
+        f_client->clearCharCurse();
+    }
 }
 
 void ServerContext::applyTimedSanction(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until, const QString &f_moderator)
@@ -749,8 +783,17 @@ void ServerContext::scheduleSanctionLift(const QString &f_ipid, const QString &f
 
 void ServerContext::liftSanction(const QString &f_ipid, const QString &f_sanction)
 {
-    const QList<akashi::ClientSession *> l_clients = removeSanction(f_ipid, f_sanction);
+    // Only this one ran out; another row may still hold the same person.
+    const auto l_row = db_manager->sanctionRow(f_ipid, f_sanction);
+    db_manager->removeSanction(f_ipid, f_sanction);
+    const QList<akashi::ClientSession *> l_clients = sessionsForIdentity(f_ipid, l_row ? l_row->hwid : QString());
+    const qint64 l_now = QDateTime::currentSecsSinceEpoch();
     for (akashi::ClientSession *l_client : l_clients) {
+        const QList<DbManager::SanctionInfo> l_left = db_manager->sanctionsForIdentity(l_client->ipid(), l_client->hwid(), l_now);
+        if (std::any_of(l_left.begin(), l_left.end(), [&f_sanction](const DbManager::SanctionInfo &f_row) { return f_row.sanction == f_sanction; })) {
+            continue;
+        }
+        clearSanctionOnSession(l_client, f_sanction);
         l_client->sendServerMessage(QStringLiteral("Your \"%1\" sanction has expired.").arg(f_sanction));
     }
     qCInfo(akashiServer).noquote() << QStringLiteral("Sanction \"%1\" on %2 expired.").arg(f_sanction, f_ipid);

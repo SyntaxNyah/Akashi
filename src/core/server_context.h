@@ -718,6 +718,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * Untimed rows have no lift to arm.
      */
     void armStoredSanctions();
+    void clearSanctionOnSession(akashi::ClientSession *f_client, const QString &f_sanction);
 
     /**
      * @brief Schedules the lift moment of a stored sanction.
