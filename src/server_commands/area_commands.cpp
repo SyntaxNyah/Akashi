@@ -95,7 +95,7 @@ void cmdArea(CommandContext &f_context)
 void cmdCm(CommandContext &f_context)
 {
     const QList<int> l_owners = f_context.server()->areaById(f_context.areaId())->owners();
-    int l_owner = f_context.clientId();
+    int l_owner = f_context.identityId();
     if (l_owners.isEmpty()) {
         // The first one needs area.cm, from a role or from the area itself.
         if (!f_context.canPerform(f_context.escalatesTo())) {
@@ -103,7 +103,7 @@ void cmdCm(CommandContext &f_context)
             return;
         }
     }
-    else if (!l_owners.contains(f_context.clientId())) {
+    else if (!l_owners.contains(f_context.identityId())) {
         f_context.reply("You cannot become a CM in this area when someone else is. You must be CM'ed by an existing one.");
         return;
     }
@@ -125,11 +125,11 @@ void cmdCm(CommandContext &f_context)
 void cmdUncmOwn(CommandContext &f_context)
 {
     const QList<int> l_owners = f_context.server()->areaById(f_context.areaId())->owners();
-    if (!l_owners.contains(f_context.clientId())) {
+    if (!l_owners.contains(f_context.identityId())) {
         f_context.reply(l_owners.isEmpty() ? "There are no CMs in this area." : "You are not a CM in this area.");
         return;
     }
-    const Outcome l_outcome = f_context.server()->areaControls()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_context.clientId(), false});
+    const Outcome l_outcome = f_context.server()->areaControls()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_context.identityId(), false});
     f_context.reply(l_outcome.is_done ? "You are no longer CM in this area." : l_outcome.text);
 }
 
@@ -145,7 +145,7 @@ void cmdUncmOther(CommandContext &f_context)
 
     if (f_context.argument(0) == "all") {
         for (const int l_owner : l_owners) {
-            if (l_owner == f_context.clientId()) {
+            if (l_owner == f_context.identityId()) {
                 continue;
             }
             // Those before stay removed.
@@ -185,7 +185,7 @@ void cmdInvite(CommandContext &f_context)
     if (!l_target) {
         return;
     }
-    else if (!l_area->invite(l_target->clientId())) {
+    else if (!l_area->invite(l_target->identityId())) {
         f_context.reply("That ID is already on the invite list.");
         return;
     }
@@ -200,11 +200,11 @@ void cmdUninvite(CommandContext &f_context)
     if (!l_target) {
         return;
     }
-    else if (f_context.targetIsImmune(l_target->clientId())) {
+    else if (f_context.targetIsImmune(l_target->identityId())) {
         f_context.reply("You cannot uninvite a CM!");
         return;
     }
-    else if (!l_area->uninvite(l_target->clientId())) {
+    else if (!l_area->uninvite(l_target->identityId())) {
         f_context.reply("That ID is not on the invite list.");
         return;
     }
@@ -249,7 +249,7 @@ void cmdAreaKick(CommandContext &f_context)
     if (f_context.argument(0) == "all") {
         const QList<ClientIdentity *> l_identities = f_context.server()->identities();
         for (ClientIdentity *l_identity : l_identities) {
-            if (l_identity->areaId() == f_context.areaId() && l_identity->id() != f_context.clientId()) {
+            if (l_identity->areaId() == f_context.areaId() && l_identity->id() != f_context.identityId()) {
                 if (!f_context.targetIsImmune(l_identity->id())) {
                     l_identity->changeArea(target_area_id);
                     l_area->uninvite(l_identity->id());

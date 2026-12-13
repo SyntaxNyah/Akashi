@@ -153,15 +153,15 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     // --- Membership, keyed by player id ---
 
-    QVector<int> players() const { return m_players; }
-    int playerCount() const { return m_players.size(); }
-    void addPlayer(int f_player_id);
-    void removePlayer(int f_player_id);
+    QVector<int> identities() const { return m_identities; }
+    int playerCount() const { return m_identities.size(); }
+    void addIdentity(int f_identity_id);
+    void removeIdentity(int f_identity_id);
 
     // Files a player into the area together with their character; the
     // jukebox learns about departures for its vote bookkeeping.
-    void addClient(int f_char_id, int f_player_id);
-    void removeClient(int f_char_id, int f_player_id);
+    void enter(int f_char_id, int f_identity_id);
+    void leave(int f_char_id, int f_identity_id);
 
     // --- Characters in use here, in take order ---
 
@@ -178,7 +178,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
     bool hasOwners() const { return !m_state.owners.isEmpty(); }
 
     // Becoming an owner includes the invitation.
-    void addOwner(int f_player_id);
+    void addOwner(int f_identity_id);
 
     // How removeOwner answered: a non-owner id is refused and changes
     // nothing; RemovedAndUnlocked means the area also freed itself because
@@ -191,11 +191,11 @@ class AKASHI_CORE_EXPORT Area : public QObject
     };
 
     // An owner gives up the spot, invitation included.
-    OwnerRemoval removeOwner(int f_player_id);
+    OwnerRemoval removeOwner(int f_identity_id);
 
     QList<int> invited() const { return m_state.invited; }
-    bool invite(int f_player_id);
-    bool uninvite(int f_player_id);
+    bool invite(int f_identity_id);
+    bool uninvite(int f_identity_id);
 
     LockState lockState() const { return m_state.lock_state; }
     void setLockState(LockState f_state);
@@ -378,7 +378,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
     int m_x;
     ConfigPlace m_config_place;
     QSet<int> m_visible_areas;
-    QVector<int> m_players;
+    QVector<int> m_identities;
     QList<int> m_characters_taken;
     State m_state;
     Jukebox *m_jukebox = nullptr;

@@ -70,29 +70,29 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     void returnId(int f_id);
 
     // Files an accepted client with all of its identities.
-    void addClient(akashi::ClientSession *f_client);
+    void addSession(akashi::ClientSession *f_client);
     // Files one more identity of a client that is already here.
     void addIdentity(akashi::ClientIdentity *f_identity);
 
     // Drops the client with the ID and gives all of its IDs back. Unknown IDs
     // are ignored.
-    void removeClient(int f_id);
+    void removeSession(int f_id);
 
     // The client with the given ID, or nullptr when that ID is free.
-    akashi::ClientSession *clientById(int f_id) const;
+    akashi::ClientSession *sessionById(int f_id) const;
     akashi::ClientIdentity *identityById(int f_id) const;
     // All of them, those of the oldest connection first.
     QList<akashi::ClientIdentity *> identities() const;
 
     // Every connected client, oldest connection first.
-    QVector<akashi::ClientSession *> clients() const;
+    QVector<akashi::ClientSession *> sessions() const;
 
     int clientCount() const;
     // Only those who finished joining.
     int joinedCount() const;
 
-    QList<akashi::ClientSession *> clientsByIpid(const QString &f_ipid) const;
-    QList<akashi::ClientSession *> clientsByHwid(const QString &f_hwid) const;
+    QList<akashi::ClientSession *> sessionsByIpid(const QString &f_ipid) const;
+    QList<akashi::ClientSession *> sessionsByHwid(const QString &f_hwid) const;
     // Every client of one person, who has this address or this hardware id.
     QList<akashi::ClientSession *> clientsOfPerson(const QString &f_ipid, const QString &f_hwid) const;
 

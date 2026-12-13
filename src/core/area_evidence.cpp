@@ -68,7 +68,7 @@ Outcome AreaEvidence::run(const ActionKind &f_kind, const Actor &f_actor, int f_
 
 int AreaEvidence::indexOf(const Actor &f_actor, const Area &f_area, int f_number) const
 {
-    const ClientIdentity *l_identity = m_players.identityById(f_actor.player_id);
+    const ClientIdentity *l_identity = m_players.identityById(f_actor.client_identity_id);
     // The server and plugins see everything.
     return f_area.evidenceIndexByVisibleIndex(f_number, l_identity ? l_identity->pos : QString(), !l_identity || l_identity->canPerform(permission::area_cm));
 }

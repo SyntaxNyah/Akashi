@@ -365,7 +365,7 @@ void ProtocolTest::joinBurst()
     QCOMPARE(client.takeNext(), QStringLiteral("FA#Basement#Courtroom 1#%"));
 
     // One ARUP per type: player count, status, CM, lock.
-    // The count is still 0 because the join rules run before addClient.
+    // The count is still 0 because the join rules run before addSession.
     QCOMPARE(client.takeNext(), QStringLiteral("ARUP#0#0#0#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ARUP#1#IDLE#IDLE#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ARUP#2#FREE#FREE#%"));
@@ -394,7 +394,7 @@ void ProtocolTest::joinBurst()
                      packet.startsWith(QStringLiteral("FM#")) || packet.startsWith(QStringLiteral("MC#")),
                  qPrintable("unexpected packet in join tail: " + packet));
     }
-    // The updated player count must arrive after addClient.
+    // The updated player count must arrive after addSession.
     QVERIFY(sawJoinArup);
 }
 

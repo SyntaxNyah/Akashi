@@ -28,8 +28,8 @@ class AKASHI_CORE_EXPORT Statement
     // same IC message parsing a live client packet does, so a hand-edited
     // or truncated line comes out as a well-formed statement or as nothing,
     // never as a half-parsed one. The char id is cleared to -1: the saved
-    // id belonged to a player slot in a long-gone session, and replaying it
-    // could name whoever holds that slot now.
+    // id belonged to an identity in a long-gone session, and replaying it
+    // could name whoever has that number now.
     static std::optional<Statement> fromSavedLine(const QString &f_line);
 
     // The form fromSavedLine reads back: fields wire-escaped and joined

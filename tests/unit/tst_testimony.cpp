@@ -72,7 +72,7 @@ void tst_Testimony::playbackFieldsBelongToNobody()
     const Statement l_statement(baseFields("Hello", "5"));
     const QStringList l_playback = l_statement.playbackFields();
 
-    // The recorded char id 5 would read as player slot 5's own message.
+    // The recorded char id 5 would read as identity 5's own message.
     QCOMPARE(l_playback.at(8), "-1");
     // The stored statement itself keeps what was recorded.
     QCOMPARE(l_statement.charId(), 5);
@@ -246,8 +246,8 @@ void tst_Testimony::shortSavedLineReadsAsNothing()
 
 void tst_Testimony::savedLineClearsTheCharId()
 {
-    // The saved id belonged to a player slot in a session long gone;
-    // replaying it would name whoever holds the slot now.
+    // The saved id belonged to an identity in a session long gone;
+    // replaying it would name whoever has the number now.
     const std::optional<Statement> l_loaded = Statement::fromSavedLine(baseFields("Hello", "5").join("#"));
 
     QVERIFY(l_loaded);

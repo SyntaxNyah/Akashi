@@ -24,7 +24,7 @@ struct Event
 // wrappers, never as typed structs; the markers below survive as the id
 // constants, with each event's real observer payload documented. Every
 // player-driven placed payload additionally carries the stamped actor
-// keys - client_session_id (the session), player_state_id (which of
+// keys - client_session_id (the session), client_identity_id (which of
 // their characters), char_name (the character folder), ooc_name - unless the
 // firing site provided the key itself. Events fired before a character
 // exists (like server_joined) stamp empty names.
@@ -86,7 +86,7 @@ struct GlobalMessageEvent : Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
     Q_PROPERTY(int client_session_id MEMBER client_session_id)
-    Q_PROPERTY(int player_state_id MEMBER player_state_id)
+    Q_PROPERTY(int client_identity_id MEMBER client_identity_id)
     Q_PROPERTY(QString ipid MEMBER ipid)
     Q_PROPERTY(QString char_name MEMBER char_name)
     Q_PROPERTY(QString ooc_name MEMBER ooc_name)
@@ -98,7 +98,7 @@ struct GlobalMessageEvent : Event
 
     int client_session_id = -1;
     // Which of their characters spoke, or -1.
-    int player_state_id = -1;
+    int client_identity_id = -1;
     QString ipid;
     QString char_name;
     QString ooc_name;
@@ -111,7 +111,7 @@ struct ModcallEvent : Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
     Q_PROPERTY(int client_session_id MEMBER client_session_id)
-    Q_PROPERTY(int player_state_id MEMBER player_state_id)
+    Q_PROPERTY(int client_identity_id MEMBER client_identity_id)
     Q_PROPERTY(int area_id MEMBER area_id)
     Q_PROPERTY(QString area_name MEMBER area_name)
     Q_PROPERTY(QString char_name MEMBER char_name)
@@ -124,7 +124,7 @@ struct ModcallEvent : Event
 
     int client_session_id = -1;
     // Which of their characters called.
-    int player_state_id = -1;
+    int client_identity_id = -1;
     int area_id = -1;
     QString area_name;
     QString char_name;
@@ -173,7 +173,7 @@ struct PlayerDisconnectedEvent : Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
     Q_PROPERTY(int client_session_id MEMBER client_session_id)
-    Q_PROPERTY(int player_state_id MEMBER player_state_id)
+    Q_PROPERTY(int client_identity_id MEMBER client_identity_id)
     Q_PROPERTY(bool was_joined MEMBER was_joined)
     Q_PROPERTY(QString ipid MEMBER ipid)
     Q_PROPERTY(QString hwid MEMBER hwid)
@@ -185,7 +185,7 @@ struct PlayerDisconnectedEvent : Event
 
     int client_session_id = -1;
     // Their first character.
-    int player_state_id = -1;
+    int client_identity_id = -1;
     bool was_joined = false;
     QString ipid;
     QString hwid;

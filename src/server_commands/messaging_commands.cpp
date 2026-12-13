@@ -139,7 +139,7 @@ void cmdToggleGlobal(CommandContext &f_context)
 void cmdPM(CommandContext &f_context)
 {
     if (const auto l_target = f_context.resolveTarget()) {
-        say(f_context, {.message = f_context.arguments().mid(1).join(" "), .channel = ooc::Channel::Pm, .to = l_target->clientId()}, f_context.areaId());
+        say(f_context, {.message = f_context.arguments().mid(1).join(" "), .channel = ooc::Channel::Pm, .to = l_target->identityId()}, f_context.areaId());
     }
 }
 
@@ -256,7 +256,7 @@ void cmdAfk(CommandContext &f_context)
 
 void cmdCharCurse(CommandContext &f_context)
 {
-    akashi::ClientSession *l_target = targetClient(f_context);
+    akashi::ClientSession *l_target = targetSession(f_context);
     if (l_target == nullptr) {
         return;
     }
@@ -316,7 +316,7 @@ void cmdCharCurse(CommandContext &f_context)
 
 void cmdUnCharCurse(CommandContext &f_context)
 {
-    akashi::ClientSession *l_target = targetClient(f_context);
+    akashi::ClientSession *l_target = targetSession(f_context);
     if (l_target == nullptr) {
         return;
     }

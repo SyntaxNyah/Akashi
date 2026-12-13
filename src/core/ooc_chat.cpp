@@ -89,9 +89,9 @@ ActionReceivers OocChat::receivers(const Actor &f_actor, const OocMessage &f_mes
     case Channel::GlobalModerator:
         return [](const ClientIdentity &f_identity) { return f_identity.canPerform(permission::chat_moderator); };
     case Channel::OwnedAreas:
-        return [this, l_owner = f_actor.player_id](const ClientIdentity &f_identity) {
+        return [this, l_owner = f_actor.client_identity_id](const ClientIdentity &f_identity) {
             const Area *l_area = m_world.areaById(f_identity.areaId());
-            return l_area && l_area->players().contains(f_identity.id()) && l_area->owners().contains(l_owner);
+            return l_area && l_area->identities().contains(f_identity.id()) && l_area->owners().contains(l_owner);
         };
     default:
         return {};
@@ -119,7 +119,7 @@ QList<Packet> OocChat::packets(const Actor &f_actor, const QString &f_area, cons
         l_chat.message = "=== Advert ===\n" + l_area + " needs " + f_seen.message + ".";
         break;
     case Channel::Pm:
-        l_chat = {.name = m_settings.nickname(), .message = "Message from " + l_name + " (" + QString::number(f_actor.player_id) + "): " + f_seen.message, .from_server = true};
+        l_chat = {.name = m_settings.nickname(), .message = "Message from " + l_name + " (" + QString::number(f_actor.client_identity_id) + "): " + f_seen.message, .from_server = true};
         break;
     case Channel::Moderators:
         l_chat.name = "[M]" + l_name;

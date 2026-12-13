@@ -18,15 +18,15 @@ namespace unittests {
 class ScriptedPolicy : public JukeboxPolicy
 {
   public:
-    QString onRequest(int f_player_id, const JukeboxSong &f_song) override
+    QString onRequest(int f_identity_id, const JukeboxSong &f_song) override
     {
-        requests.append({f_player_id, f_song.name});
+        requests.append({f_identity_id, f_song.name});
         return "scripted answer";
     }
 
-    void onPlayerLeft(int f_player_id) override
+    void onPlayerLeft(int f_identity_id) override
     {
-        departures.append(f_player_id);
+        departures.append(f_identity_id);
     }
 
     std::optional<JukeboxSong> pickNext() override

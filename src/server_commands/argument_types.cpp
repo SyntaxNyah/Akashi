@@ -16,7 +16,7 @@ static ArgumentReading readPlayer(const QString &f_text, CommandCall &f_call)
     if (!l_is_number) {
         return {{}, QStringLiteral("That does not look like a valid ID.")};
     }
-    if (!static_cast<CommandContext &>(f_call).server()->clientById(l_id)) {
+    if (!static_cast<CommandContext &>(f_call).server()->sessionById(l_id)) {
         return {{}, QStringLiteral("No client with ID %1 found.").arg(f_text)};
     }
     return {l_id, {}};

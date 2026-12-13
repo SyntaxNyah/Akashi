@@ -25,7 +25,7 @@ extern "C"
      * null for an "after" action. */
     typedef struct AkashiRuleResult AkashiRuleResult;
     typedef void (*AkashiRuleHandler)(void *f_data,
-                                      int f_player_state_id, int f_area_id, int f_floor_id,
+                                      int f_client_identity_id, int f_area_id, int f_floor_id,
                                       int f_value_count, const char *const *f_value_keys, const char *const *f_values,
                                       int f_argument_count, const char *const *f_argument_keys, const char *const *f_arguments,
                                       AkashiRuleResult *f_result);

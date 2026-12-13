@@ -54,8 +54,8 @@ void tst_PlayerList::unregisterUnknownPlayer()
     Person alice(0);
 
     // A player that never registered must be ignored, repeatedly.
-    observer.unregisterPlayer(alice.player());
-    observer.unregisterPlayer(alice.player());
+    observer.removeIdentity(alice.player());
+    observer.removeIdentity(alice.player());
 
     QVERIFY(alice.transport->written.isEmpty());
 }
@@ -67,7 +67,7 @@ void tst_PlayerList::registerSendsRosterAndAnnouncement()
     Person bob(1);
     alice.player()->setOocName("alice");
 
-    observer.registerPlayer(alice.player());
+    observer.addIdentity(alice.player());
 
     // The first arrival gets the roster: their own entry and its four fields.
     QCOMPARE(alice.received(), QStringList({"PR#0#0#%",
@@ -77,7 +77,7 @@ void tst_PlayerList::registerSendsRosterAndAnnouncement()
                                             "PU#0#3#0#%"}));
 
     alice.transport->written.clear();
-    observer.registerPlayer(bob.player());
+    observer.addIdentity(bob.player());
 
     // Everyone already watching hears the newcomer...
     QCOMPARE(alice.received(), QStringList({"PR#1#0#%"}));
@@ -99,8 +99,8 @@ void tst_PlayerList::changesReachEveryone()
     PlayerList observer;
     Person alice(0);
     Person bob(1);
-    observer.registerPlayer(alice.player());
-    observer.registerPlayer(bob.player());
+    observer.addIdentity(alice.player());
+    observer.addIdentity(bob.player());
     alice.transport->written.clear();
     bob.transport->written.clear();
 
@@ -118,13 +118,13 @@ void tst_PlayerList::unregisterAnnouncesRemovalOnce()
     PlayerList observer;
     Person alice(0);
     Person bob(1);
-    observer.registerPlayer(alice.player());
-    observer.registerPlayer(bob.player());
+    observer.addIdentity(alice.player());
+    observer.addIdentity(bob.player());
     alice.transport->written.clear();
     bob.transport->written.clear();
 
-    observer.unregisterPlayer(alice.player());
-    observer.unregisterPlayer(alice.player()); // a second unregister is ignored
+    observer.removeIdentity(alice.player());
+    observer.removeIdentity(alice.player()); // a second unregister is ignored
 
     QCOMPARE(bob.received(), QStringList({"PR#0#1#%"}));
     // The leaver hears nothing, and their later changes stay silent.
@@ -139,12 +139,12 @@ void tst_PlayerList::multiCharacterSessionHearsBroadcastsOnce()
     Person alice(0);
     akashi::ClientIdentity *l_second = alice.session->addIdentity(7);
 
-    observer.registerPlayer(alice.player());
-    observer.registerPlayer(l_second);
+    observer.addIdentity(alice.player());
+    observer.addIdentity(l_second);
     Person bob(1);
     alice.transport->written.clear();
 
-    observer.registerPlayer(bob.player());
+    observer.addIdentity(bob.player());
 
     // Two characters, one person: the announcement arrives exactly once.
     QCOMPARE(alice.received(), QStringList({"PR#1#0#%"}));
@@ -154,14 +154,14 @@ void tst_PlayerList::multiCharacterSessionHearsBroadcastsOnce()
 // PR-remove broadcast (the sessions are being deleted, not leaving), and it
 // must actually let go of the pointers. If it did not, deleting the sessions
 // would leave the observer holding dangling ClientIdentity pointers that the next
-// registerPlayer roster loop would walk into.
+// addIdentity roster loop would walk into.
 void tst_PlayerList::clearDropsEveryPlayerSilentlyAndLeavesNoDanglingRefs()
 {
     PlayerList observer;
     auto *alice = new Person(0);
     auto *bob = new Person(1);
-    observer.registerPlayer(alice->player());
-    observer.registerPlayer(bob->player());
+    observer.addIdentity(alice->player());
+    observer.addIdentity(bob->player());
     alice->transport->written.clear();
     bob->transport->written.clear();
 
@@ -176,7 +176,7 @@ void tst_PlayerList::clearDropsEveryPlayerSilentlyAndLeavesNoDanglingRefs()
     delete bob;
 
     auto *carol = new Person(2);
-    observer.registerPlayer(carol->player());
+    observer.addIdentity(carol->player());
     // The cleared roster held no one, so Carol sees only her own entry.
     QCOMPARE(carol->received(), QStringList({"PR#2#0#%",
                                              "PU#2#0##%",

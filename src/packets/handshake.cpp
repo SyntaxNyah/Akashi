@@ -43,7 +43,7 @@ class HelloHandler : public PacketHandler
             return;
         }
 
-        f_context.sendPacket(ao2::SoftwareToClient{.player_id = f_context.clientId(), .name = "akashi", .version = QCoreApplication::applicationVersion()}.write());
+        f_context.sendPacket(ao2::SoftwareToClient{.player_id = f_context.sessionId(), .name = "akashi", .version = QCoreApplication::applicationVersion()}.write());
     }
 };
 

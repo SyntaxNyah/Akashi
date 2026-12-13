@@ -113,7 +113,7 @@ static void runRule(AkashiRuleHandler f_handler, void *f_data, const akashi::Rul
     const CTexts l_values(valuesAsText(f_context.payload));
     const CTexts l_argument_keys(f_arguments.keys());
     const CTexts l_arguments(valuesAsText(f_arguments));
-    f_handler(f_data, f_context.player_state_id, f_context.area_id, f_context.floor_id,
+    f_handler(f_data, f_context.client_identity_id, f_context.area_id, f_context.floor_id,
               l_values.count(), l_value_keys.texts(), l_values.texts(),
               l_arguments.count(), l_argument_keys.texts(), l_arguments.texts(), f_result);
 }
@@ -212,7 +212,7 @@ int akashi_subscribe_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_
         // One flat map: the event's values and where it happened. The
         // event's own values win.
         QVariantMap l_values{
-            {QStringLiteral("player_state_id"), f_context.player_state_id},
+            {QStringLiteral("client_identity_id"), f_context.client_identity_id},
             {QStringLiteral("client_session_id"), f_context.client_session_id},
             {QStringLiteral("area_id"), f_context.area_id},
             {QStringLiteral("floor_id"), f_context.floor_id},
@@ -515,9 +515,9 @@ void akashi_reply_to_area(AkashiCommandContext *f_context, const char *f_text, s
     commandOf(f_context)->replyToArea(toString(f_text, f_text_length));
 }
 
-int akashi_client_id(AkashiCommandContext *f_context)
+int akashi_client_identity_id(AkashiCommandContext *f_context)
 {
-    return commandOf(f_context)->clientId();
+    return commandOf(f_context)->identityId();
 }
 
 int akashi_area_id(AkashiCommandContext *f_context)
@@ -548,7 +548,7 @@ int akashi_is_authenticated(AkashiCommandContext *f_context)
 int akashi_target_id(AkashiCommandContext *f_context, int f_argument)
 {
     const auto l_target = commandOf(f_context)->resolveTarget(f_argument);
-    return l_target ? l_target->clientId() : -1;
+    return l_target ? l_target->identityId() : -1;
 }
 
 int akashi_target_reply(AkashiCommandContext *f_context, int f_argument, const char *f_text, size_t f_text_length)
@@ -614,7 +614,7 @@ int akashi_target_change_area(AkashiCommandContext *f_context, int f_argument, i
     if (!l_target || !l_context->server()->areaById(f_area_id)) {
         return 0;
     }
-    if (l_target->clientId() != l_context->clientId()) {
+    if (l_target->identityId() != l_context->identityId()) {
         // As /area_kick has it: the first area is open to whoever runs this
         // one, any other takes a moderator, and a CM cannot be moved.
         const bool l_allowed = f_area_id == 0 ? l_context->canPerform(permission::cm_kick)

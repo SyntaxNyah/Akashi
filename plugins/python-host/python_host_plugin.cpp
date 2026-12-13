@@ -265,7 +265,7 @@ static int handleFilter(void *f_data, const char *f_text, size_t f_text_length, 
 }
 
 // A "before" action refuses by returning the reason, or False.
-static void handleRule(void *f_data, int f_player_state_id, int f_area_id, int f_floor_id,
+static void handleRule(void *f_data, int f_client_identity_id, int f_area_id, int f_floor_id,
                        int f_value_count, const char *const *f_value_keys, const char *const *f_values,
                        int f_argument_count, const char *const *f_argument_keys, const char *const *f_arguments,
                        AkashiRuleResult *f_result)
@@ -275,7 +275,7 @@ static void handleRule(void *f_data, int f_player_state_id, int f_area_id, int f
         PyDict_SetItemString(l_info, f_key, f_value);
         Py_DECREF(f_value);
     };
-    l_add("player_state_id", PyLong_FromLong(f_player_state_id));
+    l_add("client_identity_id", PyLong_FromLong(f_client_identity_id));
     l_add("area_id", PyLong_FromLong(f_area_id));
     l_add("floor_id", PyLong_FromLong(f_floor_id));
     l_add("payload", makeDict(f_value_count, f_value_keys, f_values));

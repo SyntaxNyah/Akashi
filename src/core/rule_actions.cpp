@@ -32,7 +32,7 @@ namespace {
 // pass and nothing is sent.
 akashi::ClientIdentity *identityFor(ServerContext *f_server, const RuleContext &f_context)
 {
-    return f_server->identityById(f_context.player_state_id);
+    return f_server->identityById(f_context.client_identity_id);
 }
 
 akashi::Area *areaFor(ServerContext *f_server, const RuleContext &f_context)
@@ -216,7 +216,7 @@ BeforeRuleFunction checkFreePlay(ServerContext *f_server, ServiceRegistry &, con
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (!l_area || l_area->isPlayEnabled())
             return {};
-        if (l_area->owners().contains(f_ctx.player_state_id))
+        if (l_area->owners().contains(f_ctx.client_identity_id))
             return {};
         akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
@@ -421,8 +421,8 @@ AfterRuleFunction revokeInvite(ServerContext *f_server, ServiceRegistry &, const
     return [f_server](const RuleContext &f_ctx) {
         const int l_from = f_ctx.payload.value(QStringLiteral("from_area"), -1).toInt();
         akashi::Area *l_area = f_server->areaById(l_from);
-        if (l_area && !l_area->owners().contains(f_ctx.player_state_id))
-            l_area->uninvite(f_ctx.player_state_id);
+        if (l_area && !l_area->owners().contains(f_ctx.client_identity_id))
+            l_area->uninvite(f_ctx.client_identity_id);
     };
 }
 

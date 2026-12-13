@@ -237,14 +237,14 @@ Refusal ServerPluginContext::perform(const QString &f_action, int f_area_id, con
     return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
 }
 
-Refusal ServerPluginContext::performFor(int f_client_id, const QString &f_action, const QVariantMap &f_values)
+Refusal ServerPluginContext::performFor(int f_identity_id, const QString &f_action, const QVariantMap &f_values)
 {
     const auto l_actions = server<Actions>("akashi.actions");
     if (!l_actions || !allows(QStringLiteral("actions"), QStringLiteral("perform the action ") + f_action)) {
         return QStringLiteral("This plugin may not perform actions.");
     }
     const auto l_directory = server<PlayerDirectory>("akashi.players");
-    const ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_client_id) : nullptr;
+    const ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_identity_id) : nullptr;
     if (!l_identity) {
         return QStringLiteral("The player is not there anymore.");
     }
@@ -389,7 +389,7 @@ bool ServerPluginContext::addPacketInterceptor(const QString &f_header, int f_or
         [l_interceptor = std::move(f_interceptor)](Packet &f_packet, PacketContext &f_client) {
             QString l_header = f_packet.header();
             QStringList l_fields = f_packet.fields();
-            if (!l_interceptor(l_header, l_fields, f_client.clientId())) {
+            if (!l_interceptor(l_header, l_fields, f_client.sessionId())) {
                 return PacketInterceptors::Verdict::Drop;
             }
             f_packet.setHeader(l_header);
@@ -414,13 +414,13 @@ QList<TargetPlayer> ServerPluginContext::players() const
     return l_players;
 }
 
-std::optional<TargetPlayer> ServerPluginContext::player(int f_client_id) const
+std::optional<TargetPlayer> ServerPluginContext::player(int f_identity_id) const
 {
     if (!allows(QStringLiteral("players"), QStringLiteral("look at the players"))) {
         return std::nullopt;
     }
     const auto l_directory = server<PlayerDirectory>("akashi.players");
-    ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_client_id) : nullptr;
+    ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_identity_id) : nullptr;
     return l_identity ? std::optional<TargetPlayer>(TargetPlayer(l_identity)) : std::nullopt;
 }
 

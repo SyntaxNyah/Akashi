@@ -113,7 +113,7 @@ Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
 Outcome Music::request(const Actor &f_actor, int f_area_id, SongRequest f_wish)
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
-        f_action.answer(f_action.area().jukebox()->queueSong(f_actor.player_id, f_wish.song));
+        f_action.answer(f_action.area().jukebox()->queueSong(f_actor.client_identity_id, f_wish.song));
         return std::nullopt;
     };
     return m_actions.run(requestSongKind(), f_actor, f_area_id, f_wish, mayChangeMusic, l_change, nobodyIsTold);

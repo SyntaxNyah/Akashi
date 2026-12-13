@@ -33,10 +33,10 @@ class JukeboxPolicy
     virtual ~JukeboxPolicy() = default;
 
     // A player asks for a song; the returned text answers them.
-    virtual QString onRequest(int f_player_id, const JukeboxSong &f_song) = 0;
+    virtual QString onRequest(int f_identity_id, const JukeboxSong &f_song) = 0;
 
     // A player left the area, taking their influence with them.
-    virtual void onPlayerLeft(int f_player_id) = 0;
+    virtual void onPlayerLeft(int f_identity_id) = 0;
 
     // The next song to play; nothing means the jukebox falls silent.
     virtual std::optional<JukeboxSong> pickNext() = 0;

@@ -35,7 +35,7 @@ struct Rig
             rules.registerObserver(l_event, 0, [this, l_event](const akashi::RuleContext &) { events.append(l_event); });
         }
     }
-    ~Rig() { qDeleteAll(players.clients()); }
+    ~Rig() { qDeleteAll(players.sessions()); }
 
     akashi::ClientSession *join(const QString &f_ip, const QString &f_hwid)
     {
@@ -44,7 +44,7 @@ struct Rig
         connections.last()->setPeerAddress(QHostAddress(f_ip));
         auto *l_client = new akashi::ClientSession({.players = &players, .moderation = service.get()}, connections.last(), l_id);
         l_client->calculateIpid();
-        players.addClient(l_client);
+        players.addSession(l_client);
         l_client->setHwid(f_hwid);
         return l_client;
     }

@@ -67,7 +67,7 @@ struct Rig
             permissions.registerPermission({.id = l_permission});
         }
         // Who is muted says the test.
-        permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.player_id); }, "test", {akashi::permission::ic_chat});
+        permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.client_identity_id); }, "test", {akashi::permission::ic_chat});
         const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
@@ -80,8 +80,8 @@ struct Rig
             l_client->active_identity->char_id = l_id;
             l_client->active_identity->setCharacter(characters.nameOf(l_id));
             l_client->active_identity->spectator = false;
-            world.areaById(l_client->areaId())->addClient(l_id, l_id);
-            players.addClient(l_client);
+            world.areaById(l_client->areaId())->enter(l_id, l_id);
+            players.addSession(l_client);
             clients.append(l_client);
         }
     }

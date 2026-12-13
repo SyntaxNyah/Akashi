@@ -288,9 +288,9 @@ void RuleRegistry::unregisterObservers(const QString &f_owner)
     removeOwnedBy(m_observers, f_owner);
 }
 
-void RuleRegistry::publish(const QString &f_event, const QVariantMap &f_payload, ServiceRegistry *f_services, int f_player_state_id, int f_client_session_id)
+void RuleRegistry::publish(const QString &f_event, const QVariantMap &f_payload, ServiceRegistry *f_services, int f_client_identity_id, int f_client_session_id)
 {
-    notifyObservers(f_event, {.player_state_id = f_player_state_id, .client_session_id = f_client_session_id, .payload = f_payload, .services = f_services});
+    notifyObservers(f_event, {.client_identity_id = f_client_identity_id, .client_session_id = f_client_session_id, .payload = f_payload, .services = f_services});
 }
 
 void RuleRegistry::notifyObservers(const QString &f_event, const RuleContext &f_context)

@@ -382,7 +382,7 @@ void ConsoleMenu::printStatus()
 
 void ConsoleMenu::openPlayers()
 {
-    const QVector<ClientSession *> l_clients = m_server->clients();
+    const QVector<ClientSession *> l_clients = m_server->sessions();
     m_title = QStringLiteral("players (%1)").arg(l_clients.size());
     m_hint = m_interactive ? QStringLiteral("enter opens a player, esc goes back")
                            : QStringLiteral("enter a row number; 0 goes back");
@@ -391,7 +391,7 @@ void ConsoleMenu::openPlayers()
     m_text_entry = false;
     m_items.clear();
     for (ClientSession *l_client : l_clients) {
-        const int l_id = l_client->clientId();
+        const int l_id = l_client->sessionId();
         m_items.append({QStringLiteral("[%1] %2 %3 in %4 (%5)")
                             .arg(l_id)
                             .arg(l_client->ipid(),
@@ -407,16 +407,16 @@ void ConsoleMenu::openPlayers()
     render();
 }
 
-void ConsoleMenu::openPlayerActions(int f_client_id)
+void ConsoleMenu::openPlayerActions(int f_identity_id)
 {
-    ClientSession *l_client = m_server->clientById(f_client_id);
+    ClientSession *l_client = m_server->sessionById(f_identity_id);
     if (!l_client) {
         printOut(QStringLiteral("That player is gone."));
         openPlayers();
         return;
     }
     m_title = QStringLiteral("player [%1] %2 | ipid %3 | %4 in %5")
-                  .arg(f_client_id)
+                  .arg(f_identity_id)
                   .arg(l_client->name().isEmpty() ? QStringLiteral("unnamed") : l_client->name(),
                        l_client->ipid(),
                        l_client->character().isEmpty() ? QStringLiteral("spectator") : l_client->character(),
@@ -427,8 +427,8 @@ void ConsoleMenu::openPlayerActions(int f_client_id)
     m_selected = 0;
     m_text_entry = false;
     m_items = {
-        {QStringLiteral("kick"), [this, f_client_id] {
-             ClientSession *l_target = m_server->clientById(f_client_id);
+        {QStringLiteral("kick"), [this, f_identity_id] {
+             ClientSession *l_target = m_server->sessionById(f_identity_id);
              if (l_target) {
                  l_target->sendPacket(ao2::KickToClient{.reason = QStringLiteral("Kicked from the server console.")}.write());
                  l_target->closeSocket();

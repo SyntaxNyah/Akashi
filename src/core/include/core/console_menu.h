@@ -118,7 +118,7 @@ class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public Service, public Ow
 
     void openMain();
     void openPlayers();
-    void openPlayerActions(int f_client_id);
+    void openPlayerActions(int f_identity_id);
     void openPlugins();
     void openPluginActions(const QString &f_plugin_id);
     void openTasks();

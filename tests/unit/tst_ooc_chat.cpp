@@ -63,7 +63,7 @@ struct Rig
             permissions.registerPermission({.id = l_permission});
         }
         // Who is muted says the test.
-        permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.player_id); }, "test", {akashi::permission::ooc_chat});
+        permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.client_identity_id); }, "test", {akashi::permission::ooc_chat});
         const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
@@ -73,8 +73,8 @@ struct Rig
             l_client->calculateIpid();
             l_client->setName(l_name);
             l_client->setAreaId(l_id == 2 ? 1 : 0);
-            world.areaById(l_client->areaId())->addClient(-1, l_id);
-            players.addClient(l_client);
+            world.areaById(l_client->areaId())->enter(-1, l_id);
+            players.addSession(l_client);
             clients.append(l_client);
         }
     }
@@ -135,7 +135,7 @@ void tst_OocChat::severalIdentitiesHearItOnce()
     akashi::ClientIdentity *l_second = l_rig.clients[0]->addIdentity(l_rig.players.takeId());
     l_second->setAreaId(1);
     l_rig.players.addIdentity(l_second);
-    l_rig.world.areaById(1)->addClient(-1, l_second->id());
+    l_rig.world.areaById(1)->enter(-1, l_second->id());
 
     // They hear both areas, but global chat and private messages once.
     QVERIFY(l_rig.say(1, {.message = "one"}).is_done);
@@ -265,10 +265,10 @@ void tst_OocChat::pluginsSeeThePlainName()
     // What spooky-names and automod do, without looking for the name in a packet.
     Rig l_rig;
     l_rig.actions.addView("say_ooc", 0, [](const ActionInfo &f_info, int f_client, QVariantMap &f_values) {
-        if (f_client != f_info.actor.client_id) {
+        if (f_client != f_info.actor.client_session_id) {
             f_values["name"] = "Spooky " + f_values["name"].toString();
         }
-        return f_info.values["message"] != "hidden" || f_client == f_info.actor.client_id; }, "test");
+        return f_info.values["message"] != "hidden" || f_client == f_info.actor.client_session_id; }, "test");
     l_rig.say(0, {.message = "boo", .channel = Channel::Global});
     QCOMPARE(l_rig.heard(0), QStringList("[G][" + l_rig.world.areaName(0) + "]Anna|boo"));
     QCOMPARE(l_rig.heard(1), QStringList("[G][" + l_rig.world.areaName(0) + "]Spooky Anna|boo"));

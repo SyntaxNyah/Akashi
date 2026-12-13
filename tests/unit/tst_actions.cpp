@@ -62,17 +62,17 @@ struct Rig
             connections.append(new akashi::FakeConnection(true));
             clients.append(new akashi::ClientSession({}, connections.last(), players.takeId()));
             clients.last()->setAreaId(0);
-            world.areaById(0)->addClient(-1, i);
-            players.addClient(clients.last());
+            world.areaById(0)->enter(-1, i);
+            players.addSession(clients.last());
         }
     }
     ~Rig() { qDeleteAll(clients); }
 
     void moveTo(int f_area, akashi::ClientSession *f_client)
     {
-        world.areaById(f_client->areaId())->removeClient(-1, f_client->clientId());
+        world.areaById(f_client->areaId())->leave(-1, f_client->sessionId());
         f_client->setAreaId(f_area);
-        world.areaById(f_area)->addClient(-1, f_client->clientId());
+        world.areaById(f_area)->enter(-1, f_client->sessionId());
     }
 
     // Runs once while the area is changed, and can still refuse.
@@ -191,8 +191,8 @@ void tst_Actions::aRefusalStopsEverything()
 void tst_Actions::onlyPlayersNeedPermission()
 {
     Rig l_rig;
-    QCOMPARE(l_rig.write({.client_id = 0, .player_id = 0}, 0, Write{"secret"}), Refusal("Not for players."));
-    QCOMPARE(l_rig.write({.client_id = 4, .player_id = 4}, 0, Write{"x"}), Refusal("The area or the player is not there anymore."));
+    QCOMPARE(l_rig.write({.client_session_id = 0, .client_identity_id = 0}, 0, Write{"secret"}), Refusal("Not for players."));
+    QCOMPARE(l_rig.write({.client_session_id = 4, .client_identity_id = 4}, 0, Write{"x"}), Refusal("The area or the player is not there anymore."));
     QCOMPARE(l_rig.write(l_rig.server, 0, Write{"secret"}), Refusal());
 }
 
@@ -258,13 +258,13 @@ void tst_Actions::oldRulesAndObserversStillWork()
     QList<akashi::RuleContext> l_seen;
     l_rig.rules.registerObserver("written", 0, [&](const akashi::RuleContext &f_context) { l_seen.append(f_context); });
 
-    const Actor l_player{.client_id = 0, .player_id = 1, .character = "Phoenix"};
+    const Actor l_player{.client_session_id = 0, .client_identity_id = 1, .character = "Phoenix"};
     QCOMPARE(l_rig.write(l_player, 0, Write{"no"}), Refusal("The rule says no."));
     QVERIFY(l_seen.isEmpty());
     QCOMPARE(l_rig.write(l_player, 0, Write{"yes"}), Refusal());
     QCOMPARE(l_seen.size(), 1);
     QCOMPARE(l_seen[0].client_session_id, 0);
-    QCOMPARE(l_seen[0].player_state_id, 1);
+    QCOMPARE(l_seen[0].client_identity_id, 1);
     QCOMPARE(l_seen[0].payload.value("char_name").toString(), QString("Phoenix"));
     // The rules are about players; the server only tells them.
     QCOMPARE(l_rig.write(l_rig.server, 0, Write{"no"}), Refusal());
@@ -489,13 +489,13 @@ void tst_Actions::aFailedActionPutsThePlayerBack()
         return l_fails ? Refusal("No.") : std::nullopt;
     };
     l_rig.on_change = l_move;
-    QCOMPARE(l_rig.write({.client_id = 0, .player_id = 0}, 0, Write{"x"}), Refusal("No."));
+    QCOMPARE(l_rig.write({.client_session_id = 0, .client_identity_id = 0}, 0, Write{"x"}), Refusal("No."));
     QCOMPARE(l_player->pos, QString("wit"));
     QCOMPARE(l_player->showname(), QString("Nick"));
     QCOMPARE(l_player->pairing_with, 3);
     l_fails = false;
     l_rig.on_change = l_move;
-    QCOMPARE(l_rig.write({.client_id = 0, .player_id = 0}, 0, Write{"x"}), Refusal());
+    QCOMPARE(l_rig.write({.client_session_id = 0, .client_identity_id = 0}, 0, Write{"x"}), Refusal());
     QCOMPARE(l_player->pos, QString("def"));
 }
 

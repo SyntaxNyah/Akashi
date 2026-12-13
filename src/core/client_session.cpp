@@ -311,7 +311,7 @@ bool ClientSession::isAuthenticated() const
     return authenticated;
 }
 
-int ClientSession::clientId() const
+int ClientSession::sessionId() const
 {
     return id;
 }
@@ -367,7 +367,7 @@ void ClientSession::onAfkTimeout()
 
 // How long a connection may sit unidentified before it is dropped. A stock
 // client identifies within its first second; anything silent this long is a
-// dead or hostile connection squatting a player slot.
+// dead or hostile connection taking up a place.
 static const int IDENTIFICATION_TIMEOUT_MS = 60000;
 
 ClientSession::ClientSession(const ServerParts &f_parts, akashi::Connection *f_connection, int f_id, QObject *parent) :
@@ -442,8 +442,8 @@ void ClientSession::finishJoin()
 {
     Q_EMIT joined();
     for (ClientIdentity *l_identity : std::as_const(identities)) {
-        l_identity->area()->addClient(-1, l_identity->id());
-        m_parts.player_list->registerPlayer(l_identity);
+        l_identity->area()->enter(-1, l_identity->id());
+        m_parts.player_list->addIdentity(l_identity);
     }
 }
 
@@ -750,7 +750,7 @@ void ClientSession::changePenalty(int f_bar, int f_value)
 void ClientSession::broadcastCaseAlert(const QList<bool> &f_needs, const akashi::Packet &f_packet)
 {
     const QSet<bool> l_needs_set(f_needs.begin(), f_needs.end());
-    const QVector<ClientSession *> l_clients = m_parts.players->clients();
+    const QVector<ClientSession *> l_clients = m_parts.players->sessions();
     for (ClientSession *l_client : l_clients) {
         const QList<bool> l_preferences = l_client->casingPreferences();
         QSet<bool> l_matches(l_preferences.begin(), l_preferences.end());
@@ -771,15 +771,15 @@ QString ClientSession::areaName() const
     return m_parts.world->areaById(areaId())->name();
 }
 
-std::optional<QString> ClientSession::playerName(int f_client_id) const
+std::optional<QString> ClientSession::playerName(int f_identity_id) const
 {
-    const ClientIdentity *l_identity = m_parts.players->identityById(f_client_id);
+    const ClientIdentity *l_identity = m_parts.players->identityById(f_identity_id);
     return l_identity ? std::optional(l_identity->oocName()) : std::nullopt;
 }
 
 void ClientSession::broadcastModerators(const akashi::Packet &f_packet)
 {
-    const QVector<ClientSession *> l_clients = m_parts.players->clients();
+    const QVector<ClientSession *> l_clients = m_parts.players->sessions();
     for (ClientSession *l_client : l_clients) {
         if (l_client->canPerform(permission::receive_modcalls)) {
             l_client->sendPacket(f_packet);
@@ -795,28 +795,28 @@ void ClientSession::recordModcall(const QString &f_reason)
                       .char_name = character() + " " + characterName(),
                       .ooc_name = name(),
                       .ipid = session_ipid,
-                      .client_id = QString::number(clientId())});
+                      .client_id = QString::number(sessionId())});
     if (m_parts.settings->loggingMode() == QStringLiteral("modcall")) {
         m_parts.text_log->writeReport(QStringLiteral("modcall"), l_area_name, m_parts.log->recent(l_area_name));
     }
 
     const akashi::ModcallEvent l_event{
-        .client_session_id = clientId(),
-        .player_state_id = active_identity->id(),
+        .client_session_id = sessionId(),
+        .client_identity_id = active_identity->id(),
         .area_id = areaId(),
         .area_name = l_area_name,
         .char_name = character(),
         .ooc_name = name(),
         .ipid = session_ipid,
         .reason = f_reason};
-    m_parts.rules->publish(akashi::ModcallEvent::id, akashi::eventToMap(l_event), m_parts.services, active_identity->id(), clientId());
+    m_parts.rules->publish(akashi::ModcallEvent::id, akashi::eventToMap(l_event), m_parts.services, active_identity->id(), sessionId());
 }
 
 // The MA packet's kick door: resolves the target and phrases the reply;
 // the act itself is the server's kick verb.
-void ClientSession::kickPlayer(int f_client_id, const QString &f_reason)
+void ClientSession::kickPlayer(int f_identity_id, const QString &f_reason)
 {
-    ClientSession *l_target = m_parts.players->clientById(f_client_id);
+    ClientSession *l_target = m_parts.players->sessionById(f_identity_id);
     if (l_target == nullptr) {
         return;
     }
@@ -831,9 +831,9 @@ void ClientSession::kickPlayer(int f_client_id, const QString &f_reason)
 
 // The MA packet's ban door: minutes become seconds and the KB carries the
 // bare reason; the act itself is the server's ban verb.
-void ClientSession::banPlayer(int f_client_id, int f_duration, const QString &f_reason)
+void ClientSession::banPlayer(int f_identity_id, int f_duration, const QString &f_reason)
 {
-    ClientSession *l_target = m_parts.players->clientById(f_client_id);
+    ClientSession *l_target = m_parts.players->sessionById(f_identity_id);
     if (l_target == nullptr) {
         return;
     }
@@ -888,7 +888,7 @@ void ClientSession::authenticate(const QStringList &f_args)
         return;
     }
 
-    const akashi::AuthRequest l_request{clientId(), session_ipid, f_args};
+    const akashi::AuthRequest l_request{sessionId(), session_ipid, f_args};
     m_parts.authenticators->authenticate(l_request, [l_session = QPointer<ClientSession>(this)](const AuthOutcome &f_outcome) {
         // The answer can take a while, and they may be gone by then.
         if (l_session) {

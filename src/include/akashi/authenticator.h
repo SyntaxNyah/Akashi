@@ -10,7 +10,7 @@ namespace akashi {
 // What a login attempt carries to the active authentication system.
 struct AuthRequest
 {
-    int client_id = -1;
+    int client_session_id = -1;
     QString ipid;
     QStringList args;
 };

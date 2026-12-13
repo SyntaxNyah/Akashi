@@ -449,10 +449,10 @@ static int lua_reply_to_area(lua_State *L)
     return 0;
 }
 
-static int lua_client_id(lua_State *L)
+static int lua_client_identity_id(lua_State *L)
 {
     AkashiCommandContext *l_context = checkContext(L);
-    lua_pushinteger(L, akashi_client_id(l_context));
+    lua_pushinteger(L, akashi_client_identity_id(l_context));
     return 1;
 }
 
@@ -590,7 +590,7 @@ static const luaL_Reg s_functions[] = {
     {"reply", lua_reply},
     {"can_perform", lua_can_perform},
     {"reply_to_area", lua_reply_to_area},
-    {"client_id", lua_client_id},
+    {"client_identity_id", lua_client_identity_id},
     {"area_id", lua_area_id},
     {"player_name", lua_player_name},
     {"character", lua_character},

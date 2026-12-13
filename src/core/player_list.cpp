@@ -12,57 +12,57 @@ PlayerList::PlayerList(QObject *parent) :
 
 PlayerList::~PlayerList() {}
 
-void PlayerList::registerPlayer(akashi::ClientIdentity *f_player)
+void PlayerList::addIdentity(akashi::ClientIdentity *f_identity)
 {
-    Q_ASSERT(!m_players.contains(f_player));
+    Q_ASSERT(!m_identities.contains(f_identity));
 
-    sendToSessions(ao2::PlayerListToClient{.player_id = f_player->id(), .update = ao2::PLAYER_LIST_ADD}.write());
+    sendToSessions(ao2::PlayerListToClient{.player_id = f_identity->id(), .update = ao2::PLAYER_LIST_ADD}.write());
 
-    m_players.append(f_player);
+    m_identities.append(f_identity);
 
-    connect(f_player, &akashi::ClientIdentity::nameChanged, this, &PlayerList::notifyNameChanged);
-    connect(f_player, &akashi::ClientIdentity::characterChanged, this, &PlayerList::notifyCharacterChanged);
-    connect(f_player, &akashi::ClientIdentity::shownameChanged, this, &PlayerList::notifyShownameChanged);
-    connect(f_player, &akashi::ClientIdentity::areaIdChanged, this, &PlayerList::notifyAreaIdChanged);
+    connect(f_identity, &akashi::ClientIdentity::nameChanged, this, &PlayerList::notifyNameChanged);
+    connect(f_identity, &akashi::ClientIdentity::characterChanged, this, &PlayerList::notifyCharacterChanged);
+    connect(f_identity, &akashi::ClientIdentity::shownameChanged, this, &PlayerList::notifyShownameChanged);
+    connect(f_identity, &akashi::ClientIdentity::areaIdChanged, this, &PlayerList::notifyAreaIdChanged);
 
     // Catch the newcomer up on the whole roster, their own entry included.
-    for (akashi::ClientIdentity *i_player : std::as_const(m_players)) {
-        const int l_id = i_player->id();
-        f_player->session()->write(ao2::PlayerListToClient{.player_id = l_id, .update = ao2::PLAYER_LIST_ADD}.write());
-        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_NAME, .value = i_player->oocName()}.write());
-        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_CHARACTER, .value = i_player->character()}.write());
-        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_CHARACTER_NAME, .value = i_player->showname()}.write());
-        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_AREA_ID, .value = QString::number(i_player->areaId())}.write());
+    for (akashi::ClientIdentity *l_identity : std::as_const(m_identities)) {
+        const int l_id = l_identity->id();
+        f_identity->session()->write(ao2::PlayerListToClient{.player_id = l_id, .update = ao2::PLAYER_LIST_ADD}.write());
+        f_identity->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_NAME, .value = l_identity->oocName()}.write());
+        f_identity->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_CHARACTER, .value = l_identity->character()}.write());
+        f_identity->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_CHARACTER_NAME, .value = l_identity->showname()}.write());
+        f_identity->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_AREA_ID, .value = QString::number(l_identity->areaId())}.write());
     }
 }
 
-void PlayerList::unregisterPlayer(akashi::ClientIdentity *f_player)
+void PlayerList::removeIdentity(akashi::ClientIdentity *f_identity)
 {
     // Players that never joined are not registered, so there is nothing to do.
-    if (!m_players.contains(f_player)) {
+    if (!m_identities.contains(f_identity)) {
         return;
     }
 
-    disconnect(f_player, nullptr, this, nullptr);
+    disconnect(f_identity, nullptr, this, nullptr);
 
-    m_players.removeAll(f_player);
+    m_identities.removeAll(f_identity);
 
-    sendToSessions(ao2::PlayerListToClient{.player_id = f_player->id(), .update = ao2::PLAYER_LIST_REMOVE}.write());
+    sendToSessions(ao2::PlayerListToClient{.player_id = f_identity->id(), .update = ao2::PLAYER_LIST_REMOVE}.write());
 }
 
 void PlayerList::clear()
 {
-    for (akashi::ClientIdentity *i_player : std::as_const(m_players)) {
-        disconnect(i_player, nullptr, this, nullptr);
+    for (akashi::ClientIdentity *l_identity : std::as_const(m_identities)) {
+        disconnect(l_identity, nullptr, this, nullptr);
     }
-    m_players.clear();
+    m_identities.clear();
 }
 
 void PlayerList::sendToSessions(const akashi::Packet &f_packet)
 {
     QSet<akashi::ClientSession *> l_sent;
-    for (akashi::ClientIdentity *i_player : std::as_const(m_players)) {
-        akashi::ClientSession *l_session = i_player->session();
+    for (akashi::ClientIdentity *l_identity : std::as_const(m_identities)) {
+        akashi::ClientSession *l_session = l_identity->session();
         if (!l_sent.contains(l_session)) {
             l_sent.insert(l_session);
             l_session->write(f_packet);

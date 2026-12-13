@@ -118,7 +118,7 @@ void cmdKick(CommandContext &f_context)
     QString l_target_ipid = f_context.argument(0);
     const QString l_reason = f_context.text("reason");
 
-    const QList<akashi::ClientSession *> l_targets = f_context.server()->clientsByIpid(l_target_ipid);
+    const QList<akashi::ClientSession *> l_targets = f_context.server()->sessionsByIpid(l_target_ipid);
     if (l_targets.isEmpty()) {
         f_context.reply("User with ipid not found!");
         return;
@@ -138,7 +138,7 @@ void cmdMods(CommandContext &f_context)
     const bool l_staff_radar = f_context.canPerform(akashi::permission::see_staff_presence);
     QStringList l_entries;
     int l_online_count = 0;
-    const QVector<akashi::ClientSession *> l_clients = f_context.server()->clients();
+    const QVector<akashi::ClientSession *> l_clients = f_context.server()->sessions();
     for (akashi::ClientSession *l_client : l_clients) {
         if (l_client->isAuthenticated()) {
             l_entries << "---";
@@ -146,7 +146,7 @@ void cmdMods(CommandContext &f_context)
                 l_entries << "Moderator: " + l_client->moderatorName();
             }
             l_entries << "OOC name: " + l_client->name();
-            l_entries << "ID: " + QString::number(l_client->clientId());
+            l_entries << "ID: " + QString::number(l_client->sessionId());
             if (l_staff_radar) {
                 if (f_context.server()->authType() != AuthType::SIMPLE) {
                     l_entries << "Role:" << l_client->aclRoleId();
@@ -520,7 +520,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
     // The issuer never sweeps themselves in by sharing an IP or machine
     // with the target; targeting their own id on purpose still works.
     akashi::ClientSession *l_exempt = nullptr;
-    if (f_target.clientId() != f_context.clientId()) {
+    if (f_target.identity().session() != f_context.identity().session()) {
         l_exempt = f_context.identity().session();
     }
     f_context.server()->moderation()->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
@@ -535,7 +535,7 @@ void liftSanction(CommandContext &f_context, TargetPlayer &f_target, const QStri
     f_context.server()->moderation()->removeSanction(f_target.ipid(), f_sanction_id);
 }
 
-akashi::ClientSession *targetClient(CommandContext &f_context, int f_argument_index)
+akashi::ClientSession *targetSession(CommandContext &f_context, int f_argument_index)
 {
     const auto l_target = f_context.resolveTarget(f_argument_index);
     return l_target ? l_target->identity().session() : nullptr;
@@ -668,7 +668,7 @@ void cmdPermitSaving(CommandContext &f_context)
     if (auto l_target = f_context.resolveTarget()) {
         f_context.server()->permissionRegistry()->addGrant(
             {akashi::permission::save_testimony, akashi::Audience::person(l_target->ipid()), akashi::GrantScope::Server, -1, QStringLiteral("command")});
-        f_context.reply("Testimony saving has been enabled for client " + QString::number(l_target->clientId()));
+        f_context.reply("Testimony saving has been enabled for client " + QString::number(l_target->identityId()));
     }
 }
 
@@ -721,8 +721,8 @@ void cmdKickOther(CommandContext &f_context)
     int l_kick_counter = 0;
 
     QList<akashi::ClientSession *> l_target_clients;
-    const QList<akashi::ClientSession *> l_targets_hwid = f_context.server()->clientsByHwid(f_context.hwid());
-    l_target_clients = f_context.server()->clientsByIpid(f_context.ipid());
+    const QList<akashi::ClientSession *> l_targets_hwid = f_context.server()->sessionsByHwid(f_context.hwid());
+    l_target_clients = f_context.server()->sessionsByIpid(f_context.ipid());
 
     for (akashi::ClientSession *l_target_candidate : std::as_const(l_targets_hwid)) {
         if (!l_target_clients.contains(l_target_candidate)) {
@@ -732,7 +732,7 @@ void cmdKickOther(CommandContext &f_context)
 
     QMutableListIterator<akashi::ClientSession *> it(l_target_clients);
     while (it.hasNext()) {
-        if (it.next()->clientId() == f_context.clientId()) {
+        if (it.next() == f_context.identity().session()) {
             it.remove();
         }
     }

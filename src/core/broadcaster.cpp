@@ -17,7 +17,7 @@ Broadcaster::Broadcaster(World &f_world, PlayerDirectory &f_players, CharacterLi
 
 void Broadcaster::toAll(const Packet &f_packet) const
 {
-    const QVector<ClientSession *> l_clients = m_players.clients();
+    const QVector<ClientSession *> l_clients = m_players.sessions();
     for (ClientSession *l_client : l_clients) {
         l_client->sendPacket(f_packet);
     }
@@ -29,7 +29,7 @@ void Broadcaster::toArea(const Packet &f_packet, int f_area_id) const
     if (!l_area) {
         return;
     }
-    const QVector<int> l_ids = l_area->players();
+    const QVector<int> l_ids = l_area->identities();
     for (const int l_id : l_ids) {
         if (ClientIdentity *l_identity = m_players.identityById(l_id)) {
             l_identity->sendPacket(f_packet);

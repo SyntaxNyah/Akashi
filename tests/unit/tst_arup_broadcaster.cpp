@@ -35,9 +35,9 @@ void tst_ArupBroadcaster::buildPlayerCount()
 {
     akashi::Area a0(0, "Lobby", 0, 0);
     akashi::Area a1(1, "Court", 0, 1);
-    a0.addPlayer(10);
-    a0.addPlayer(20);
-    a1.addPlayer(30);
+    a0.addIdentity(10);
+    a0.addIdentity(20);
+    a1.addIdentity(30);
 
     akashi::ArupBroadcaster b;
     b.addArea(&a0, 0);
@@ -150,8 +150,8 @@ void tst_ArupBroadcaster::signalCoalescesWithinOneTurn()
 
     QSignalSpy spy(&b, &akashi::ArupBroadcaster::arupFloorBroadcast);
 
-    a0.addPlayer(1);
-    a0.addPlayer(2);
+    a0.addIdentity(1);
+    a0.addIdentity(2);
 
     QCOMPARE(spy.size(), 0);
     QCoreApplication::processEvents();
@@ -169,7 +169,7 @@ void tst_ArupBroadcaster::multipleTypesDirtyFlushOnce()
 
     QSignalSpy spy(&b, &akashi::ArupBroadcaster::arupFloorBroadcast);
 
-    a0.addPlayer(1);
+    a0.addIdentity(1);
     a0.setStatus("CASING");
     a0.setLockState(akashi::Area::LockState::Locked);
 
@@ -227,7 +227,7 @@ void tst_ArupBroadcaster::lockStringValues()
 void tst_ArupBroadcaster::playerCountNeverNegative()
 {
     akashi::Area a0(0, "Lobby", 0, 0);
-    a0.removePlayer(42);
+    a0.removeIdentity(42);
 
     akashi::ArupBroadcaster b;
     b.addArea(&a0, 0);
@@ -240,9 +240,9 @@ void tst_ArupBroadcaster::floorArupOnlyContainsFloorAreas()
 {
     akashi::Area a0(0, "Lobby", 0, 0);
     akashi::Area a1(1, "Court", 1, 0);
-    a0.addPlayer(10);
-    a1.addPlayer(20);
-    a1.addPlayer(30);
+    a0.addIdentity(10);
+    a1.addIdentity(20);
+    a1.addIdentity(30);
 
     akashi::ArupBroadcaster b;
     b.addArea(&a0, 0);
@@ -266,7 +266,7 @@ void tst_ArupBroadcaster::flushBroadcastsPerFloor()
 
     QSignalSpy spy(&b, &akashi::ArupBroadcaster::arupFloorBroadcast);
 
-    a0.addPlayer(1);
+    a0.addIdentity(1);
     QCoreApplication::processEvents();
 
     QCOMPARE(spy.size(), 2);
@@ -278,8 +278,8 @@ void tst_ArupBroadcaster::sendFullArupUsesFloor()
 {
     akashi::Area a0(0, "Lobby", 0, 0);
     akashi::Area a1(1, "Court", 1, 0);
-    a0.addPlayer(10);
-    a1.addPlayer(20);
+    a0.addIdentity(10);
+    a1.addIdentity(20);
 
     akashi::ArupBroadcaster b;
     b.addArea(&a0, 0);

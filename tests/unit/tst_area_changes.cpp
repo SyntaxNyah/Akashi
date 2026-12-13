@@ -71,7 +71,7 @@ struct Rig
             permissions.registerPermission({.id = l_permission});
         }
         const auto l_grants = [this](const akashi::PermissionQuery &f_query) {
-            return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.player_id) : !blocked.contains(f_query.player_id);
+            return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.client_identity_id) : !blocked.contains(f_query.client_identity_id);
         };
         permissions.registerGrantSource("test", "test", l_grants, "test", {akashi::permission::area_cm, akashi::permission::use_wtce, akashi::permission::change_music});
         const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
@@ -83,8 +83,8 @@ struct Rig
             l_client->setAreaId(l_id == 2 ? 1 : 0);
             l_client->active_identity->setCharacter(l_name + "'s character");
             l_client->active_identity->spectator = false;
-            world.areaById(l_client->areaId())->addClient(-1, l_id);
-            players.addClient(l_client);
+            world.areaById(l_client->areaId())->enter(-1, l_id);
+            players.addSession(l_client);
             clients.append(l_client);
         }
     }
@@ -98,7 +98,7 @@ struct Rig
         l_identity->setAreaId(f_area);
         l_identity->spectator = false;
         players.addIdentity(l_identity);
-        world.areaById(f_area)->addClient(-1, l_identity->id());
+        world.areaById(f_area)->enter(-1, l_identity->id());
         return *l_identity;
     }
 
@@ -107,7 +107,7 @@ struct Rig
     akashi::Actor actor(int f_client = 0) const
     {
         const akashi::ClientSession *l_client = clients[f_client];
-        return {.client_id = f_client, .player_id = f_client, .character = l_client->character(), .ooc_name = l_client->name(), .ipid = "ip"};
+        return {.client_session_id = f_client, .client_identity_id = f_client, .character = l_client->character(), .ooc_name = l_client->name(), .ipid = "ip"};
     }
     Area &area() { return *world.areaById(0); }
     void addRule(const QString &f_event, const QString &f_reason)
@@ -182,7 +182,7 @@ void tst_AreaChanges::everyIdentityStandsForItself()
 {
     Rig l_rig;
     akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 0);
-    const akashi::Actor l_actor{.client_id = 0, .player_id = l_second.id(), .character = "Other"};
+    const akashi::Actor l_actor{.client_session_id = 0, .client_identity_id = l_second.id(), .character = "Other"};
     l_rig.area().setEvidenceAccess(Access::HiddenCm);
     l_rig.area().appendEvidence({"Secret", "<owner=pro>", ""});
     l_rig.area().appendEvidence({"Knife", "<owner=all>", ""});
@@ -215,8 +215,8 @@ void tst_AreaChanges::leavingTakesAllIdentitiesAlong()
     l_rig.area().addOwner(0);
     l_rig.clients[0]->advanceStage(akashi::ClientSession::SessionStage::Joined);
     l_rig.clients[0]->leave();
-    QCOMPARE(l_rig.area().players(), QVector<int>({1}));
-    QCOMPARE(l_other.players(), QVector<int>({2}));
+    QCOMPARE(l_rig.area().identities(), QVector<int>({1}));
+    QCOMPARE(l_other.identities(), QVector<int>({2}));
     QVERIFY(l_other.owners().isEmpty() && l_other.invited().isEmpty() && l_rig.area().owners().isEmpty());
 }
 
@@ -224,7 +224,7 @@ void tst_AreaChanges::eventsSayWhoItWas()
 {
     Rig l_rig;
     const akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
-    l_rig.watch("test", {"client_session_id", "player_state_id", "char_name", "ooc_name"});
+    l_rig.watch("test", {"client_session_id", "client_identity_id", "char_name", "ooc_name"});
     l_second.runAfterRule("test");
     QCOMPARE(l_rig.events, QStringList({"0", "3", "", "Second"}));
     // What the event itself says wins, like the character of an IC message.
@@ -326,7 +326,7 @@ void tst_AreaChanges::whoLeftDoesNotComeBackAsOwner()
     // Bob leaves the server while a plugin looks at the status.
     l_rig.actions.addView("change_status", 0, [&](const ActionInfo &, int, QVariantMap &f_values) {
         l_rig.area().removeOwner(1);
-        l_rig.players.removeClient(1);
+        l_rig.players.removeSession(1);
         f_values["nonsense"] = 1;
         return true; }, "test");
     QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("The plugin test failed in change_status"));

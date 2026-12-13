@@ -78,9 +78,9 @@ Outcome AreaControls::changeLock(const Actor &f_actor, int f_area_id, LockChange
         }
         l_area.setLockState(f_lock.state);
         if (f_lock.state != Area::LockState::Free) {
-            const QVector<int> l_inside = l_area.players();
-            for (const int l_player_id : l_inside) {
-                l_area.invite(l_player_id);
+            const QVector<int> l_inside = l_area.identities();
+            for (const int l_identity_id : l_inside) {
+                l_area.invite(l_identity_id);
             }
         }
         return std::nullopt;

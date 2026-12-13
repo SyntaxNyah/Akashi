@@ -103,7 +103,7 @@ a native plugin can join a step or start an action itself:
 | `swap_evidence` | `indexes`: two places in the whole list, 0 for the first |
 | `change_evidence_access` | `access`: `ffa`, `cm`, `mod` or `hidden_cm` |
 | `change_lock` | `state`: `free`, `spectatable` or `locked` |
-| `change_owner` | `owner` (a client id), `added`: false takes the CM away |
+| `change_owner` | `owner` (the number of a player), `added`: false takes the CM away |
 | `change_status` | `status` |
 | `change_document` | `document`, empty clears it |
 | `show_splash` | `splash`, `variant` (which verdict) |

@@ -41,7 +41,7 @@ static Refusal mayShowSplash(const ClientIdentity &f_identity)
 
 static void writeJudgeLog(Area &f_area, const Actor &f_actor, const QString &f_text)
 {
-    const QString l_by = f_actor.isPlayer() ? QStringLiteral("[%1] %2 (%3)").arg(QString::number(f_actor.player_id), f_actor.character, f_actor.ipid) : f_actor.showname;
+    const QString l_by = f_actor.isPlayer() ? QStringLiteral("[%1] %2 (%3)").arg(QString::number(f_actor.client_identity_id), f_actor.character, f_actor.ipid) : f_actor.showname;
     f_area.appendJudgelog(QStringLiteral("[%1]: %2 %3").arg(QTime::currentTime().toString(QStringLiteral("hh:mm:ss")), l_by, f_text));
 }
 
@@ -57,7 +57,7 @@ Outcome JudgeControls::showSplash(const Actor &f_actor, int f_area_id, Splash f_
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
         writeJudgeLog(f_action.area(), f_actor, "WT/CE");
-        if (ClientIdentity *l_identity = m_players.identityById(f_actor.player_id)) {
+        if (ClientIdentity *l_identity = m_players.identityById(f_actor.client_identity_id)) {
             l_identity->startSplashCooldown();
         }
         return std::nullopt;

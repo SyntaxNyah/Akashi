@@ -208,15 +208,15 @@ static int handleFilter(void *f_data, const char *f_text, size_t f_text_length, 
 }
 
 // A "before" action refuses by returning the reason, or false.
-static void handleRule(void *f_data, int f_player_state_id, int f_area_id, int f_floor_id,
+static void handleRule(void *f_data, int f_client_identity_id, int f_area_id, int f_floor_id,
                        int f_value_count, const char *const *f_value_keys, const char *const *f_values,
                        int f_argument_count, const char *const *f_argument_keys, const char *const *f_arguments,
                        AkashiRuleResult *f_result)
 {
     lua_State *L = pushHandler(f_data);
     lua_createtable(L, 0, 5);
-    lua_pushinteger(L, f_player_state_id);
-    lua_setfield(L, -2, "player_state_id");
+    lua_pushinteger(L, f_client_identity_id);
+    lua_setfield(L, -2, "client_identity_id");
     lua_pushinteger(L, f_area_id);
     lua_setfield(L, -2, "area_id");
     lua_pushinteger(L, f_floor_id);

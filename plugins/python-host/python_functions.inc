@@ -744,17 +744,17 @@ static PyObject *python_reply_to_area(PyObject *, PyObject *f_args)
     Py_RETURN_NONE;
 }
 
-static PyObject *python_client_id(PyObject *, PyObject *f_args)
+static PyObject *python_client_identity_id(PyObject *, PyObject *f_args)
 {
     PyObject *l_capsule = nullptr;
-    if (!PyArg_ParseTuple(f_args, "O:client_id", &l_capsule)) {
+    if (!PyArg_ParseTuple(f_args, "O:client_identity_id", &l_capsule)) {
         return nullptr;
     }
     AkashiCommandContext *l_context = contextOf(l_capsule);
     if (!l_context) {
         return nullptr;
     }
-    return PyLong_FromLong(akashi_client_id(l_context));
+    return PyLong_FromLong(akashi_client_identity_id(l_context));
 }
 
 static PyObject *python_area_id(PyObject *, PyObject *f_args)
@@ -950,13 +950,13 @@ static PyMethodDef s_functions[] = {
     {"reply", python_reply, METH_VARARGS, "reply(context, text): Answers whoever ran the command."},
     {"can_perform", python_can_perform, METH_VARARGS, "can_perform(context, permission): Whether whoever ran the command has a permission."},
     {"reply_to_area", python_reply_to_area, METH_VARARGS, "reply_to_area(context, text): Answers everyone in the area of whoever ran the command."},
-    {"client_id", python_client_id, METH_VARARGS, "client_id(context): The client id of whoever ran the command."},
+    {"client_identity_id", python_client_identity_id, METH_VARARGS, "client_identity_id(context): The number of whoever ran the command."},
     {"area_id", python_area_id, METH_VARARGS, "area_id(context): The area they are in."},
     {"player_name", python_player_name, METH_VARARGS, "player_name(context): Their OOC name."},
     {"character", python_character, METH_VARARGS, "character(context): Their character."},
     {"area_name", python_area_name, METH_VARARGS, "area_name(context): The name of the area they are in."},
     {"is_authenticated", python_is_authenticated, METH_VARARGS, "is_authenticated(context): Whether they are logged in as a moderator."},
-    {"target_id", python_target_id, METH_VARARGS, "target_id(context, argument): The client id the given argument names, or -1 after telling them it names nobody."},
+    {"target_id", python_target_id, METH_VARARGS, "target_id(context, argument): The number of the player the given argument names, or -1 after telling them it names nobody."},
     {"target_reply", python_target_reply, METH_VARARGS, "target_reply(context, argument, text): Sends text to the player the argument names."},
     {"target_has_sanction", python_target_has_sanction, METH_VARARGS, "target_has_sanction(context, argument, sanction_id): Whether the player the argument names has a sanction."},
     {"target_set_sanction", python_target_set_sanction, METH_VARARGS, "target_set_sanction(context, argument, sanction_id, active): Sets or lifts a sanction. For one of the server's own sanctions, whoever ran the command needs the permission its own command asks for. A protected player can only be sanctioned by super."},

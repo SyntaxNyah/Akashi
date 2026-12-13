@@ -154,8 +154,8 @@ AKASHI_CORE_EXPORT int akashi_discord_post(AkashiPlugin *f_plugin, const char *f
 /* Answers everyone in the area of whoever ran the command. */
 AKASHI_CORE_EXPORT void akashi_reply_to_area(AkashiCommandContext *f_context, const char *f_text, size_t f_text_length);
 
-/* The client id of whoever ran the command. */
-AKASHI_CORE_EXPORT int akashi_client_id(AkashiCommandContext *f_context);
+/* The number of whoever ran the command. */
+AKASHI_CORE_EXPORT int akashi_client_identity_id(AkashiCommandContext *f_context);
 
 /* The area they are in. */
 AKASHI_CORE_EXPORT int akashi_area_id(AkashiCommandContext *f_context);
@@ -172,8 +172,8 @@ AKASHI_CORE_EXPORT const char *akashi_area_name(AkashiCommandContext *f_context,
 /* Whether they are logged in as a moderator. */
 AKASHI_CORE_EXPORT int akashi_is_authenticated(AkashiCommandContext *f_context);
 
-/* The client id the given argument names, or -1 after telling them it
- * names nobody. */
+/* The number of the player the given argument names, or -1 after telling
+ * them it names nobody. */
 AKASHI_CORE_EXPORT int akashi_target_id(AkashiCommandContext *f_context, int f_argument);
 
 /* Sends text to the player the argument names. */

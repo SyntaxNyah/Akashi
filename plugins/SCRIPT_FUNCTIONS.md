@@ -120,13 +120,13 @@ handler returns.
 | `reply(context, text)` | nothing |  | Answers whoever ran the command. |
 | `can_perform(context, permission)` | bool |  | Whether whoever ran the command has a permission. |
 | `reply_to_area(context, text)` | nothing |  | Answers everyone in the area of whoever ran the command. |
-| `client_id(context)` | int |  | The client id of whoever ran the command. |
+| `client_identity_id(context)` | int |  | The number of whoever ran the command. |
 | `area_id(context)` | int |  | The area they are in. |
 | `player_name(context)` | text |  | Their OOC name. |
 | `character(context)` | text |  | Their character. |
 | `area_name(context)` | text |  | The name of the area they are in. |
 | `is_authenticated(context)` | bool |  | Whether they are logged in as a moderator. |
-| `target_id(context, argument)` | int |  | The client id the given argument names, or -1 after telling them it names nobody. |
+| `target_id(context, argument)` | int |  | The number of the player the given argument names, or -1 after telling them it names nobody. |
 | `target_reply(context, argument, text)` | bool |  | Sends text to the player the argument names. |
 | `target_has_sanction(context, argument, sanction_id)` | bool |  | Whether the player the argument names has a sanction. |
 | `target_set_sanction(context, argument, sanction_id, active)` | bool |  | Sets or lifts a sanction. For one of the server's own sanctions, whoever ran the command needs the permission its own command asks for. A protected player can only be sanctioned by super. |

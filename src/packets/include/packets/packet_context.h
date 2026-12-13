@@ -53,7 +53,7 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual void closeConnection() = 0;
 
     // Who is connected.
-    virtual int clientId() const = 0;
+    virtual int sessionId() const = 0;
     virtual QString hwid() const = 0;
     virtual bool isIdentified() const = 0;
     virtual bool isJoined() const = 0;
@@ -155,11 +155,11 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual bool canPerform(const QString &f_permission) const = 0;
     virtual QString areaName() const = 0;
     // The OOC name of another connected player; empty-but-present names stay.
-    virtual std::optional<QString> playerName(int f_client_id) const = 0;
+    virtual std::optional<QString> playerName(int f_identity_id) const = 0;
     virtual void broadcastModerators(const Packet &f_packet) = 0;
     virtual void recordModcall(const QString &f_reason) = 0;
-    virtual void kickPlayer(int f_client_id, const QString &f_reason) = 0;
-    virtual void banPlayer(int f_client_id, int f_duration, const QString &f_reason) = 0;
+    virtual void kickPlayer(int f_identity_id, const QString &f_reason) = 0;
+    virtual void banPlayer(int f_identity_id, int f_duration, const QString &f_reason) = 0;
 };
 
 } // namespace akashi

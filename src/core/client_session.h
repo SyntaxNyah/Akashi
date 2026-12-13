@@ -71,7 +71,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void waitForReconnect(int f_grace_seconds);
 
     // Stops waiting, either because the person is back or because the server
-    // needs the slot. setConnection calls this when a new one comes.
+    // needs the place. setConnection calls this when a new one comes.
     void cancelReconnectWait();
 
     bool isWaitingForReconnect() const { return waiting_for_reconnect; }
@@ -152,7 +152,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     bool isJoined() const override;
     bool isAuthenticated() const override;
     void calculateIpid();
-    int clientId() const override;
+    int sessionId() const override;
 
     // These are about the active identity.
     QString name() const;
@@ -261,11 +261,11 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void setCharacterPassword(const QString &f_password) override;
     bool canPerform(const QString &f_permission) const override;
     QString areaName() const override;
-    std::optional<QString> playerName(int f_client_id) const override;
+    std::optional<QString> playerName(int f_identity_id) const override;
     void broadcastModerators(const Packet &f_packet) override;
     void recordModcall(const QString &f_reason) override;
-    void kickPlayer(int f_client_id, const QString &f_reason) override;
-    void banPlayer(int f_client_id, int f_duration, const QString &f_reason) override;
+    void kickPlayer(int f_identity_id, const QString &f_reason) override;
+    void banPlayer(int f_identity_id, int f_duration, const QString &f_reason) override;
 
   public Q_SLOTS:
     // Handles an incoming packet, checking authorisation and argument count.

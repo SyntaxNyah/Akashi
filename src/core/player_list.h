@@ -20,8 +20,8 @@ class AKASHI_CORE_EXPORT PlayerList : public QObject
     explicit PlayerList(QObject *parent = nullptr);
     virtual ~PlayerList();
 
-    void registerPlayer(akashi::ClientIdentity *f_player);
-    void unregisterPlayer(akashi::ClientIdentity *f_player);
+    void addIdentity(akashi::ClientIdentity *f_identity);
+    void removeIdentity(akashi::ClientIdentity *f_identity);
 
     // Drops every tracked player without broadcasting a removal. Server
     // shutdown deletes the sessions with their identities, so this has to let
@@ -29,7 +29,7 @@ class AKASHI_CORE_EXPORT PlayerList : public QObject
     void clear();
 
   private:
-    QList<akashi::ClientIdentity *> m_players;
+    QList<akashi::ClientIdentity *> m_identities;
 
     // Delivers one packet to every watching person once - a session with
     // several characters still receives a single copy.

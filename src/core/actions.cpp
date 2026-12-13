@@ -184,7 +184,7 @@ Outcome Actions::runValues(const ActionKind &f_kind, const Actor &f_actor, int f
     Run l_run{.kind = f_kind,
               .info = {f_kind.name, f_actor, f_area_id, f_values.read(), f_values.read()},
               .area = m_world.areaById(f_area_id),
-              .identity = m_players.identityById(f_actor.player_id),
+              .identity = m_players.identityById(f_actor.client_identity_id),
               .depth = m_running + m_told_depth};
     if (l_run.depth >= MAX_DEPTH) {
         qCWarning(akashiServer) << "Refused" << f_kind.name << "because too many actions in a row set each other off.";
@@ -270,14 +270,14 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
 Refusal Actions::findMissing(const Run &f_run) const
 {
     const Actor &l_actor = f_run.info.actor;
-    const bool l_player_is_there = !l_actor.isPlayer() || (f_run.identity && m_players.identityById(l_actor.player_id) == f_run.identity);
+    const bool l_player_is_there = !l_actor.isPlayer() || (f_run.identity && m_players.identityById(l_actor.client_identity_id) == f_run.identity);
     return isThere(f_run.area) && l_player_is_there ? std::nullopt : Refusal(QStringLiteral("The area or the player is not there anymore."));
 }
 
 // Somebody who is still connecting is in no area, although their area id is 0.
 static bool isIn(const ClientIdentity &f_identity, const Area &f_area)
 {
-    return f_area.players().contains(f_identity.id());
+    return f_area.identities().contains(f_identity.id());
 }
 
 // A removed area lives on until the server has nothing else to do, so a
@@ -311,16 +311,16 @@ Refusal Actions::letPluginsCheck(const Run &f_run) const
 static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_info, const Area &f_area, ServiceRegistry *f_services, bool f_has_happened)
 {
     RuleContext l_context;
-    l_context.client_session_id = f_info.actor.client_id;
-    l_context.player_state_id = f_info.actor.player_id;
+    l_context.client_session_id = f_info.actor.client_session_id;
+    l_context.client_identity_id = f_info.actor.client_identity_id;
     l_context.area_id = f_info.area_id;
     l_context.floor_id = f_area.floorId();
     l_context.services = f_services;
     l_context.payload = f_kind.rule_values;
     l_context.payload.insert(f_info.values);
     if (f_info.actor.isPlayer()) {
-        l_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_id);
-        l_context.payload.insert(QStringLiteral("player_state_id"), f_info.actor.player_id);
+        l_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_session_id);
+        l_context.payload.insert(QStringLiteral("client_identity_id"), f_info.actor.client_identity_id);
         if (f_has_happened || !l_context.payload.contains(QStringLiteral("char_name"))) {
             l_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
         }
@@ -441,7 +441,7 @@ void Actions::writeLog(const Run &f_run) const
                        .char_name = l_actor.isPlayer() ? l_actor.character + QLatin1Char(' ') + l_actor.showname : l_actor.showname,
                        .ooc_name = l_actor.ooc_name,
                        .ipid = l_actor.ipid,
-                       .client_id = l_actor.isPlayer() ? QString::number(l_actor.player_id) : QString(),
+                       .client_id = l_actor.isPlayer() ? QString::number(l_actor.client_identity_id) : QString(),
                        .message = f_run.log->text});
 }
 

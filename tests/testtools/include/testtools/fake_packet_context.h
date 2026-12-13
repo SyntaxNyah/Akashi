@@ -19,7 +19,7 @@ class FakeContext : public akashi::PacketContext
     mutable QStringList calls;
     bool closed = false;
 
-    int client_id = 5;
+    int session_id = 5;
     QString stored_hwid;
     bool identified = false;
     bool joined = false;
@@ -61,7 +61,7 @@ class FakeContext : public akashi::PacketContext
         calls.append("close");
     }
 
-    int clientId() const override { return client_id; }
+    int sessionId() const override { return session_id; }
     QString hwid() const override { return stored_hwid; }
     bool isIdentified() const override { return identified; }
     bool isJoined() const override { return joined; }
@@ -255,12 +255,12 @@ class FakeContext : public akashi::PacketContext
     bool canPerform(const QString &f_permission) const override { return permissions.contains(f_permission); }
     QString areaName() const override { return current_area_name; }
 
-    std::optional<QString> playerName(int f_client_id) const override
+    std::optional<QString> playerName(int f_identity_id) const override
     {
-        if (!player_names.contains(f_client_id)) {
+        if (!player_names.contains(f_identity_id)) {
             return std::nullopt;
         }
-        return player_names.value(f_client_id);
+        return player_names.value(f_identity_id);
     }
 
     void broadcastModerators(const akashi::Packet &f_packet) override
@@ -275,15 +275,15 @@ class FakeContext : public akashi::PacketContext
         calls.append("recordModcall");
     }
 
-    void kickPlayer(int f_client_id, const QString &f_reason) override
+    void kickPlayer(int f_identity_id, const QString &f_reason) override
     {
-        kicks.append(QString::number(f_client_id) + "|" + f_reason);
+        kicks.append(QString::number(f_identity_id) + "|" + f_reason);
         calls.append("kickPlayer");
     }
 
-    void banPlayer(int f_client_id, int f_duration, const QString &f_reason) override
+    void banPlayer(int f_identity_id, int f_duration, const QString &f_reason) override
     {
-        bans.append(QString::number(f_client_id) + "|" + QString::number(f_duration) + "|" + f_reason);
+        bans.append(QString::number(f_identity_id) + "|" + QString::number(f_duration) + "|" + f_reason);
         calls.append("banPlayer");
     }
 

@@ -56,12 +56,12 @@ void ArupBroadcaster::setOwnerFormatter(OwnerFormatter formatter)
     m_format_owner = std::move(formatter);
 }
 
-void ArupBroadcaster::sendFullArup(int clientId, int floorId)
+void ArupBroadcaster::sendFullArup(int identityId, int floorId)
 {
-    Q_EMIT arupUnicast(buildFloorArup(Type::PlayerCount, floorId), clientId);
-    Q_EMIT arupUnicast(buildFloorArup(Type::Status, floorId), clientId);
-    Q_EMIT arupUnicast(buildFloorArup(Type::Cm, floorId), clientId);
-    Q_EMIT arupUnicast(buildFloorArup(Type::Lock, floorId), clientId);
+    Q_EMIT arupUnicast(buildFloorArup(Type::PlayerCount, floorId), identityId);
+    Q_EMIT arupUnicast(buildFloorArup(Type::Status, floorId), identityId);
+    Q_EMIT arupUnicast(buildFloorArup(Type::Cm, floorId), identityId);
+    Q_EMIT arupUnicast(buildFloorArup(Type::Lock, floorId), identityId);
 }
 
 void ArupBroadcaster::broadcastNow(Type type)

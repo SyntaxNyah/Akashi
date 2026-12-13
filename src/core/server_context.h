@@ -135,7 +135,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @return A list of all clients currently in the server.
      */
-    QVector<akashi::ClientSession *> clients() const;
+    QVector<akashi::ClientSession *> sessions() const;
 
     /**
      * @brief Gets a list of pointers to all clients with the given IPID.
@@ -144,7 +144,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @return A list of clients whose IPID match. List may be empty.
      */
-    QList<akashi::ClientSession *> clientsByIpid(QString ipid) const;
+    QList<akashi::ClientSession *> sessionsByIpid(QString ipid) const;
 
     /**
      * @brief Gets a list of pointers to all clients with the given HWID.
@@ -153,7 +153,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @return A list of clients whose HWID match. List may be empty.
      */
-    QList<akashi::ClientSession *> clientsByHwid(QString f_hwid) const;
+    QList<akashi::ClientSession *> sessionsByHwid(QString f_hwid) const;
 
     /**
      * @brief Gets a pointer to a client by user ID.
@@ -162,7 +162,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @return A pointer to the client if found, a nullpointer if not.
      */
-    akashi::ClientSession *clientById(int id) const;
+    akashi::ClientSession *sessionById(int id) const;
 
     // One of the characters somebody plays, by the number that players see.
     akashi::ClientIdentity *identityById(int f_id) const;
@@ -218,7 +218,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @param The temporary userID of the client.
      */
-    void unicast(const akashi::Packet &f_packet, int f_client_id);
+    void unicast(const akashi::Packet &f_packet, int f_identity_id);
 
     /**
      * @brief Returns the character's character ID (= their index in the character list).
@@ -268,7 +268,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * ids name the character that did it and the session behind it; both stay
      * -1 for actor-less facts like config reloads.
      */
-    void publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_player_state_id = -1, int f_client_session_id = -1);
+    void publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_client_identity_id = -1, int f_client_session_id = -1);
 
     /**
      * @brief The names of the areas on the server.
@@ -695,7 +695,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @brief Takes a client out of the server: player count, roster, its
      * presence in areas, and finally the object itself.
      */
-    void removeClient(akashi::ClientSession *f_client);
+    void removeSession(akashi::ClientSession *f_client);
 
     /**
      * @brief Hands the configured ID assignment style to the player

@@ -78,16 +78,16 @@ void Area::clientJoinLeave()
 {
     {
         // There must be exactly one client in the area, and it must have a charid of 5 and userid 0.
-        m_area->addClient(5, 0);
+        m_area->enter(5, 0);
 
-        QCOMPARE(m_area->players().size(), 1);
+        QCOMPARE(m_area->identities().size(), 1);
         QCOMPARE(m_area->charactersTaken().at(0), 5);
     }
     {
         // No clients must be left in the area.
-        m_area->removeClient(5, 0);
+        m_area->leave(5, 0);
 
-        QCOMPARE(m_area->players().size(), 0);
+        QCOMPARE(m_area->identities().size(), 0);
     }
 }
 
@@ -197,7 +197,7 @@ void Area::changeCharacter()
 {
     {
         // A client with a charid of 6 and userid 0 joins. There's only them in there.
-        m_area->addClient(6, 0);
+        m_area->enter(6, 0);
 
         QCOMPARE(m_area->charactersTaken().size(), 1);
         QCOMPARE(m_area->charactersTaken().at(0), 6);
@@ -277,7 +277,7 @@ void Area::releaseCharacterOfANeverTakenIdIsHarmless()
 
 void Area::changeCharacterRefusesATakenTarget()
 {
-    m_area->addClient(6, 0);
+    m_area->enter(6, 0);
 
     // Nobody may switch onto a taken character, not even from spectator.
     QVERIFY(!m_area->changeCharacter(-1, 6));

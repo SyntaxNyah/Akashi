@@ -25,7 +25,7 @@ enum class TextChannel
 struct TextFilterContext
 {
     int client_session_id = -1;
-    int player_state_id = -1;
+    int client_identity_id = -1;
     QString ipid;
     TextChannel channel = TextChannel::Ic;
 };

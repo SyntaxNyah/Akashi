@@ -17,9 +17,9 @@ namespace {
 class QueuePolicy : public JukeboxPolicy
 {
   public:
-    QString onRequest(int f_player_id, const JukeboxSong &f_song) override
+    QString onRequest(int f_identity_id, const JukeboxSong &f_song) override
     {
-        Q_UNUSED(f_player_id)
+        Q_UNUSED(f_identity_id)
         if (f_song.seconds <= 0) {
             return QStringLiteral("Unable to add song. Duration shorter than 1.");
         }
@@ -32,9 +32,9 @@ class QueuePolicy : public JukeboxPolicy
         return QStringLiteral("Song added to Jukebox.");
     }
 
-    void onPlayerLeft(int f_player_id) override
+    void onPlayerLeft(int f_identity_id) override
     {
-        Q_UNUSED(f_player_id)
+        Q_UNUSED(f_identity_id)
     }
 
     std::optional<JukeboxSong> pickNext() override
@@ -297,18 +297,18 @@ void Jukebox::dropPolicyOf(const QString &f_owner_id)
     }
 }
 
-QString Jukebox::request(int f_player_id, const JukeboxSong &f_song)
+QString Jukebox::request(int f_identity_id, const JukeboxSong &f_song)
 {
-    const QString l_answer = m_policy->onRequest(f_player_id, f_song);
+    const QString l_answer = m_policy->onRequest(f_identity_id, f_song);
     if (!m_timer->isActive()) {
         playNext();
     }
     return l_answer;
 }
 
-void Jukebox::playerLeft(int f_player_id)
+void Jukebox::playerLeft(int f_identity_id)
 {
-    m_policy->onPlayerLeft(f_player_id);
+    m_policy->onPlayerLeft(f_identity_id);
 }
 
 bool Jukebox::skip()
@@ -330,13 +330,13 @@ void Jukebox::stop()
     m_policy->reset();
 }
 
-QString Jukebox::queueSong(int f_player_id, const QString &f_name)
+QString Jukebox::queueSong(int f_identity_id, const QString &f_name)
 {
     const std::optional<JukeboxSong> l_info = songInfo(f_name);
     if (!l_info) {
         return QStringLiteral("Song not found in the music list.");
     }
-    return request(f_player_id, *l_info);
+    return request(f_identity_id, *l_info);
 }
 
 bool Jukebox::playNext()

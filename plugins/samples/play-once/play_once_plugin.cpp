@@ -14,7 +14,7 @@ bool PlayOncePlugin::start(akashi::ServerPluginContext &f_context)
     return f_context.addCommand(l_spec, [&f_context](akashi::CommandContext &f_command) {
         // The source "play" makes the same rules count as for /play.
         const QVariantMap l_song{{"song", f_command.text("song")}, {"source", "play"}, {"loops", false}};
-        if (const akashi::Refusal l_refusal = f_context.performFor(f_command.clientId(), "play_music", l_song)) {
+        if (const akashi::Refusal l_refusal = f_context.performFor(f_command.identityId(), "play_music", l_song)) {
             f_command.reply(*l_refusal);
         }
     });

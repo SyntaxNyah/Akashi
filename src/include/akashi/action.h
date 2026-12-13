@@ -23,9 +23,9 @@ using Refusal = std::optional<QString>;
 struct Actor
 {
     // The connection. -1 when the server or a plugin does it.
-    int client_id = -1;
+    int client_session_id = -1;
     // The number that players see. One connection can have several of them.
-    int player_id = -1;
+    int client_identity_id = -1;
     // The place of the character in the character list, or -1 without one.
     int character_id = -1;
     QString character;
@@ -34,7 +34,7 @@ struct Actor
     QString ooc_name;
     QString ipid;
 
-    bool isPlayer() const { return player_id >= 0; }
+    bool isPlayer() const { return client_identity_id >= 0; }
     QString displayName() const { return showname.isEmpty() ? character : showname; }
     // The character of a player, or the name of the server or plugin.
     QString characterOrName() const { return isPlayer() ? character : showname; }
@@ -61,7 +61,7 @@ using ActionChange = std::function<void(const ActionInfo &f_info, QVariantMap &f
 using ActionCheck = std::function<Refusal(const ActionInfo &f_info)>;
 // Changes what one client is told about an action that has happened. False
 // tells that client nothing.
-using ActionView = std::function<bool(const ActionInfo &f_info, int f_client_id, QVariantMap &f_values)>;
+using ActionView = std::function<bool(const ActionInfo &f_info, int f_identity_id, QVariantMap &f_values)>;
 // Hears of an action after everybody was told.
 using ActionDone = std::function<void(const ActionInfo &f_info)>;
 

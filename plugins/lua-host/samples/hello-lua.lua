@@ -22,7 +22,7 @@ akashi.register_command("luahello", "/luahello", "Says hello from Lua.", functio
     if #args > 0 then
         greeting = "Hello from Lua, " .. table.concat(args, " ") .. "!"
     end
-    akashi.reply(ctx, greeting .. " (you are client " .. akashi.client_id(ctx) .. ")")
+    akashi.reply(ctx, greeting .. " (you are number " .. akashi.client_identity_id(ctx) .. ")")
     akashi.publish_event("script.greeting", { from = "hello-lua" })
 end)
 

@@ -84,7 +84,7 @@ void CoreModerationService::liftSanction(const QString &f_ipid, const QString &f
 
 int CoreModerationService::kick(const QString &f_ipid, const QString &f_reason, const QString &f_issuer)
 {
-    const QList<ClientSession *> l_clients = m_players.clientsByIpid(f_ipid);
+    const QList<ClientSession *> l_clients = m_players.sessionsByIpid(f_ipid);
     kickClients(l_clients, f_ipid, f_reason, f_issuer);
     return static_cast<int>(l_clients.size());
 }
@@ -135,7 +135,7 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const QString
     const QString l_duration_text = l_ban.untilText(f_perma_text);
 
     BanResult l_result;
-    const QList<ClientSession *> l_targets = m_players.clientsByIpid(f_ipid);
+    const QList<ClientSession *> l_targets = m_players.sessionsByIpid(f_ipid);
     if (l_targets.isEmpty()) {
         const std::optional<int> l_id = m_db.addBan(l_ban);
         l_result.ban_id = l_id.value_or(-1);
@@ -215,7 +215,7 @@ QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ip
     if (const auto l_row = m_db.sanctionRow(f_ipid, f_sanction)) {
         l_hwids.append(l_row->hwid);
     }
-    QList<ClientSession *> l_sessions = m_players.clientsByIpid(f_ipid);
+    QList<ClientSession *> l_sessions = m_players.sessionsByIpid(f_ipid);
     for (const ClientSession *l_client : std::as_const(l_sessions)) {
         l_hwids.append(l_client->hwid());
     }
@@ -230,7 +230,7 @@ QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ip
                 l_ipids.append(l_row.ipid);
             }
         }
-        const QList<ClientSession *> l_same_hwid = m_players.clientsByHwid(l_hwid);
+        const QList<ClientSession *> l_same_hwid = m_players.sessionsByHwid(l_hwid);
         for (ClientSession *l_client : l_same_hwid) {
             if (!l_sessions.contains(l_client)) {
                 l_sessions.append(l_client);
@@ -274,7 +274,7 @@ void CoreModerationService::applyStoredSanctions(ClientSession *f_client)
 
 void CoreModerationService::applyTimedSanction(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until, const QString &f_moderator)
 {
-    const QList<ClientSession *> l_online = m_players.clientsByIpid(f_ipid);
+    const QList<ClientSession *> l_online = m_players.sessionsByIpid(f_ipid);
     const QString l_hwid = l_online.isEmpty() ? QString() : l_online.first()->hwid();
     applySanction(f_ipid, l_hwid, f_sanction, f_moderator, f_until);
 }

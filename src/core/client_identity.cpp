@@ -34,8 +34,8 @@ ClientIdentity::ClientIdentity(int f_id, ClientSession *f_session, const ServerP
 
 Actor ClientIdentity::actor() const
 {
-    return {.client_id = m_session->clientId(),
-            .player_id = m_id,
+    return {.client_session_id = m_session->sessionId(),
+            .client_identity_id = m_id,
             .character_id = m_parts.characters->idOf(m_character),
             .character = m_character,
             .showname = m_showname,
@@ -105,7 +105,7 @@ static PermissionQuery permissionQuery(const ClientIdentity &f_identity, const S
 {
     const ClientSession &l_session = *f_identity.session();
     return {.permission = f_permission,
-            .player_id = f_identity.id(),
+            .client_identity_id = f_identity.id(),
             .area_id = f_area_id,
             .floor_id = f_parts.world->floorIdForArea(f_area_id),
             .is_authenticated = l_session.isAuthenticated(),
@@ -158,8 +158,8 @@ void ClientIdentity::startSplashCooldown() { m_last_splash_time = QDateTime::cur
 std::optional<QString> ClientIdentity::applyTextFilters(const QString &f_text, TextChannel f_channel) const
 {
     TextFilterContext l_context;
-    l_context.client_session_id = m_session->clientId();
-    l_context.player_state_id = m_id;
+    l_context.client_session_id = m_session->sessionId();
+    l_context.client_identity_id = m_id;
     l_context.ipid = m_session->ipid();
     l_context.channel = f_channel;
     return m_parts.text_filters->apply(f_text, m_session->sanctions, f_channel, l_context);
@@ -170,13 +170,13 @@ std::optional<QString> ClientIdentity::applyTextFilters(const QString &f_text, T
 static RuleContext ruleContext(const ClientIdentity &f_identity, const ServerParts &f_parts, const QVariantMap &f_values, int f_area_id)
 {
     RuleContext l_context;
-    l_context.client_session_id = f_identity.session()->clientId();
-    l_context.player_state_id = f_identity.id();
+    l_context.client_session_id = f_identity.session()->sessionId();
+    l_context.client_identity_id = f_identity.id();
     l_context.area_id = f_area_id;
     l_context.floor_id = f_parts.world->floorIdForArea(f_area_id);
     l_context.services = f_parts.services;
     l_context.payload = {{QStringLiteral("client_session_id"), l_context.client_session_id},
-                         {QStringLiteral("player_state_id"), l_context.player_state_id},
+                         {QStringLiteral("client_identity_id"), l_context.client_identity_id},
                          {QStringLiteral("char_name"), f_identity.character()},
                          {QStringLiteral("ooc_name"), f_identity.oocName()}};
     l_context.payload.insert(f_values);
@@ -230,7 +230,7 @@ void ClientIdentity::changeArea(int f_area_id)
         area()->changeCharacter(m_parts.characters->idOf(m_character), -1);
         m_parts.broadcaster->takenCharacters(*area());
     }
-    area()->removeClient(char_id, m_id);
+    area()->leave(char_id, m_id);
     pairing_with = -1;
 
     Area *l_target = m_parts.world->areaById(f_area_id);
@@ -239,7 +239,7 @@ void ClientIdentity::changeArea(int f_area_id)
         setCharacter("");
         char_id = -1;
     }
-    l_target->addClient(char_id, m_id);
+    l_target->enter(char_id, m_id);
     setAreaId(f_area_id);
     if (l_is_character_taken) {
         sendPacket(ao2::JoinToClient{}.write());
@@ -315,7 +315,7 @@ void ClientIdentity::changePosition(const QString &f_position)
 
 void ClientIdentity::leave()
 {
-    area()->removeClient(m_parts.characters->idOf(m_character), m_id);
+    area()->leave(m_parts.characters->idOf(m_character), m_id);
     runAfterRule(AreaEvents::PlayerLeft);
     if (!m_character.isEmpty()) {
         m_parts.broadcaster->takenCharacters(*area());

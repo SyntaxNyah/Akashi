@@ -33,7 +33,7 @@ class ServiceRegistry;
 
 // Looks at one packet on its way to one client and may rewrite it. False
 // drops the packet for that client.
-using PacketInterceptorFn = std::function<bool(QString &f_header, QStringList &f_fields, int f_client_id)>;
+using PacketInterceptorFn = std::function<bool(QString &f_header, QStringList &f_fields, int f_client_session_id)>;
 
 // Everything one plugin can do to the server, on top of what PluginContext
 // offers in every program. The same rules apply to the groups here.
@@ -103,7 +103,7 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     Refusal perform(const QString &f_action, int f_area_id, const QVariantMap &f_values, const QString &f_name = {});
     // Does it as a player, in the area where they are. They need the permission
     // and have to keep to the area rules, as if they did it themselves.
-    Refusal performFor(int f_client_id, const QString &f_action, const QVariantMap &f_values);
+    Refusal performFor(int f_identity_id, const QString &f_action, const QVariantMap &f_values);
 
     // --- "rules": events and area rules ---
 
@@ -143,7 +143,7 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     // --- "players" ---
 
     QList<TargetPlayer> players() const;
-    std::optional<TargetPlayer> player(int f_client_id) const;
+    std::optional<TargetPlayer> player(int f_identity_id) const;
 
     // --- "world": areas and floors ---
 

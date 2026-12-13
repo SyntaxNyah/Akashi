@@ -32,7 +32,7 @@ class AKASHI_CORE_EXPORT TargetPlayer
     // The identity that the packets of the client are about.
     explicit TargetPlayer(ClientSession *f_client);
 
-    int clientId() const;
+    int identityId() const;
     QString name() const;
     QString character() const;
     int areaId() const;
@@ -74,7 +74,7 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
     // For the server itself. It is gone when the player leaves.
     ClientIdentity &identity() const { return *m_invoker; }
 
-    int clientId() const;
+    int identityId() const;
     QString name() const;
     QString character() const;
     QString characterName() const;

@@ -107,13 +107,13 @@ ClientSession *tst_ScriptFunctions::join()
     const int l_id = l_players->takeId();
     auto *l_client = new ClientSession(m_server->parts(), new FakeConnection, l_id);
     l_client->calculateIpid();
-    l_players->addClient(l_client);
+    l_players->addSession(l_client);
     return l_client;
 }
 
 void tst_ScriptFunctions::runAs(ClientSession *f_invoker, ClientSession *f_target)
 {
-    m_command = std::make_unique<CommandContext>(f_invoker, m_server.get(), QStringList{QString::number(f_target->clientId())}, QStringLiteral("test"));
+    m_command = std::make_unique<CommandContext>(f_invoker, m_server.get(), QStringList{QString::number(f_target->sessionId())}, QStringLiteral("test"));
 }
 
 void tst_ScriptFunctions::init()
@@ -135,12 +135,12 @@ void tst_ScriptFunctions::commandGetsItsContextAndArguments()
 {
     struct Seen
     {
-        int client_id = -1;
+        int identity_id = -1;
         QStringList arguments;
     } l_seen;
     const auto l_handler = [](void *f_data, AkashiCommandContext *f_context, int f_count, const char *const *f_arguments) {
         auto *l_out = static_cast<Seen *>(f_data);
-        l_out->client_id = akashi_client_id(f_context);
+        l_out->identity_id = akashi_client_identity_id(f_context);
         for (int i = 0; i < f_count; i++) {
             l_out->arguments.append(QString::fromUtf8(f_arguments[i]));
         }
@@ -153,7 +153,7 @@ void tst_ScriptFunctions::commandGetsItsContextAndArguments()
     const auto l_commands = m_server->services()->resolve<CommandService>(QStringLiteral("akashi.commands"));
     CommandContext l_context(m_invoker, m_server.get(), l_arguments, QStringLiteral("testdice"));
     l_commands->handler(QStringLiteral("testdice"))(l_context);
-    QCOMPARE(l_seen.client_id, m_invoker->clientId());
+    QCOMPARE(l_seen.identity_id, m_invoker->sessionId());
     QCOMPARE(l_seen.arguments, l_arguments);
 }
 

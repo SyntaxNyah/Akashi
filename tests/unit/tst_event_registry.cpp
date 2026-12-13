@@ -45,7 +45,7 @@ void tst_EventRegistry::observersRunInAscendingOrder()
         [&l_trace](const akashi::RuleContext &) { l_trace.append(QStringLiteral("mid")); },
         QStringLiteral("plugin-a"));
 
-    l_registry.notifyObservers(QStringLiteral("music_changed"), {.player_state_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("music_changed"), {.client_identity_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
 
     QCOMPARE(l_trace, QStringList({QStringLiteral("early"), QStringLiteral("mid"), QStringLiteral("late")}));
 }
@@ -68,7 +68,7 @@ void tst_EventRegistry::observerTiesKeepRegistrationOrder()
         [&l_trace](const akashi::RuleContext &) { l_trace.append(QStringLiteral("front")); },
         QStringLiteral("plugin-c"));
 
-    l_registry.notifyObservers(QStringLiteral("modcall"), {.player_state_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("modcall"), {.client_identity_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
 
     QCOMPARE(l_trace, QStringList({QStringLiteral("front"), QStringLiteral("first"), QStringLiteral("second")}));
 }
@@ -88,10 +88,10 @@ void tst_EventRegistry::observersFilterByEvent()
         [&l_ic](const akashi::RuleContext &) { l_ic++; },
         QStringLiteral("plugin-a"));
 
-    l_registry.notifyObservers(QStringLiteral("music_changed"), {.player_state_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
-    l_registry.notifyObservers(QStringLiteral("music_changed"), {.player_state_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("music_changed"), {.client_identity_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("music_changed"), {.client_identity_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
     // An event nobody watches notifies nobody.
-    l_registry.notifyObservers(QStringLiteral("ban_issued"), {.player_state_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("ban_issued"), {.client_identity_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr});
 
     QCOMPARE(l_music, 2);
     QCOMPARE(l_ic, 0);
@@ -113,14 +113,14 @@ void tst_EventRegistry::observerOwnerSweepRemovesOnlyThatOwner()
         QStringLiteral("plugin-b"));
 
     l_registry.unregisterObservers(QStringLiteral("plugin-a"));
-    l_registry.notifyObservers(QStringLiteral("player_left"), {.player_state_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("player_left"), {.client_identity_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
 
     QCOMPARE(l_a, 0);
     QCOMPARE(l_b, 1);
 
     // Sweeping an unknown owner is harmless.
     l_registry.unregisterObservers(QStringLiteral("plugin-x"));
-    l_registry.notifyObservers(QStringLiteral("player_left"), {.player_state_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("player_left"), {.client_identity_id = 4, .client_session_id = 4, .area_id = 1, .floor_id = 0, .payload = {}, .services = nullptr});
     QCOMPARE(l_b, 2);
 }
 
@@ -145,7 +145,7 @@ void tst_EventRegistry::observerRegisteringMidNotifyDoesNotCorruptTheList()
         },
         QStringLiteral("test"));
 
-    const akashi::RuleContext l_ctx{.player_state_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr};
+    const akashi::RuleContext l_ctx{.client_identity_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr};
     // Each dispatch adds one observer; without the snapshot the growing vector
     // reallocates under the live loop and this reads freed memory.
     for (int i = 0; i < 64; i++)
@@ -161,7 +161,7 @@ void tst_EventRegistry::notifyingAnEmptyRegistryIsHarmless()
     // Nothing registered at all: notify and sweep fall through quietly,
     // and the registry still works afterwards.
     akashi::RuleRegistry l_registry;
-    l_registry.notifyObservers(QStringLiteral("modcall"), {.player_state_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("modcall"), {.client_identity_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr});
     l_registry.unregisterObservers(QStringLiteral("plugin-x"));
 
     int l_count = 0;
@@ -169,7 +169,7 @@ void tst_EventRegistry::notifyingAnEmptyRegistryIsHarmless()
         QStringLiteral("modcall"), 0,
         [&l_count](const akashi::RuleContext &) { l_count++; },
         QStringLiteral("plugin-a"));
-    l_registry.notifyObservers(QStringLiteral("modcall"), {.player_state_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr});
+    l_registry.notifyObservers(QStringLiteral("modcall"), {.client_identity_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {}, .services = nullptr});
     QCOMPARE(l_count, 1);
 }
 
@@ -177,24 +177,24 @@ void tst_EventRegistry::observersSeeTheContext()
 {
     akashi::RuleRegistry l_registry;
     QString l_seen;
-    int l_slot = -1;
+    int l_identity = -1;
     int l_session = -1;
 
     l_registry.registerObserver(
         QStringLiteral("ooc_message_sent"), 0,
         [&](const akashi::RuleContext &f_ctx) {
             l_seen = f_ctx.payload.value("message").toString();
-            l_slot = f_ctx.player_state_id;
+            l_identity = f_ctx.client_identity_id;
             l_session = f_ctx.client_session_id;
         },
         QStringLiteral("plugin-a"));
 
-    // Distinct ids prove the slot and the session travel independently.
+    // Distinct ids prove the identity and the session travel independently.
     l_registry.notifyObservers(QStringLiteral("ooc_message_sent"),
-                               {.player_state_id = 7, .client_session_id = 9, .area_id = 2, .floor_id = 1, .payload = {{QStringLiteral("message"), QStringLiteral("hello court")}}, .services = nullptr});
+                               {.client_identity_id = 7, .client_session_id = 9, .area_id = 2, .floor_id = 1, .payload = {{QStringLiteral("message"), QStringLiteral("hello court")}}, .services = nullptr});
 
     QCOMPARE(l_seen, QString("hello court"));
-    QCOMPARE(l_slot, 7);
+    QCOMPARE(l_identity, 7);
     QCOMPARE(l_session, 9);
 }
 
@@ -211,7 +211,7 @@ void tst_EventRegistry::customEventsRoundTripThroughObservers()
         QStringLiteral("plugin-a"));
 
     l_registry.notifyObservers(QStringLiteral("weather.changed"),
-                               {.player_state_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {{QStringLiteral("condition"), QStringLiteral("rain")}, {QStringLiteral("area_id"), 3}}, .services = nullptr});
+                               {.client_identity_id = -1, .client_session_id = -1, .area_id = -1, .floor_id = -1, .payload = {{QStringLiteral("condition"), QStringLiteral("rain")}, {QStringLiteral("area_id"), 3}}, .services = nullptr});
 
     QCOMPARE(l_received.value(QStringLiteral("condition")).toString(), QString("rain"));
     QCOMPARE(l_received.value(QStringLiteral("area_id")).toInt(), 3);
@@ -221,7 +221,7 @@ void tst_EventRegistry::eventToMapCarriesEveryField()
 {
     const akashi::ModcallEvent l_event{
         .client_session_id = 4,
-        .player_state_id = 4,
+        .client_identity_id = 4,
         .area_id = 2,
         .area_name = QStringLiteral("Courtroom"),
         .char_name = QStringLiteral("Phoenix"),
@@ -233,7 +233,7 @@ void tst_EventRegistry::eventToMapCarriesEveryField()
 
     QCOMPARE(l_map.size(), 8);
     QCOMPARE(l_map.value("client_session_id").toInt(), 4);
-    QCOMPARE(l_map.value("player_state_id").toInt(), 4);
+    QCOMPARE(l_map.value("client_identity_id").toInt(), 4);
     QCOMPARE(l_map.value("area_id").toInt(), 2);
     QCOMPARE(l_map.value("area_name").toString(), QString("Courtroom"));
     QCOMPARE(l_map.value("char_name").toString(), QString("Phoenix"));
@@ -242,11 +242,11 @@ void tst_EventRegistry::eventToMapCarriesEveryField()
     QCOMPARE(l_map.value("reason").toString(), QString("Objection spam"));
 
     // Non-string types keep their type through the metaobject.
-    const akashi::PlayerDisconnectedEvent l_gone{.client_session_id = 9, .player_state_id = 9, .was_joined = true};
+    const akashi::PlayerDisconnectedEvent l_gone{.client_session_id = 9, .client_identity_id = 9, .was_joined = true};
     const QVariantMap l_gone_map = akashi::eventToMap(l_gone);
     QCOMPARE(l_gone_map.value("was_joined").toBool(), true);
     QCOMPARE(l_gone_map.value("client_session_id").toInt(), 9);
-    QCOMPARE(l_gone_map.value("player_state_id").toInt(), 9);
+    QCOMPARE(l_gone_map.value("client_identity_id").toInt(), 9);
     QCOMPARE(l_gone_map.size(), 7);
 }
 

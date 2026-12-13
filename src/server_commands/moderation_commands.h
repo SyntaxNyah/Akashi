@@ -60,7 +60,7 @@ bool applySanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_ta
 void liftSanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_target, const QString &f_sanction_id);
 
 // The client named by its ID in an argument. Tells the caller when there is none.
-akashi::ClientSession *targetClient(akashi::CommandContext &f_context, int f_argument_index = 0);
+akashi::ClientSession *targetSession(akashi::CommandContext &f_context, int f_argument_index = 0);
 // Tells them why an action was not done, or what it answered.
 void replyWith(CommandContext &f_context, const Outcome &f_outcome);
 

@@ -27,7 +27,7 @@ class ModcallHandler : public PacketHandler
         }
 
         QString l_notice = "!!!MODCALL!!!\nArea: " + f_context.areaName() +
-                           "\nCaller: [" + QString::number(f_context.clientId()) + "]" + l_caller + "\n";
+                           "\nCaller: [" + QString::number(f_context.sessionId()) + "]" + l_caller + "\n";
         QString l_webhook_reason = l_modcall->reason;
         if (l_modcall->player_id != -1) {
             if (const auto l_target = f_context.playerName(l_modcall->player_id)) {

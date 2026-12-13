@@ -66,37 +66,37 @@ void Area::setupComponents()
     m_jukebox = new Jukebox(this);
 }
 
-void Area::addPlayer(int f_player_id)
+void Area::addIdentity(int f_identity_id)
 {
-    if (m_players.contains(f_player_id)) {
+    if (m_identities.contains(f_identity_id)) {
         return;
     }
-    m_players.append(f_player_id);
-    Q_EMIT playerCountChanged(m_players.size());
+    m_identities.append(f_identity_id);
+    Q_EMIT playerCountChanged(m_identities.size());
 }
 
-void Area::removePlayer(int f_player_id)
+void Area::removeIdentity(int f_identity_id)
 {
-    if (m_players.removeAll(f_player_id) > 0) {
-        Q_EMIT playerCountChanged(m_players.size());
+    if (m_identities.removeAll(f_identity_id) > 0) {
+        Q_EMIT playerCountChanged(m_identities.size());
     }
 }
 
-void Area::addClient(int f_char_id, int f_player_id)
+void Area::enter(int f_char_id, int f_identity_id)
 {
     if (f_char_id != -1) {
         takeCharacter(f_char_id);
     }
-    addPlayer(f_player_id);
+    addIdentity(f_identity_id);
 }
 
-void Area::removeClient(int f_char_id, int f_player_id)
+void Area::leave(int f_char_id, int f_identity_id)
 {
     if (f_char_id != -1) {
         releaseCharacter(f_char_id);
     }
-    removePlayer(f_player_id);
-    m_jukebox->playerLeft(f_player_id);
+    removeIdentity(f_identity_id);
+    m_jukebox->playerLeft(f_identity_id);
 }
 
 bool Area::takeCharacter(int f_char_id)
@@ -134,24 +134,24 @@ bool Area::changeCharacter(int f_from, int f_to)
     return false;
 }
 
-void Area::addOwner(int f_player_id)
+void Area::addOwner(int f_identity_id)
 {
-    if (!m_state.owners.contains(f_player_id)) {
-        m_state.owners.append(f_player_id);
+    if (!m_state.owners.contains(f_identity_id)) {
+        m_state.owners.append(f_identity_id);
         Q_EMIT ownersChanged();
     }
-    invite(f_player_id);
+    invite(f_identity_id);
 }
 
-Area::OwnerRemoval Area::removeOwner(int f_player_id)
+Area::OwnerRemoval Area::removeOwner(int f_identity_id)
 {
     // A non-owner has no spot to give up; their invitation stays too.
-    if (!m_state.owners.contains(f_player_id)) {
+    if (!m_state.owners.contains(f_identity_id)) {
         return OwnerRemoval::NotAnOwner;
     }
-    m_state.owners.removeAll(f_player_id);
+    m_state.owners.removeAll(f_identity_id);
     Q_EMIT ownersChanged();
-    uninvite(f_player_id);
+    uninvite(f_identity_id);
 
     if (m_state.owners.isEmpty() && m_state.lock_state != LockState::Free) {
         setLockState(LockState::Free);
@@ -160,18 +160,18 @@ Area::OwnerRemoval Area::removeOwner(int f_player_id)
     return OwnerRemoval::Removed;
 }
 
-bool Area::invite(int f_player_id)
+bool Area::invite(int f_identity_id)
 {
-    if (m_state.invited.contains(f_player_id)) {
+    if (m_state.invited.contains(f_identity_id)) {
         return false;
     }
-    m_state.invited.append(f_player_id);
+    m_state.invited.append(f_identity_id);
     return true;
 }
 
-bool Area::uninvite(int f_player_id)
+bool Area::uninvite(int f_identity_id)
 {
-    return m_state.invited.removeAll(f_player_id) > 0;
+    return m_state.invited.removeAll(f_identity_id) > 0;
 }
 
 void Area::setLockState(LockState f_state)

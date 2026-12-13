@@ -824,7 +824,7 @@ QStringList ServerContext::rolesWorn(const akashi::PermissionQuery &f_query) con
                        : f_query.acl_role_id);
     }
     const akashi::Area *l_area = areaById(f_query.area_id);
-    if (l_area && l_area->owners().contains(f_query.player_id)) {
+    if (l_area && l_area->owners().contains(f_query.client_identity_id)) {
         l_worn << cm_role_id;
     }
     l_worn.removeAll(QString());
@@ -864,7 +864,7 @@ bool ServerContext::offersLockPassage(const akashi::PermissionQuery &f_query) co
     if (!l_area) {
         return false;
     }
-    return l_area->lockState() != akashi::Area::LockState::Locked || l_area->invited().contains(f_query.player_id);
+    return l_area->lockState() != akashi::Area::LockState::Locked || l_area->invited().contains(f_query.client_identity_id);
 }
 
 // Turns one declaration into grant entries: the @group reference or
@@ -1097,16 +1097,16 @@ void ServerContext::applyIdAssignment()
                                            : akashi::PlayerDirectory::IdAssignment::LastFreed);
 }
 
-QVector<akashi::ClientSession *> ServerContext::clients() const
+QVector<akashi::ClientSession *> ServerContext::sessions() const
 {
-    return m_player_directory.clients();
+    return m_player_directory.sessions();
 }
 
 void ServerContext::onConnected(akashi::Connection *f_connection)
 {
     // A connection that died while queued emitted its signals before anyone
     // listened; without this check it would linger as a phantom client
-    // forever, holding a player slot with no connection left to tear it down.
+    // forever, taking up a place with no connection left to tear it down.
     if (!f_connection->isOpen()) {
         f_connection->deleteLater();
         return;
@@ -1116,7 +1116,7 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     // place first: a person actually arriving beats one who may come back.
     if (m_player_directory.isFull()) {
         akashi::ClientSession *l_waiting_client = nullptr;
-        const QVector<akashi::ClientSession *> l_current_clients = m_player_directory.clients();
+        const QVector<akashi::ClientSession *> l_current_clients = m_player_directory.sessions();
         for (akashi::ClientSession *i_client : l_current_clients) {
             if (i_client->isWaitingForReconnect()) {
                 l_waiting_client = i_client;
@@ -1124,7 +1124,7 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
             }
         }
         if (l_waiting_client) {
-            removeClient(l_waiting_client);
+            removeSession(l_waiting_client);
         }
     }
 
@@ -1179,11 +1179,11 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
         return;
     }
 
-    m_player_directory.addClient(client);
+    m_player_directory.addSession(client);
     m_moderation->applyStoredSanctions(client);
     connect(client, &akashi::ClientSession::connectionClosed, this, std::bind_front(&ServerContext::onClientConnectionClosed, this, client));
     connect(client, &akashi::ClientSession::identityKnown, this, std::bind_front(&ServerContext::removeWaitingSessions, this, client));
-    connect(client, &akashi::ClientSession::reconnectTimedOut, this, std::bind_front(&ServerContext::removeClient, this, client));
+    connect(client, &akashi::ClientSession::reconnectTimedOut, this, std::bind_front(&ServerContext::removeSession, this, client));
 
     // This is the infamous workaround for
     // tsuserver4. It should disable fantacrypt
@@ -1193,12 +1193,12 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
 
 void ServerContext::removeWaitingSessions(const akashi::ClientSession *f_returning)
 {
-    const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
+    const QVector<akashi::ClientSession *> l_clients = m_player_directory.sessions();
     for (akashi::ClientSession *l_client : l_clients) {
         if (l_client != f_returning && l_client->isWaitingForReconnect() &&
             l_client->ipid() == f_returning->ipid() && l_client->hwid() == f_returning->hwid()) {
             l_client->cancelReconnectWait();
-            removeClient(l_client);
+            removeSession(l_client);
         }
     }
 }
@@ -1214,7 +1214,7 @@ void ServerContext::onClientConnectionClosed(akashi::ClientSession *f_client, ak
         f_client->waitForReconnect(l_grace_seconds);
         return;
     }
-    removeClient(f_client);
+    removeSession(f_client);
 }
 
 QHostAddress ServerContext::parseToIPv4(QHostAddress f_remote_ip) const
@@ -1359,28 +1359,26 @@ void ServerContext::broadcast(const akashi::Packet &packet)
     m_broadcaster->toAll(packet);
 }
 
-void ServerContext::unicast(const akashi::Packet &f_packet, int f_client_id)
+void ServerContext::unicast(const akashi::Packet &f_packet, int f_identity_id)
 {
-    akashi::ClientSession *l_client = clientById(f_client_id);
-    if (l_client != nullptr) { // This should never happen, but safety first.
-        l_client->sendPacket(f_packet);
-        return;
+    if (akashi::ClientIdentity *l_identity = identityById(f_identity_id)) {
+        l_identity->sendPacket(f_packet);
     }
 }
 
-QList<akashi::ClientSession *> ServerContext::clientsByIpid(QString ipid) const
+QList<akashi::ClientSession *> ServerContext::sessionsByIpid(QString ipid) const
 {
-    return m_player_directory.clientsByIpid(ipid);
+    return m_player_directory.sessionsByIpid(ipid);
 }
 
-QList<akashi::ClientSession *> ServerContext::clientsByHwid(QString f_hwid) const
+QList<akashi::ClientSession *> ServerContext::sessionsByHwid(QString f_hwid) const
 {
-    return m_player_directory.clientsByHwid(f_hwid);
+    return m_player_directory.sessionsByHwid(f_hwid);
 }
 
-akashi::ClientSession *ServerContext::clientById(int id) const
+akashi::ClientSession *ServerContext::sessionById(int id) const
 {
-    return m_player_directory.clientById(id);
+    return m_player_directory.sessionById(id);
 }
 
 akashi::ClientIdentity *ServerContext::identityById(int f_id) const
@@ -1423,9 +1421,9 @@ akashi::LogService *ServerContext::logService() const
     return m_log_service;
 }
 
-void ServerContext::publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_player_state_id, int f_client_session_id)
+void ServerContext::publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_client_identity_id, int f_client_session_id)
 {
-    m_rule_registry->publish(f_id, f_payload, m_services, f_player_state_id, f_client_session_id);
+    m_rule_registry->publish(f_id, f_payload, m_services, f_client_identity_id, f_client_session_id);
 }
 
 akashi::ServerParts ServerContext::parts()
@@ -1522,11 +1520,11 @@ akashi::AclRolesHandler *ServerContext::aclRolesHandler() const
     return acl_roles_handler;
 }
 
-void ServerContext::removeClient(akashi::ClientSession *f_client)
+void ServerContext::removeSession(akashi::ClientSession *f_client)
 {
     akashi::PlayerDisconnectedEvent l_event;
-    l_event.client_session_id = f_client->clientId();
-    l_event.player_state_id = f_client->active_identity->id();
+    l_event.client_session_id = f_client->sessionId();
+    l_event.client_identity_id = f_client->active_identity->id();
     l_event.was_joined = f_client->isJoined();
     l_event.ipid = f_client->ipid();
     l_event.hwid = f_client->hwid();
@@ -1534,19 +1532,19 @@ void ServerContext::removeClient(akashi::ClientSession *f_client)
     l_event.ooc_name = f_client->oocName();
 
     const bool l_was_joined = f_client->isJoined();
-    m_player_directory.removeClient(f_client->clientId());
+    m_player_directory.removeSession(f_client->sessionId());
     // Withdraw the client's presence while it is alive, then delete it - the
     // destructor never does the real teardown.
     f_client->leave();
     if (l_was_joined) {
         for (akashi::ClientIdentity *l_identity : std::as_const(f_client->identities)) {
-            m_player_list.unregisterPlayer(l_identity);
+            m_player_list.removeIdentity(l_identity);
         }
     }
     f_client->deleteLater();
 
     // The player is fully gone; plugins clean up whatever they keyed on them.
-    publishEvent(akashi::PlayerDisconnectedEvent::id, akashi::eventToMap(l_event), l_event.player_state_id, l_event.client_session_id);
+    publishEvent(akashi::PlayerDisconnectedEvent::id, akashi::eventToMap(l_event), l_event.client_identity_id, l_event.client_session_id);
 }
 
 bool ServerContext::isIPBanned(QHostAddress f_remote_IP)
@@ -1616,7 +1614,7 @@ void ServerContext::shutdown()
         return;
     }
     setStage(Stage::Draining);
-    const QVector<akashi::ClientSession *> l_connected = m_player_directory.clients();
+    const QVector<akashi::ClientSession *> l_connected = m_player_directory.sessions();
     for (akashi::ClientSession *l_client : l_connected) {
         if (l_client->isJoined()) {
             l_client->sendServerMessage(QStringLiteral("The server is shutting down."));
@@ -1632,7 +1630,7 @@ void ServerContext::shutdown()
     // Empty the roster first so no teardown broadcast writes to a neighbour
     // mid-destruction, then delete synchronously - a deleteLater posted here
     // never runs, because the event loop is already gone at this point.
-    const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
+    const QVector<akashi::ClientSession *> l_clients = m_player_directory.sessions();
     m_player_directory.clear();
     // Drop the observer's player pointers too: deleting the sessions below
     // destroys their ClientIdentity children, and the observer would otherwise be
@@ -1797,7 +1795,7 @@ std::optional<QString> ServerContext::loadFloor(const QString &f_name)
         }
         akashi::ClientIdentity *l_identity = l_placement.identity;
         l_identity->setAreaId(l_area_id);
-        m_world->areaById(l_area_id)->addClient(characterId(l_identity->character()), l_identity->id());
+        m_world->areaById(l_area_id)->enter(characterId(l_identity->character()), l_identity->id());
         l_identity->runAfterRule(akashi::AreaEvents::PlayerJoined,
                                  {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
     }
@@ -1842,7 +1840,7 @@ std::optional<QString> ServerContext::reloadWorld()
         }
         akashi::ClientIdentity *l_identity = l_placement.identity;
         l_identity->setAreaId(l_area_id);
-        m_world->areaById(l_area_id)->addClient(characterId(l_identity->character()), l_identity->id());
+        m_world->areaById(l_area_id)->enter(characterId(l_identity->character()), l_identity->id());
         // The join delivery catches the client up on the rebuilt area.
         l_identity->runAfterRule(akashi::AreaEvents::PlayerJoined,
                                  {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});

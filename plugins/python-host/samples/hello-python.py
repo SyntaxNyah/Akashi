@@ -34,7 +34,7 @@ def hello(ctx, args):
     greeting = "Hello from Python!"
     if args:
         greeting = "Hello from Python, " + " ".join(args) + "!"
-    akashi.reply(ctx, f"{greeting} (you are client {akashi.client_id(ctx)})")
+    akashi.reply(ctx, f"{greeting} (you are number {akashi.client_identity_id(ctx)})")
 
 
 def greetings_command(ctx, args):

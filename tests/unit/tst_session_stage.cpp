@@ -175,9 +175,9 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .rules = &l_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
     auto *l_connection = new FakeConnection(true);
     akashi::ClientSession l_session(l_parts, l_connection, l_players.takeId());
-    l_players.addClient(&l_session);
+    l_players.addSession(&l_session);
     l_session.setAreaId(0);
-    l_world.areaById(0)->addClient(-1, 0);
+    l_world.areaById(0)->enter(-1, 0);
     l_session.advanceStage(SessionStage::Joined);
     QCOMPARE(l_players.joinedCount(), 1);
 
@@ -189,12 +189,12 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     QVERIFY(l_permissions.addGrant({akashi::permission::area_enter, akashi::Audience::everyone(), akashi::GrantScope::Server, -1, "core"}));
     l_session.changeArea(l_second);
     QCOMPARE(l_session.areaId(), l_second);
-    QVERIFY(l_world.areaById(0)->players().isEmpty());
-    QCOMPARE(l_world.areaById(l_second)->players(), QVector<int>{0});
+    QVERIFY(l_world.areaById(0)->identities().isEmpty());
+    QCOMPARE(l_world.areaById(l_second)->identities(), QVector<int>{0});
     QVERIFY(l_connection->written.last().field(1).contains("Second"));
 
     l_session.leave();
-    QVERIFY(l_world.areaById(l_second)->players().isEmpty());
+    QVERIFY(l_world.areaById(l_second)->identities().isEmpty());
 }
 
 QTEST_MAIN(tst_SessionStage)

@@ -317,8 +317,8 @@
                     ]
                 },
                 {
-                    "name": "client_id", "returns": "int",
-                    "about": "The client id of whoever ran the command.",
+                    "name": "client_identity_id", "returns": "int",
+                    "about": "The number of whoever ran the command.",
                     "params": []
                 },
                 {
@@ -348,7 +348,7 @@
                 },
                 {
                     "name": "target_id", "returns": "int",
-                    "about": "The client id the given argument names, or -1 after telling them it names nobody.",
+                    "about": "The number of the player the given argument names, or -1 after telling them it names nobody.",
                     "params": [
                         {"name": "argument", "type": "argument"}
                     ]

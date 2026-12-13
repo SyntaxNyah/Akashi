@@ -85,7 +85,7 @@ void PlayerDirectory::returnId(int f_id)
     m_free_ids.append(f_id);
 }
 
-void PlayerDirectory::addClient(akashi::ClientSession *f_client)
+void PlayerDirectory::addSession(akashi::ClientSession *f_client)
 {
     m_clients.append(f_client);
     for (ClientIdentity *l_identity : std::as_const(f_client->identities)) {
@@ -100,9 +100,9 @@ void PlayerDirectory::addIdentity(ClientIdentity *f_identity)
     m_identities.insert(f_identity->id(), f_identity);
 }
 
-void PlayerDirectory::removeClient(int f_id)
+void PlayerDirectory::removeSession(int f_id)
 {
-    akashi::ClientSession *l_client = clientById(f_id);
+    akashi::ClientSession *l_client = sessionById(f_id);
     if (!l_client) {
         return;
     }
@@ -122,14 +122,14 @@ int PlayerDirectory::joinedCount() const
     return static_cast<int>(std::count_if(m_clients.begin(), m_clients.end(), [](const ClientSession *f_client) { return f_client->isJoined(); }));
 }
 
-QList<ClientSession *> PlayerDirectory::clientsByIpid(const QString &f_ipid) const
+QList<ClientSession *> PlayerDirectory::sessionsByIpid(const QString &f_ipid) const
 {
     QList<ClientSession *> l_found;
     std::copy_if(m_clients.begin(), m_clients.end(), std::back_inserter(l_found), [&](const ClientSession *f_client) { return f_client->ipid() == f_ipid; });
     return l_found;
 }
 
-QList<ClientSession *> PlayerDirectory::clientsByHwid(const QString &f_hwid) const
+QList<ClientSession *> PlayerDirectory::sessionsByHwid(const QString &f_hwid) const
 {
     QList<ClientSession *> l_found;
     std::copy_if(m_clients.begin(), m_clients.end(), std::back_inserter(l_found), [&](const ClientSession *f_client) { return f_client->hwid() == f_hwid; });
@@ -138,11 +138,11 @@ QList<ClientSession *> PlayerDirectory::clientsByHwid(const QString &f_hwid) con
 
 QList<ClientSession *> PlayerDirectory::clientsOfPerson(const QString &f_ipid, const QString &f_hwid) const
 {
-    QList<ClientSession *> l_found = clientsByIpid(f_ipid);
+    QList<ClientSession *> l_found = sessionsByIpid(f_ipid);
     if (f_hwid.isEmpty()) {
         return l_found;
     }
-    const QList<ClientSession *> l_same_hwid = clientsByHwid(f_hwid);
+    const QList<ClientSession *> l_same_hwid = sessionsByHwid(f_hwid);
     for (ClientSession *l_client : l_same_hwid) {
         if (!l_found.contains(l_client)) {
             l_found.append(l_client);
@@ -167,7 +167,7 @@ QString PlayerDirectory::ipKey(const QHostAddress &f_ip)
                    : QStringLiteral("v6:") + f_ip.toString();
 }
 
-akashi::ClientSession *PlayerDirectory::clientById(int f_id) const
+akashi::ClientSession *PlayerDirectory::sessionById(int f_id) const
 {
     const ClientIdentity *l_identity = identityById(f_id);
     return l_identity ? l_identity->session() : nullptr;
@@ -187,7 +187,7 @@ QList<ClientIdentity *> PlayerDirectory::identities() const
     return l_identities;
 }
 
-QVector<akashi::ClientSession *> PlayerDirectory::clients() const
+QVector<akashi::ClientSession *> PlayerDirectory::sessions() const
 {
     return m_clients;
 }

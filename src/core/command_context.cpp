@@ -21,7 +21,7 @@ TargetPlayer::TargetPlayer(ClientSession *f_client) :
     TargetPlayer(f_client->active_identity)
 {}
 
-int TargetPlayer::clientId() const { return m_identity->id(); }
+int TargetPlayer::identityId() const { return m_identity->id(); }
 QString TargetPlayer::name() const { return m_identity->oocName(); }
 QString TargetPlayer::character() const { return m_identity->character(); }
 int TargetPlayer::areaId() const { return m_identity->areaId(); }
@@ -83,7 +83,7 @@ CommandContext::CommandContext(ClientSession *f_invoker, ServerContext *f_server
     CommandContext(f_invoker->active_identity, f_server, f_arguments, f_command_name)
 {}
 
-int CommandContext::clientId() const { return m_invoker->id(); }
+int CommandContext::identityId() const { return m_invoker->id(); }
 QString CommandContext::name() const { return m_invoker->oocName(); }
 QString CommandContext::character() const { return m_invoker->character(); }
 QString CommandContext::characterName() const { return m_invoker->showname(); }

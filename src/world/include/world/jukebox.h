@@ -74,15 +74,15 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
     // Goes back to the queue policy if the owner installed the current one,
     // for plugin unloading.
     void dropPolicyOf(const QString &f_owner_id);
-    QString request(int f_player_id, const JukeboxSong &f_song);
-    void playerLeft(int f_player_id);
+    QString request(int f_identity_id, const JukeboxSong &f_song);
+    void playerLeft(int f_identity_id);
     bool skip();
     void start();
     void stop();
 
     // Resolves a song name through the catalog and queues it. Returns
     // the policy's answer message.
-    QString queueSong(int f_player_id, const QString &f_name);
+    QString queueSong(int f_identity_id, const QString &f_name);
 
   Q_SIGNALS:
     void songStarted(const akashi::JukeboxSong &f_song);
