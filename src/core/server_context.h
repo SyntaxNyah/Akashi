@@ -49,7 +49,7 @@
 namespace akashi {
 class Area;
 class World;
-class ITransport;
+class Transport;
 enum class DisconnectKind;
 struct JukeboxSong;
 struct PermissionQuery;
@@ -72,17 +72,17 @@ class PacketService;
 class RuleRegistry;
 class Scheduler;
 class TextFilterRegistry;
-class WriterText;
+class TextLogWriter;
 class PermissionRegistry;
 class ServiceRegistry;
 }
 
 class ServerPublisher;
 namespace akashi {
-class ACLRolesHandler;
+class AclRolesHandler;
 class ClientSession;
 }
-class DBManager;
+class DbManager;
 class MedievalParser;
 /**
  * @brief The server: its lifecycle, its world, its people and its doors.
@@ -509,7 +509,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @return A pointer to a database manager.
      */
-    DBManager *databaseManager() const;
+    DbManager *databaseManager() const;
 
     /**
      * @brief Returns the filesystem guard used for safe file access.
@@ -529,7 +529,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     /**
      * @brief Returns a pointer to ACL role handler.
      */
-    akashi::ACLRolesHandler *aclRolesHandler() const;
+    akashi::AclRolesHandler *aclRolesHandler() const;
 
     /**
      * @brief The server-wide global timer.
@@ -582,7 +582,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
     // The single authentication system resolved at launch, and its id.
     // Read-only for the server's whole life: /reload never changes it.
-    std::shared_ptr<akashi::Authenticator> activeAuthenticator() const;
     QString activeAuthSystemId() const;
 
     // Hands an authentication outcome to the session that asked, if it
@@ -657,7 +656,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * actions. Runs before the plugin's library leaves memory.
      */
     void onPluginAboutToUnload(const QString &f_plugin_id);
-    void onPluginRegistrationsRemoved();
     void refreshSessionCodecs();
 
     /**
@@ -666,7 +664,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @details The function creates an akashi::ClientSession to represent the user, assigns a user ID to them, and
      * checks if the client is banned.
      */
-    void inboundClient(akashi::ITransport *f_transport);
+    void inboundClient(akashi::Transport *f_transport);
 
   Q_SIGNALS:
 
@@ -791,7 +789,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     ServerPublisher *server_publisher = nullptr;
 
     akashi::LogService *m_log_service = nullptr;
-    std::shared_ptr<akashi::WriterText> m_text_writer;
+    std::shared_ptr<akashi::TextLogWriter> m_text_writer;
     std::unique_ptr<MedievalParser> m_medieval_parser;
 
     akashi::ConfigStore *m_config_store = nullptr;
@@ -828,10 +826,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::RuleRegistry *m_rule_registry = nullptr;
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;
     akashi::AuthenticatorRegistry *m_authenticator_registry = nullptr;
-
-    // The one active authentication system, resolved once at launch.
-    std::shared_ptr<akashi::Authenticator> m_active_authenticator;
-    QString m_active_auth_system_id;
 
     PlayerStateObserver m_player_state_observer;
 
@@ -871,7 +865,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     /**
      * @brief The database manager on the server, used to store users' bans and authorisation details.
      */
-    DBManager *db_manager = nullptr;
+    DbManager *db_manager = nullptr;
 
     /**
      * @brief The filesystem guard, resolved from the service registry.
@@ -889,9 +883,9 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     std::shared_ptr<akashi::PacketService> m_packets;
 
     /**
-     * @see ACLRolesHandler
+     * @see AclRolesHandler
      */
-    akashi::ACLRolesHandler *acl_roles_handler = nullptr;
+    akashi::AclRolesHandler *acl_roles_handler = nullptr;
 
     /**
      * @brief Takes a client out of the server: player count, roster, its

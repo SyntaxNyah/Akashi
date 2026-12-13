@@ -1,6 +1,6 @@
 #pragma once
 
-#include "akashi/settings.h"
+#include "core/settings.h"
 
 #include <QTime>
 

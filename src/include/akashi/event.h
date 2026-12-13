@@ -52,13 +52,13 @@ struct AreaChangedEvent
 // Observer payload: message + actor keys; char_name is the wire value the
 // packet carried. The before/transform phases additionally see
 // objection_mod, showname, evidence.
-struct ICMessageEvent
+struct IcMessageEvent
 {
     static inline const QString id = QStringLiteral("ic_message_sent");
 };
 
 // Observer payload: message + actor keys.
-struct OOCMessageEvent
+struct OocMessageEvent
 {
     static inline const QString id = QStringLiteral("ooc_message_sent");
 };

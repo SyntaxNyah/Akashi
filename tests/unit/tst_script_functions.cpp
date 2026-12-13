@@ -1,0 +1,330 @@
+// AI-generated: written by Claude.
+#include "akashi/plugin_context.h"
+#include "akashi/sanctions.h"
+#include "akashi/script_functions.h"
+#include "core/client_session.h"
+#include "core/command_registry.h"
+#include "core/exit_code.h"
+#include "core/player_directory.h"
+#include "core/server_context.h"
+#include "core/service_registry.h"
+#include "core/text_filter_registry.h"
+#include "testtools/fake_transport.h"
+#include "world/rule_registry.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <vector>
+
+namespace tests {
+namespace unittests {
+
+using namespace akashi;
+
+// A C string as the pointer and length the functions take.
+#define TEXT_ARG(f_text) f_text, strlen(f_text)
+
+static QByteArray take(const char *f_text, size_t f_length)
+{
+    return QByteArray(f_text, qsizetype(f_length));
+}
+
+// The C functions against a whole server that only does not listen.
+class tst_ScriptFunctions : public QObject
+{
+    Q_OBJECT
+
+  private Q_SLOTS:
+    void initTestCase();
+    void cleanupTestCase();
+    void init();
+    void cleanup();
+
+    void commandGetsItsContextAndArguments();
+    void filterCanChangeAndDrop();
+    void ruleActionCanRefuse();
+    void eventsCarryWhereTheyHappened();
+    void settingsFallBackAndConvert();
+    void databaseRoundTrip();
+    void failedMigrationIsUndone();
+    void builtInSanctionNeedsTheInvokersPermission();
+    void ownSanctionIsUpToTheScript();
+    void movingSomebodyNeedsTheInvokersPermission();
+    void missingUsesMakesCallsFail();
+
+  private:
+    AkashiPlugin *plugin() { return scriptHandle(*m_context); }
+    AkashiCommandContext *command() { return reinterpret_cast<AkashiCommandContext *>(m_command.get()); }
+    ClientSession *join();
+    // A command somebody runs with their own or the other one's id.
+    void runAs(ClientSession *f_invoker, ClientSession *f_target);
+
+    QTemporaryDir m_dir;
+    QString m_old_dir;
+    std::unique_ptr<ServerContext> m_server;
+    std::unique_ptr<PluginContext> m_context;
+    std::unique_ptr<CommandContext> m_command;
+    ClientSession *m_invoker = nullptr;
+    ClientSession *m_target = nullptr;
+};
+
+void tst_ScriptFunctions::initTestCase()
+{
+    const QDir l_source(QStringLiteral(SERVER_CONFIG_DIR));
+    QVERIFY(QDir().mkpath(m_dir.filePath(QStringLiteral("config/text"))));
+    const QStringList l_folders{QString(), QStringLiteral("text/")};
+    for (const QString &l_folder : l_folders) {
+        const QStringList l_files = QDir(l_source.filePath(l_folder)).entryList(QDir::Files);
+        for (const QString &l_file : l_files) {
+            QVERIFY(QFile::copy(l_source.filePath(l_folder + l_file), m_dir.filePath(QStringLiteral("config/") + l_folder + l_file)));
+        }
+    }
+    m_old_dir = QDir::currentPath();
+    QVERIFY(QDir::setCurrent(m_dir.path()));
+
+    m_server = std::make_unique<ServerContext>();
+    QVERIFY(m_server->start() == ExitCode::Ok);
+    m_invoker = join();
+    m_target = join();
+}
+
+void tst_ScriptFunctions::cleanupTestCase()
+{
+    m_command.reset();
+    m_context.reset();
+    m_server.reset();
+    QDir::setCurrent(m_old_dir);
+}
+
+ClientSession *tst_ScriptFunctions::join()
+{
+    const auto l_players = m_server->services()->resolve<PlayerDirectory>(QStringLiteral("akashi.players"));
+    const int l_id = l_players->takeId();
+    auto *l_client = new ClientSession(m_server.get(), new FakeTransport, l_id);
+    l_client->calculateIpid();
+    l_players->addClient(l_id, l_client);
+    return l_client;
+}
+
+void tst_ScriptFunctions::runAs(ClientSession *f_invoker, ClientSession *f_target)
+{
+    m_command = std::make_unique<CommandContext>(f_invoker, m_server.get(), QStringList{QString::number(f_target->clientId())}, QStringLiteral("test"));
+}
+
+void tst_ScriptFunctions::init()
+{
+    PluginInfo l_info;
+    l_info.id = QStringLiteral("test.script");
+    l_info.uses = {QStringLiteral("commands"), QStringLiteral("rules"), QStringLiteral("text-filters")};
+    m_context = std::make_unique<PluginContext>(m_server->services(), l_info);
+    m_invoker->setAuthenticated(false);
+    runAs(m_invoker, m_target);
+}
+
+void tst_ScriptFunctions::cleanup()
+{
+    m_server->services()->unregisterEverythingOf(QStringLiteral("test.script"));
+}
+
+void tst_ScriptFunctions::commandGetsItsContextAndArguments()
+{
+    struct Seen
+    {
+        int client_id = -1;
+        QStringList arguments;
+    } l_seen;
+    const auto l_handler = [](void *f_data, AkashiCommandContext *f_context, int f_count, const char *const *f_arguments) {
+        auto *l_out = static_cast<Seen *>(f_data);
+        l_out->client_id = akashi_client_id(f_context);
+        for (int i = 0; i < f_count; i++) {
+            l_out->arguments.append(QString::fromUtf8(f_arguments[i]));
+        }
+    };
+    QVERIFY(akashi_register_command(plugin(), TEXT_ARG("testdice"), TEXT_ARG("/testdice"), TEXT_ARG("Rolls."), l_handler, &l_seen, TEXT_ARG(""), 0));
+    // The name is taken now.
+    QVERIFY(!akashi_register_command(plugin(), TEXT_ARG("testdice"), TEXT_ARG("/testdice"), TEXT_ARG("Rolls."), l_handler, &l_seen, TEXT_ARG(""), 0));
+
+    const QStringList l_arguments{QStringLiteral("ü"), QStringLiteral("2")};
+    const auto l_commands = m_server->services()->resolve<CommandRegistry>(QStringLiteral("akashi.commands"));
+    CommandContext l_context(m_invoker, m_server.get(), l_arguments, QStringLiteral("testdice"));
+    l_commands->handler(QStringLiteral("testdice"))(l_context);
+    QCOMPARE(l_seen.client_id, m_invoker->clientId());
+    QCOMPARE(l_seen.arguments, l_arguments);
+}
+
+void tst_ScriptFunctions::filterCanChangeAndDrop()
+{
+    const auto l_filter = [](void *, const char *f_text, size_t f_length, AkashiFilterResult *f_result) {
+        const QByteArray l_text = take(f_text, f_length);
+        if (l_text == "drop") {
+            return 0;
+        }
+        if (l_text == "change") {
+            akashi_filter_set_text(f_result, TEXT_ARG("changed"));
+        }
+        return 1;
+    };
+    QVERIFY(akashi_register_text_filter(plugin(), TEXT_ARG("test"), 1, 1, l_filter, nullptr));
+    const auto l_filters = m_server->services()->resolve<TextFilterRegistry>(QStringLiteral("akashi.textfilters"));
+    QCOMPARE(l_filters->apply(QStringLiteral("change"), {}), QStringLiteral("changed"));
+    QCOMPARE(l_filters->apply(QStringLiteral("keep"), {}), QStringLiteral("keep"));
+    QVERIFY(!l_filters->apply(QStringLiteral("drop"), {}));
+}
+
+void tst_ScriptFunctions::ruleActionCanRefuse()
+{
+    const auto l_rule = [](void *, int, int, int, int, const char *const *, const char *const *f_values,
+                           int f_argument_count, const char *const *f_keys, const char *const *f_arguments, AkashiRuleResult *f_result) {
+        if (f_argument_count == 1 && qstrcmp(f_keys[0], "word") == 0 && qstrcmp(f_values[0], f_arguments[0]) == 0) {
+            akashi_rule_refuse(f_result, TEXT_ARG(""));
+        }
+    };
+    QVERIFY(!akashi_register_rule_action(plugin(), TEXT_ARG("no_word"), TEXT_ARG("during"), l_rule, nullptr));
+    QVERIFY(akashi_register_rule_action(plugin(), TEXT_ARG("no_word"), TEXT_ARG("before"), l_rule, nullptr));
+
+    const auto l_rules = m_server->services()->resolve<RuleRegistry>(QStringLiteral("akashi.rules"));
+    const auto l_check = l_rules->buildBefore(QStringLiteral("no_word"), *m_server->services(), {{QStringLiteral("word"), QStringLiteral("banana")}});
+    QVERIFY(l_check);
+    RuleContext l_event;
+    l_event.payload = {{QStringLiteral("message"), QStringLiteral("apple")}};
+    QVERIFY((*l_check)(l_event).allowed);
+    l_event.payload = {{QStringLiteral("message"), QStringLiteral("banana")}};
+    QVERIFY(!(*l_check)(l_event).allowed);
+    QCOMPARE((*l_check)(l_event).reason, QStringLiteral("This is not allowed here."));
+}
+
+void tst_ScriptFunctions::eventsCarryWhereTheyHappened()
+{
+    QVariantMap l_seen;
+    const auto l_handler = [](void *f_data, int f_count, const char *const *f_keys, const char *const *f_values) {
+        for (int i = 0; i < f_count; i++) {
+            static_cast<QVariantMap *>(f_data)->insert(QString::fromUtf8(f_keys[i]), QString::fromUtf8(f_values[i]));
+        }
+    };
+    QVERIFY(akashi_subscribe_event(plugin(), TEXT_ARG("rolled"), l_handler, &l_seen));
+    const char *const l_keys[] = {"sides", "area_id"};
+    const char *const l_values[] = {"6", "from the event"};
+    QVERIFY(akashi_publish_event(plugin(), TEXT_ARG("rolled"), 2, l_keys, l_values));
+    QCOMPARE(l_seen.value(QStringLiteral("sides")).toString(), QStringLiteral("6"));
+    QCOMPARE(l_seen.value(QStringLiteral("area_id")).toString(), QStringLiteral("from the event"));
+    QVERIFY(l_seen.contains(QStringLiteral("floor_id")));
+}
+
+void tst_ScriptFunctions::settingsFallBackAndConvert()
+{
+    const auto l_sides = [this] {
+        size_t l_length = 0;
+        const char *l_text = akashi_config_get(plugin(), TEXT_ARG("sides"), TEXT_ARG("4"), &l_length);
+        return take(l_text, l_length);
+    };
+    QCOMPARE(l_sides(), QByteArray("4"));
+    QVERIFY(akashi_config_declare(plugin(), TEXT_ARG("sides"), TEXT_ARG("int"), TEXT_ARG("6"), TEXT_ARG("")));
+    QCOMPARE(l_sides(), QByteArray("6"));
+    QVERIFY(akashi_config_set(plugin(), TEXT_ARG("sides"), TEXT_ARG("20")));
+    QCOMPARE(l_sides(), QByteArray("20"));
+}
+
+static void collectRow(void *f_data, int f_count, const char *const *f_columns, const char *const *f_values)
+{
+    for (int i = 0; i < f_count; i++) {
+        static_cast<QStringList *>(f_data)->append(QString::fromUtf8(f_columns[i]) + QLatin1Char('=') + QString::fromUtf8(f_values[i]));
+    }
+}
+
+void tst_ScriptFunctions::databaseRoundTrip()
+{
+    QVERIFY(akashi_sql_exec(plugin(), TEXT_ARG("CREATE TABLE rolls(name TEXT, side INTEGER)"), 0, nullptr, nullptr) >= 0);
+    const char *const l_values[] = {"Phoenix", "6"};
+    const size_t l_lengths[] = {7, 1};
+    QCOMPARE(akashi_sql_exec(plugin(), TEXT_ARG("INSERT INTO rolls VALUES(?, ?)"), 2, l_values, l_lengths), 1);
+    QStringList l_rows;
+    QCOMPARE(akashi_sql_query(plugin(), TEXT_ARG("SELECT * FROM rolls WHERE name = ?"), collectRow, &l_rows, 1, l_values, l_lengths), 1);
+    QCOMPARE(l_rows, QStringList({QStringLiteral("name=Phoenix"), QStringLiteral("side=6")}));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("SQL of test.script failed"));
+    QCOMPARE(akashi_sql_query(plugin(), TEXT_ARG("SELECT nonsense"), collectRow, &l_rows, 0, nullptr, nullptr), -1);
+}
+
+void tst_ScriptFunctions::failedMigrationIsUndone()
+{
+    const auto l_failing = [](void *f_data) {
+        akashi_sql_exec(static_cast<AkashiPlugin *>(f_data), TEXT_ARG("CREATE TABLE notes(id INTEGER)"), 0, nullptr, nullptr);
+        return 0;
+    };
+    const auto l_working = [](void *f_data) {
+        return int(akashi_sql_exec(static_cast<AkashiPlugin *>(f_data), TEXT_ARG("CREATE TABLE notes(id INTEGER)"), 0, nullptr, nullptr) >= 0);
+    };
+    QVERIFY(!akashi_sql_migrate(plugin(), 1, l_failing, plugin()));
+    // Works only when the table of the first try is gone again.
+    QVERIFY(akashi_sql_migrate(plugin(), 1, l_working, plugin()));
+    // Up to date, so this does not run.
+    QVERIFY(akashi_sql_migrate(plugin(), 1, l_failing, plugin()));
+}
+
+void tst_ScriptFunctions::builtInSanctionNeedsTheInvokersPermission()
+{
+    QVERIFY(!akashi_target_set_sanction(command(), 0, TEXT_ARG("muted"), 1));
+    QVERIFY(!m_target->hasSanction(sanction::muted));
+
+    m_invoker->setAuthenticated(true);
+    QVERIFY(akashi_target_set_sanction(command(), 0, TEXT_ARG("muted"), 1));
+    QVERIFY(akashi_target_has_sanction(command(), 0, TEXT_ARG("muted")));
+
+    // Lifting it takes the same permission.
+    m_invoker->setAuthenticated(false);
+    QVERIFY(!akashi_target_set_sanction(command(), 0, TEXT_ARG("muted"), 0));
+    QVERIFY(m_target->hasSanction(sanction::muted));
+    m_target->setSanction(sanction::muted, false);
+}
+
+void tst_ScriptFunctions::ownSanctionIsUpToTheScript()
+{
+    QVERIFY(akashi_target_set_sanction(command(), 0, TEXT_ARG("sparkle"), 1));
+    QVERIFY(m_target->hasSanction(QStringLiteral("sparkle")));
+    QVERIFY(akashi_target_set_sanction(command(), 0, TEXT_ARG("sparkle"), 0));
+}
+
+void tst_ScriptFunctions::movingSomebodyNeedsTheInvokersPermission()
+{
+    QVERIFY(m_server->areaCount() > 1);
+    QVERIFY(!akashi_target_change_area(command(), 0, 1));
+    QCOMPARE(m_target->areaId(), 0);
+
+    // Moving oneself takes nothing.
+    runAs(m_invoker, m_invoker);
+    QVERIFY(akashi_target_change_area(command(), 0, 1));
+    QCOMPARE(m_invoker->areaId(), 1);
+    QVERIFY(!akashi_target_change_area(command(), 0, 9999));
+    QVERIFY(akashi_target_change_area(command(), 0, 0));
+}
+
+void tst_ScriptFunctions::missingUsesMakesCallsFail()
+{
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("add \"console\""));
+    QVERIFY(!akashi_register_console_action(plugin(), TEXT_ARG("Roll"), [](void *) {}, nullptr));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("add \"world\""));
+    QCOMPARE(akashi_world_area_count(plugin()), 0);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("add \"all-databases\""));
+    QCOMPARE(akashi_sql_read(plugin(), TEXT_ARG("main"), TEXT_ARG("SELECT 1"), nullptr, nullptr, 0, nullptr, nullptr), -1);
+}
+
+} // namespace unittests
+} // namespace tests
+
+int main(int argc, char *argv[])
+{
+    // With this argument the server does not open a port.
+    char l_check_config[] = "--check-config";
+    std::vector<char *> l_arguments(argv, argv + argc);
+    l_arguments.push_back(l_check_config);
+    l_arguments.push_back(nullptr);
+    int l_count = argc + 1;
+    QCoreApplication l_app(l_count, l_arguments.data());
+    tests::unittests::tst_ScriptFunctions l_test;
+    return QTest::qExec(&l_test, argc, argv);
+}
+
+#include "tst_script_functions.moc"

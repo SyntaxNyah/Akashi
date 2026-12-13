@@ -1,7 +1,7 @@
 #include "core/command_registry.h"
 
 #include "akashi/logging_categories.h"
-#include "akashi/thread_assert.h"
+#include "shared/thread_assert.h"
 
 #include <QDebug>
 #include <QFile>

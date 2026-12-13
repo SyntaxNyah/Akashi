@@ -1,7 +1,12 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/service.h"
 #include "akashi_core_export.h"
+#include "shared/owned_registry.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -23,7 +28,7 @@ namespace akashi {
 // highlight, enter selects and escape backs out; numbers work everywhere,
 // including line-fed input. Plugins add their own tasks through
 // registerAction, and a plugin's tasks leave with it.
-class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public IService
+class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public Service, public OwnedRegistry
 {
     Q_OBJECT
 
@@ -66,7 +71,7 @@ class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public IService
                                  std::function<void()> f_action,
                                  const QString &f_owner_id = {});
 
-    void unregisterAll(const QString &f_owner_id);
+    void unregisterAll(const QString &f_owner_id) override;
 
     // Prints a line above the menu of this session's operator.
     void printOut(const QString &f_text);
@@ -121,7 +126,7 @@ class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public IService
 
     // The authentication view: user management under the username system,
     // the modpass under the password system. Every flow repackages the
-    // same DBManager and ConfigStore paths the client commands use.
+    // same DbManager and ConfigStore paths the client commands use.
     void openAuthentication();
     void openListUsers();
     void openAddUserPrompt();

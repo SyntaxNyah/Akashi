@@ -1,9 +1,8 @@
 #include "core/console_menu.h"
 
-#include "akashi/config_store.h"
-#include "akashi/service_registry.h"
 #include "commands/authentication_commands.h"
 #include "core/client_session.h"
+#include "core/config_store.h"
 #include "core/console_input.h"
 #include "core/crypto_helper.h"
 #include "core/db_manager.h"
@@ -11,6 +10,7 @@
 #include "core/plugin_manager.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
+#include "core/service_registry.h"
 #include "proto/packet.h"
 #include "softwareinformation.h"
 
@@ -33,12 +33,8 @@ namespace {
 QString pluginStateName(akashi::PluginInfo::State f_state)
 {
     switch (f_state) {
-    case akashi::PluginInfo::State::Discovered:
+    case akashi::PluginInfo::State::Stopped:
         return QStringLiteral("stopped");
-    case akashi::PluginInfo::State::Loaded:
-        return QStringLiteral("loaded");
-    case akashi::PluginInfo::State::Initialized:
-        return QStringLiteral("initialized");
     case akashi::PluginInfo::State::Started:
         return QStringLiteral("running");
     case akashi::PluginInfo::State::Failed:
@@ -478,7 +474,7 @@ void ConsoleMenu::openPlugins()
         m_items.append({l_label, [this, l_id] { openPluginActions(l_id); }});
     }
     if (m_items.isEmpty()) {
-        m_items.append({QStringLiteral("no plugins discovered - back"), [this] { openMain(); }});
+        m_items.append({QStringLiteral("no plugins found - back"), [this] { openMain(); }});
     }
     m_rendered_lines = 0;
     render();
@@ -501,17 +497,17 @@ void ConsoleMenu::openPluginActions(const QString &f_plugin_id)
     const QString l_id = f_plugin_id;
     m_items = {
         {QStringLiteral("load"), [this, l_id, l_manager] {
-             printOut(l_manager->loadPlugin(l_id) ? QStringLiteral("Loaded.") : QStringLiteral("Unable to load it; see the log."));
+             printOut(l_manager->loadPlugin(l_id) ? QStringLiteral("Loaded.") : QStringLiteral("Not loaded: %1.").arg(l_manager->lastError()));
              openPlugins();
          }},
         {QStringLiteral("unload"), [this, l_id, l_manager] {
              printOut(l_manager->unloadPlugin(l_id) ? QStringLiteral("Unloaded.")
-                                                    : QStringLiteral("Unable to unload it; other plugins may depend on it."));
+                                                    : QStringLiteral("Not unloaded: %1.").arg(l_manager->lastError()));
              openPlugins();
          }},
         {QStringLiteral("unload with dependents"), [this, l_id, l_manager] {
              printOut(l_manager->unloadPlugin(l_id, true) ? QStringLiteral("Unloaded with its dependents.")
-                                                          : QStringLiteral("Unable to unload it."));
+                                                          : QStringLiteral("Not unloaded: %1.").arg(l_manager->lastError()));
              openPlugins();
          }},
         {QStringLiteral("reload"), [this, l_id, l_manager] {
@@ -519,8 +515,8 @@ void ConsoleMenu::openPluginActions(const QString &f_plugin_id)
              const auto l_now = l_manager->pluginInfo(l_id);
              const bool l_kept = l_now && l_now->state == PluginInfo::State::Started;
              printOut(l_reloaded ? QStringLiteral("Reloaded.")
-                      : l_kept   ? QStringLiteral("Unable to reload it; v%1 is still running. See the log.").arg(l_now->version.toString())
-                                 : QStringLiteral("Unable to reload it, and it is not running. See the log."));
+                      : l_kept   ? QStringLiteral("Not reloaded: %1. v%2 is still running.").arg(l_manager->lastError(), l_now->version.toString())
+                                 : QStringLiteral("Not reloaded: %1. It is not running.").arg(l_manager->lastError()));
              openPlugins();
          }},
         {QStringLiteral("back"), [this] { openPlugins(); }},
@@ -652,11 +648,11 @@ void ConsoleMenu::openAuthentication()
     render();
 }
 
-// Repackages /listusers with the role column; DBManager is the same
+// Repackages /listusers with the role column; DbManager is the same
 // source of truth the command reads.
 void ConsoleMenu::openListUsers()
 {
-    DBManager *l_db = m_server->databaseManager();
+    DbManager *l_db = m_server->databaseManager();
     const QStringList l_users = l_db->users();
     if (l_users.isEmpty()) {
         printOut(QStringLiteral("No users are in the database."));
@@ -680,7 +676,7 @@ void ConsoleMenu::openAddUserPrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_server->databaseManager()->createUser(f_username, CryptoHelper::randbytes(16), f_password, ACLRolesHandler::NONE_ID)
+            printOut(m_server->databaseManager()->createUser(f_username, CryptoHelper::randbytes(16), f_password, AclRolesHandler::NONE_ID)
                          ? QStringLiteral("Created user %1. Assign a role to give them permissions.").arg(f_username)
                          : QStringLiteral("Unable to create user %1; does a user with that name already exist?").arg(f_username));
             openAuthentication();

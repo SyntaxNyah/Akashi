@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi_core_export.h"
 #include "proto/packet.h"
 
@@ -32,7 +36,7 @@ enum class DisconnectKind
 // phantom client forever. An implementation must therefore enforce liveness
 // itself (close a dead or unresponsive peer) and must never wait unboundedly
 // for a peer's cooperation to finish closing.
-class AKASHI_CORE_EXPORT ITransport : public QObject
+class AKASHI_CORE_EXPORT Transport : public QObject
 {
     Q_OBJECT
 
@@ -48,11 +52,11 @@ class AKASHI_CORE_EXPORT ITransport : public QObject
     };
     Q_DECLARE_FLAGS(Capabilities, Capability)
 
-    explicit ITransport(QObject *parent = nullptr) :
+    explicit Transport(QObject *parent = nullptr) :
         QObject(parent)
     {
     }
-    ~ITransport() override = default;
+    ~Transport() override = default;
 
     // The remote address, resolved through any trusted proxy the transport knows.
     virtual QHostAddress peerAddress() const = 0;
@@ -88,6 +92,6 @@ class AKASHI_CORE_EXPORT ITransport : public QObject
     void clientDisconnected(akashi::DisconnectKind f_kind);
 };
 
-Q_DECLARE_OPERATORS_FOR_FLAGS(ITransport::Capabilities)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Transport::Capabilities)
 
 } // namespace akashi

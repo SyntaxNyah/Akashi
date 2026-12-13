@@ -9,7 +9,7 @@
 namespace akashi {
 
 // Records everything a handler does, so tests can check calls and order.
-class FakeContext : public akashi::IPacketContext
+class FakeContext : public akashi::PacketContext
 {
   public:
     QList<akashi::Packet> sent;

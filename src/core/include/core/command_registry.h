@@ -1,8 +1,13 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
+#include "akashi/command_spec.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "core/command_spec.h"
+#include "shared/owned_registry.h"
 
 #include <QHash>
 #include <QString>
@@ -17,7 +22,7 @@ namespace akashi {
 
 class CommandContext;
 
-class AKASHI_CORE_EXPORT CommandRegistry : public IService
+class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
 {
   public:
     CommandRegistry();
@@ -51,7 +56,7 @@ class AKASHI_CORE_EXPORT CommandRegistry : public IService
     // The command's shadow stack, outermost first.
     QList<CommandShadow> shadowsOf(const QString &f_command_name) const;
 
-    void unregisterAll(const QString &f_owner_id);
+    void unregisterAll(const QString &f_owner_id) override;
 
     std::optional<CommandSpec> spec(const QString &f_command_name) const;
     CommandHandler handler(const QString &f_command_name) const;

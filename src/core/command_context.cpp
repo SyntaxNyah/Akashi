@@ -1,4 +1,4 @@
-#include "core/command_context.h"
+#include "akashi/command_context.h"
 
 #include "akashi/permissions.h"
 #include "core/client_session.h"

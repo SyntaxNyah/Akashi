@@ -2,19 +2,19 @@
 
 #include "akashi/plugin.h"
 
-#include <QObject>
-#include <QtPlugin>
-
-class DiscordPlugin : public QObject, public akashi::IPlugin
+// Posts modcalls and bans to Discord webhooks.
+class DiscordPlugin : public QObject, public akashi::Plugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID AkashiPlugin_iid FILE "plugin.json")
-    Q_INTERFACES(akashi::IPlugin)
+    Q_INTERFACES(akashi::Plugin)
 
   public:
-    QString id() const override;
-    akashi::ServiceVersion pluginVersion() const override;
+    bool start(akashi::PluginContext &f_context) override;
 
-    bool load(akashi::ServiceRegistry &services) override;
-    void shutdown(akashi::ServiceRegistry &services) override;
+  private:
+    void postModcall(const akashi::RuleContext &f_event);
+    void postBan(const akashi::RuleContext &f_event);
+
+    akashi::PluginContext *m_context = nullptr;
 };

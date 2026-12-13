@@ -1,8 +1,13 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/service.h"
 #include "akashi/text_filter.h"
 #include "akashi_core_export.h"
+#include "shared/owned_registry.h"
 
 #include <QList>
 #include <QSet>
@@ -12,7 +17,7 @@ class QThread;
 
 namespace akashi {
 
-class AKASHI_CORE_EXPORT TextFilterRegistry : public IService
+class AKASHI_CORE_EXPORT TextFilterRegistry : public Service, public OwnedRegistry
 {
   public:
     TextFilterRegistry();
@@ -33,7 +38,7 @@ class AKASHI_CORE_EXPORT TextFilterRegistry : public IService
                         bool f_always_active, const QString &f_owner = {},
                         const QSet<TextChannel> &f_channels = {TextChannel::Ic});
 
-    void unregisterAll(const QString &f_owner);
+    void unregisterAll(const QString &f_owner) override;
 
     std::optional<QString> apply(const QString &f_text, const QSet<QString> &f_active_ids,
                                  TextChannel f_channel = TextChannel::Ic,

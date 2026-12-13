@@ -9,16 +9,14 @@ if(NOT TARGET akashi::akashi_pluginapi)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
     qt_standard_project_setup()
     find_package(akashi CONFIG REQUIRED)
-else()
-    include(${CMAKE_SOURCE_DIR}/cmake/akashiPlugin.cmake)
 endif()
 
 akashi_add_plugin(akashi_sql_logger
     SOURCES
         sql_logger_plugin.h
         sql_logger_plugin.cpp
-        writer_sql.h
-        writer_sql.cpp
+        sql_log_writer.h
+        sql_log_writer.cpp
 )
 
 target_link_libraries(akashi_sql_logger PRIVATE Qt6::Sql)

@@ -1,10 +1,10 @@
 // AI-generated: written by Claude.
-#include "akashi/config_store.h"
-#include "akashi/plugin.h"
-#include "akashi/script_plugin_host.h"
-#include "akashi/service_registry.h"
+#include "akashi/plugin_context.h"
+#include "akashi/script_host.h"
 #include "core/command_registry.h"
+#include "core/config_store.h"
 #include "core/plugin_manager.h"
+#include "core/service_registry.h"
 #include "proto/packet_service.h"
 
 #include <QCoreApplication>
@@ -24,76 +24,27 @@
 namespace tests {
 namespace unittests {
 
-class StubPlugin : public QObject, public akashi::IPlugin
-{
-    Q_OBJECT
-    Q_INTERFACES(akashi::IPlugin)
-
-  public:
-    explicit StubPlugin(const QString &f_id) :
-        m_id(f_id) {}
-
-    QString id() const override { return m_id; }
-    akashi::ServiceVersion pluginVersion() const override { return {1, 0, 0}; }
-
-    bool load(akashi::ServiceRegistry &) override
-    {
-        load_order.append(m_id);
-        return m_load_result;
-    }
-    bool init(akashi::ServiceRegistry &) override
-    {
-        init_order.append(m_id);
-        return m_init_result;
-    }
-    void started(akashi::ServiceRegistry &) override { started_order.append(m_id); }
-    void shutdown(akashi::ServiceRegistry &) override { shutdown_order.append(m_id); }
-
-    bool m_load_result = true;
-    bool m_init_result = true;
-
-    static QStringList load_order;
-    static QStringList init_order;
-    static QStringList started_order;
-    static QStringList shutdown_order;
-
-    static void resetOrder()
-    {
-        load_order.clear();
-        init_order.clear();
-        started_order.clear();
-        shutdown_order.clear();
-    }
-
-  private:
-    QString m_id;
-};
-
-QStringList StubPlugin::load_order;
-QStringList StubPlugin::init_order;
-QStringList StubPlugin::started_order;
-QStringList StubPlugin::shutdown_order;
-
-// A script host that reports whatever manifests a test hands it, so the
-// manager's dependency handling runs without any real interpreter.
-class StubScriptHost : public akashi::IScriptPluginHost
+// A script host that reports whatever plugins a test hands it, so the
+// manager's own work runs without any real interpreter.
+class StubScriptHost : public akashi::ScriptHost
 {
   public:
-    QString serviceId() const override { return QStringLiteral("akashi.script-host.stub"); }
-    akashi::ServiceVersion serviceVersion() const override { return {1, 0, 0}; }
     QString runtime() const override { return QStringLiteral("stub"); }
 
-    QList<akashi::PluginInfo> discoverScriptPlugins(const QString &) override { return manifests; }
-    bool loadScriptPlugin(const QString &f_plugin_id, const QString &) override
+    QList<akashi::PluginInfo> findPlugins(const QString &) override { return found; }
+    bool startPlugin(akashi::PluginContext &f_context, const QString &) override
     {
-        loaded.append(f_plugin_id);
-        return true;
+        started.append(f_context.pluginId());
+        contexts.insert(f_context.pluginId(), &f_context);
+        return !broken.contains(f_context.pluginId());
     }
-    void unloadScriptPlugin(const QString &f_plugin_id) override { unloaded.append(f_plugin_id); }
+    void stopPlugin(const QString &f_plugin_id) override { stopped.append(f_plugin_id); }
 
-    QList<akashi::PluginInfo> manifests;
-    QStringList loaded;
-    QStringList unloaded;
+    QList<akashi::PluginInfo> found;
+    QStringList broken;
+    QStringList started;
+    QStringList stopped;
+    QHash<QString, akashi::PluginContext *> contexts;
 };
 
 // A plugin directory with real fixture libraries in it and a manager over
@@ -169,13 +120,33 @@ struct NativeRig
     std::unique_ptr<akashi::PluginManager> manager;
 };
 
-static akashi::PluginInfo makeManifest(const QString &f_id, const QStringList &f_dependencies)
+// A manager over an empty directory with a stub host.
+struct ScriptRig
+{
+    explicit ScriptRig(const QList<akashi::PluginInfo> &f_found) :
+        host(std::make_shared<StubScriptHost>()),
+        manager(&services, dir.path())
+    {
+        host->found = f_found;
+        manager.scriptHosts().addHost(host, QStringLiteral("test"));
+    }
+
+    akashi::PluginInfo::State state(const QString &f_id) const { return manager.pluginInfo(f_id)->state; }
+    QString error(const QString &f_id) const { return manager.pluginInfo(f_id)->error; }
+
+    QTemporaryDir dir;
+    akashi::ServiceRegistry services;
+    std::shared_ptr<StubScriptHost> host;
+    akashi::PluginManager manager;
+};
+
+static akashi::PluginInfo makeInfo(const QString &f_id, const QStringList &f_needs = {})
 {
     akashi::PluginInfo l_info;
     l_info.id = f_id;
     l_info.runtime = QStringLiteral("stub");
     l_info.entry_path = f_id + QStringLiteral(".stub");
-    l_info.dependencies = f_dependencies;
+    l_info.needs = f_needs;
     return l_info;
 }
 
@@ -184,16 +155,18 @@ class tst_PluginManager : public QObject
     Q_OBJECT
 
   private Q_SLOTS:
-    void init();
-
     void serviceIdentity();
     void emptyDirectorySucceeds();
     void nonexistentDirectorySucceeds();
     void pluginInfoForUnknownReturnsNullopt();
     void unloadUnknownPluginRefuses();
     void dependentsBlockUnloadWithoutCascade();
-    void scriptDependencyCyclesNeverLoad();
-    void cleanupRemovesRegistrations();
+    void circlesNeverStart();
+    void aFailureOnlyStopsWhatNeedsIt();
+    void startRefusesADeclaration_data();
+    void startRefusesADeclaration();
+    void twoPluginsCannotOfferTheSame();
+    void failedScriptLeavesNothingBehind();
     void aboutLeavesWithThePlugin();
 
     void reloadRunsTheNewFile();
@@ -213,7 +186,7 @@ class tst_PluginManager : public QObject
     void headerParsesFullManifest();
     void headerDefaultsEverythingButTheMarker();
     void headerInfersRuntimeFromExtension();
-    void headerKeepsExplicitDependencies();
+    void headerKeepsExplicitNeeds();
     void headerSurvivesNestedBraces();
     void headerRejectsMissingMarker();
     void headerRejectsBadJson();
@@ -239,11 +212,6 @@ QString tst_PluginManager::writeScript(QTemporaryDir &f_dir, const QString &f_na
     return l_path;
 }
 
-void tst_PluginManager::init()
-{
-    StubPlugin::resetOrder();
-}
-
 void tst_PluginManager::serviceIdentity()
 {
     QTemporaryDir l_tmp;
@@ -256,14 +224,14 @@ void tst_PluginManager::emptyDirectorySucceeds()
 {
     QTemporaryDir l_tmp;
     akashi::PluginManager l_mgr(&m_services, l_tmp.path());
-    QVERIFY(l_mgr.startPlugins());
+    l_mgr.startPlugins();
     QVERIFY(l_mgr.plugins().isEmpty());
 }
 
 void tst_PluginManager::nonexistentDirectorySucceeds()
 {
     akashi::PluginManager l_mgr(&m_services, QStringLiteral("/nonexistent/path"));
-    QVERIFY(l_mgr.startPlugins());
+    l_mgr.startPlugins();
     QVERIFY(l_mgr.plugins().isEmpty());
 }
 
@@ -284,111 +252,169 @@ void tst_PluginManager::unloadUnknownPluginRefuses()
 
 void tst_PluginManager::dependentsBlockUnloadWithoutCascade()
 {
-    QTemporaryDir l_tmp;
-    akashi::ServiceRegistry l_services;
-    auto l_host = std::make_shared<StubScriptHost>();
-    l_host->manifests = {makeManifest(QStringLiteral("akashi.base"), {}),
-                         makeManifest(QStringLiteral("akashi.child"), {QStringLiteral("akashi.base")})};
-    QVERIFY(l_services.registerService(l_host));
+    const QString l_base = QStringLiteral("akashi.base");
+    const QString l_child = QStringLiteral("akashi.child");
+    ScriptRig l_rig({makeInfo(l_base), makeInfo(l_child, {l_base})});
+    l_rig.manager.startPlugins();
+    QCOMPARE(l_rig.host->started, QStringList({l_base, l_child}));
 
-    akashi::PluginManager l_mgr(&l_services, l_tmp.path());
-    QVERIFY(l_mgr.startPlugins());
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.base"))->state, akashi::PluginInfo::State::Started);
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.child"))->state, akashi::PluginInfo::State::Started);
-
-    // The child still depends on the base, so the base refuses to go alone
-    // and nothing is torn down.
-    QVERIFY(!l_mgr.unloadPlugin(QStringLiteral("akashi.base")));
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.base"))->state, akashi::PluginInfo::State::Started);
-    QVERIFY(l_host->unloaded.isEmpty());
+    // The child still needs the base, so nothing is torn down.
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("these need it: akashi.child"));
+    QVERIFY(!l_rig.manager.unloadPlugin(l_base));
+    QCOMPARE(l_rig.manager.lastError(), QStringLiteral("these need it: akashi.child"));
+    QCOMPARE(l_rig.state(l_base), akashi::PluginInfo::State::Started);
+    QVERIFY(l_rig.host->stopped.isEmpty());
 
     // Cascading takes the child down first, then the base.
-    QVERIFY(l_mgr.unloadPlugin(QStringLiteral("akashi.base"), true));
-    QCOMPARE(l_host->unloaded, QStringList({QStringLiteral("akashi.child"), QStringLiteral("akashi.base")}));
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.base"))->state, akashi::PluginInfo::State::Discovered);
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.child"))->state, akashi::PluginInfo::State::Discovered);
+    QVERIFY(l_rig.manager.unloadPlugin(l_base, true));
+    QCOMPARE(l_rig.host->stopped, QStringList({l_child, l_base}));
+    QCOMPARE(l_rig.state(l_base), akashi::PluginInfo::State::Stopped);
+    QCOMPARE(l_rig.state(l_child), akashi::PluginInfo::State::Stopped);
 }
 
-void tst_PluginManager::scriptDependencyCyclesNeverLoad()
+void tst_PluginManager::circlesNeverStart()
 {
-    QTemporaryDir l_tmp;
-    akashi::ServiceRegistry l_services;
-    auto l_host = std::make_shared<StubScriptHost>();
-    l_host->manifests = {makeManifest(QStringLiteral("akashi.self"), {QStringLiteral("akashi.self")}),
-                         makeManifest(QStringLiteral("akashi.egg"), {QStringLiteral("akashi.chicken")}),
-                         makeManifest(QStringLiteral("akashi.chicken"), {QStringLiteral("akashi.egg")})};
-    QVERIFY(l_services.registerService(l_host));
-
-    // A self-dependency or a cycle can never become ready: the load pass
-    // stops when nothing moves, warns about each one, and startPlugins
-    // still finishes instead of spinning.
-    akashi::PluginManager l_mgr(&l_services, l_tmp.path());
+    ScriptRig l_rig({makeInfo(QStringLiteral("self"), {QStringLiteral("self")}),
+                     makeInfo(QStringLiteral("egg"), {QStringLiteral("chicken")}),
+                     makeInfo(QStringLiteral("chicken"), {QStringLiteral("egg")}),
+                     makeInfo(QStringLiteral("other"))});
     for (int i = 0; i < 3; i++) {
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("not started"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("go in a circle"));
     }
-    QVERIFY(l_mgr.startPlugins());
+    l_rig.manager.startPlugins();
 
-    QVERIFY(l_host->loaded.isEmpty());
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.self"))->state, akashi::PluginInfo::State::Discovered);
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.egg"))->state, akashi::PluginInfo::State::Discovered);
-    QCOMPARE(l_mgr.pluginInfo(QStringLiteral("akashi.chicken"))->state, akashi::PluginInfo::State::Discovered);
+    QCOMPARE(l_rig.host->started, QStringList({QStringLiteral("other")}));
+    QCOMPARE(l_rig.state(QStringLiteral("egg")), akashi::PluginInfo::State::Failed);
+    QVERIFY(l_rig.error(QStringLiteral("egg")).endsWith(QStringLiteral("egg -> chicken -> egg")));
+    QVERIFY(l_rig.error(QStringLiteral("self")).endsWith(QStringLiteral("self -> self")));
 
-    // A cycle member also refuses a direct load while its partner is stuck.
-    QVERIFY(!l_mgr.loadPlugin(QStringLiteral("akashi.egg")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("needs chicken, which is not running"));
+    QVERIFY(!l_rig.manager.loadPlugin(QStringLiteral("egg")));
 }
 
-void tst_PluginManager::cleanupRemovesRegistrations()
+void tst_PluginManager::aFailureOnlyStopsWhatNeedsIt()
 {
-    akashi::ServiceRegistry l_services;
-    auto l_commands = std::make_shared<akashi::CommandRegistry>();
-    l_services.registerService(l_commands);
+    ScriptRig l_rig({makeInfo(QStringLiteral("a")),
+                     makeInfo(QStringLiteral("b"), {QStringLiteral("a")}),
+                     makeInfo(QStringLiteral("c"), {QStringLiteral("b")}),
+                     makeInfo(QStringLiteral("d")),
+                     makeInfo(QStringLiteral("e"), {QStringLiteral("d")}),
+                     makeInfo(QStringLiteral("f"), {QStringLiteral("nothing")})});
+    l_rig.host->broken = {QStringLiteral("a")};
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("a is not running: its script did not start"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("b is not running: it needs a, which failed"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("c is not running: it needs b, which failed"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("f is not running: it needs nothing, which no plugin here provides"));
+    l_rig.manager.startPlugins();
 
-    akashi::CommandSpec l_spec;
-    l_spec.name = QStringLiteral("test_cmd");
-    l_spec.gate = {QStringLiteral("none")};
-    l_commands->registerCommand(
-        l_spec, [](akashi::CommandContext &) {}, QStringLiteral("test.plugin"));
+    QCOMPARE(l_rig.state(QStringLiteral("a")), akashi::PluginInfo::State::Failed);
+    QCOMPARE(l_rig.state(QStringLiteral("b")), akashi::PluginInfo::State::Failed);
+    QCOMPARE(l_rig.state(QStringLiteral("c")), akashi::PluginInfo::State::Failed);
+    QCOMPARE(l_rig.state(QStringLiteral("d")), akashi::PluginInfo::State::Started);
+    QCOMPARE(l_rig.state(QStringLiteral("e")), akashi::PluginInfo::State::Started);
 
-    QVERIFY(l_commands->contains(QStringLiteral("test_cmd")));
-    l_commands->unregisterAll(QStringLiteral("test.plugin"));
-    QVERIFY(!l_commands->contains(QStringLiteral("test_cmd")));
+    // Fixed ones start one by one, from the bottom.
+    l_rig.host->broken.clear();
+    QVERIFY(l_rig.manager.loadPlugin(QStringLiteral("a")));
+    QVERIFY(l_rig.manager.loadPlugin(QStringLiteral("b")));
+    QVERIFY(l_rig.error(QStringLiteral("b")).isEmpty());
+}
+
+void tst_PluginManager::startRefusesADeclaration_data()
+{
+    QTest::addColumn<QString>("id");
+    QTest::addColumn<QStringList>("uses");
+    QTest::addColumn<QString>("error");
+
+    QTest::newRow("path in the id") << QStringLiteral("../evil") << QStringList() << QStringLiteral("may only have letters");
+    QTest::newRow("word of the server") << QStringLiteral("core") << QStringList() << QStringLiteral("the server uses itself");
+    QTest::newRow("unknown feature") << QStringLiteral("fine") << QStringList{QStringLiteral("telepathy")} << QStringLiteral("\"telepathy\", which this server does not know");
+}
+
+void tst_PluginManager::startRefusesADeclaration()
+{
+    QFETCH(QString, id);
+    QFETCH(QStringList, uses);
+    QFETCH(QString, error);
+
+    akashi::PluginInfo l_info = makeInfo(id);
+    l_info.uses = uses;
+    ScriptRig l_rig({l_info});
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("is not running"));
+    l_rig.manager.startPlugins();
+    QVERIFY2(l_rig.error(id).contains(error), qPrintable(l_rig.error(id)));
+    QVERIFY(l_rig.host->started.isEmpty());
+}
+
+void tst_PluginManager::twoPluginsCannotOfferTheSame()
+{
+    akashi::PluginInfo l_first = makeInfo(QStringLiteral("first"));
+    akashi::PluginInfo l_second = makeInfo(QStringLiteral("second"));
+    l_first.offers = {QStringLiteral("dice")};
+    l_second.offers = {QStringLiteral("dice")};
+    // Needing what is offered works the same as needing the plugin.
+    ScriptRig l_rig({l_first, l_second, makeInfo(QStringLiteral("game"), {QStringLiteral("dice")})});
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("it offers dice, which first already provides"));
+    l_rig.manager.startPlugins();
+    QCOMPARE(l_rig.state(QStringLiteral("second")), akashi::PluginInfo::State::Failed);
+    QCOMPARE(l_rig.state(QStringLiteral("game")), akashi::PluginInfo::State::Started);
+
+    QVERIFY(l_rig.manager.unloadPlugin(QStringLiteral("first"), true));
+    QCOMPARE(l_rig.state(QStringLiteral("game")), akashi::PluginInfo::State::Stopped);
+    QVERIFY(l_rig.manager.loadPlugin(QStringLiteral("second")));
+}
+
+void tst_PluginManager::failedScriptLeavesNothingBehind()
+{
+    // Adds a command and then fails, like a script with an error at its end.
+    class HalfHost : public StubScriptHost
+    {
+      public:
+        bool startPlugin(akashi::PluginContext &f_context, const QString &f_path) override
+        {
+            akashi::CommandSpec l_spec;
+            l_spec.name = QStringLiteral("half");
+            StubScriptHost::startPlugin(f_context, f_path);
+            return f_context.addCommand(l_spec, [](akashi::CommandContext &) {}) && false;
+        }
+    };
+    NativeRig l_rig;
+    auto l_host = std::make_shared<HalfHost>();
+    akashi::PluginInfo l_info = makeInfo(QStringLiteral("half"));
+    l_info.uses = {QStringLiteral("commands")};
+    l_host->found = {l_info};
+    l_rig.manager->scriptHosts().addHost(l_host, QStringLiteral("test"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("half is not running"));
+    l_rig.manager->startPlugins();
+
+    QVERIFY(!l_rig.commands->contains(QStringLiteral("half")));
+    // The host drops the script after its command is gone.
+    QCOMPARE(l_host->stopped, QStringList({QStringLiteral("half")}));
 }
 
 void tst_PluginManager::aboutLeavesWithThePlugin()
 {
-    QTemporaryDir l_tmp;
-    akashi::ServiceRegistry l_services;
-    auto l_host = std::make_shared<StubScriptHost>();
-    akashi::PluginInfo l_manifest = makeManifest(QStringLiteral("akashi.credited"), {});
-    l_manifest.about = QStringLiteral("Made by the test suite.");
-    l_host->manifests = {l_manifest};
-    QVERIFY(l_services.registerService(l_host));
+    const QString l_id = QStringLiteral("akashi.credited");
+    akashi::PluginInfo l_info = makeInfo(l_id);
+    l_info.about = QStringLiteral("Made by the test suite.");
+    ScriptRig l_rig({l_info});
+    l_rig.manager.startPlugins();
 
-    akashi::PluginManager l_mgr(&l_services, l_tmp.path());
-    QVERIFY(l_mgr.startPlugins());
+    // The declared line shows while the plugin runs, unless it sets another.
+    QCOMPARE(l_rig.manager.abouts().value(l_id), QStringLiteral("Made by the test suite."));
+    l_rig.host->contexts.value(l_id)->setAbout(QStringLiteral("Runs on stub 1.0."));
+    QCOMPARE(l_rig.manager.abouts().value(l_id), QStringLiteral("Runs on stub 1.0."));
+    QCOMPARE(l_rig.manager.abouts().size(), 1);
 
-    // The manifest's line shows while the plugin runs.
-    QCOMPARE(l_mgr.abouts().value(QStringLiteral("akashi.credited")), QStringLiteral("Made by the test suite."));
-
-    // A runtime override replaces it; unknown ids and empty text are refused.
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Refused about text"));
-    l_mgr.registerAbout(QStringLiteral("akashi.ghost"), QStringLiteral("nobody"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Refused about text"));
-    l_mgr.registerAbout(QStringLiteral("akashi.credited"), QString());
-    l_mgr.registerAbout(QStringLiteral("akashi.credited"), QStringLiteral("Runs on stub 1.0."));
-    QCOMPARE(l_mgr.abouts().value(QStringLiteral("akashi.credited")), QStringLiteral("Runs on stub 1.0."));
-    QCOMPARE(l_mgr.abouts().size(), 1);
-
-    // An unloaded plugin's line leaves /about with it.
-    QVERIFY(l_mgr.unloadPlugin(QStringLiteral("akashi.credited")));
-    QVERIFY(l_mgr.abouts().isEmpty());
+    QVERIFY(l_rig.manager.unloadPlugin(l_id));
+    QVERIFY(l_rig.manager.abouts().isEmpty());
 }
 
 void tst_PluginManager::reloadRunsTheNewFile()
 {
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
     QCOMPARE(l_rig.runningCode(), QStringLiteral("base_v1 start 1"));
 
     // The file can be replaced while the plugin runs, and that alone
@@ -413,10 +439,10 @@ void tst_PluginManager::reloadRestartsDependentsInOrder()
 
     // A script on top of the child: two steps away from the base.
     auto l_host = std::make_shared<StubScriptHost>();
-    l_host->manifests = {makeManifest(QStringLiteral("test.script"), {QStringLiteral("test.child")}),
-                         makeManifest(QStringLiteral("test.stopped"), {QStringLiteral("test.base")})};
-    QVERIFY(l_rig.services.registerService(l_host));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_host->found = {makeInfo(QStringLiteral("test.script"), {QStringLiteral("test.child")}),
+                     makeInfo(QStringLiteral("test.stopped"), {QStringLiteral("test.base")})};
+    l_rig.manager->scriptHosts().addHost(l_host, QStringLiteral("test"));
+    l_rig.manager->startPlugins();
 
     // A dependent somebody turned off stays off.
     QVERIFY(l_rig.manager->unloadPlugin(QStringLiteral("test.stopped")));
@@ -429,7 +455,7 @@ void tst_PluginManager::reloadRestartsDependentsInOrder()
     QCOMPARE(l_loaded, QStringList({QStringLiteral("test.base"), QStringLiteral("test.child"), QStringLiteral("test.script")}));
     QCOMPARE(l_rig.state(QStringLiteral("test.child")), akashi::PluginInfo::State::Started);
     QCOMPARE(l_rig.state(QStringLiteral("test.script")), akashi::PluginInfo::State::Started);
-    QCOMPARE(l_rig.state(QStringLiteral("test.stopped")), akashi::PluginInfo::State::Discovered);
+    QCOMPARE(l_rig.state(QStringLiteral("test.stopped")), akashi::PluginInfo::State::Stopped);
 }
 
 void tst_PluginManager::reloadRefusesFilesThatCannotRun_data()
@@ -439,9 +465,12 @@ void tst_PluginManager::reloadRefusesFilesThatCannotRun_data()
 
     QTest::newRow("file gone") << QString() << QStringLiteral("missing or not a plugin");
     QTest::newRow("not a library") << QStringLiteral(__FILE__) << QStringLiteral("missing or not a plugin");
-    QTest::newRow("another plugin") << QStringLiteral(FIXTURE_FILE_child) << QStringLiteral("holds plugin");
-    QTest::newRow("dependency not running") << QStringLiteral(FIXTURE_FILE_base_needy) << QStringLiteral("which is not running");
-    QTest::newRow("depends on its dependent") << QStringLiteral(FIXTURE_FILE_base_cyclic) << QStringLiteral("which depends on it");
+    QTest::newRow("another plugin") << QStringLiteral(FIXTURE_FILE_child) << QStringLiteral("now holds the plugin test.child");
+    QTest::newRow("need not running") << QStringLiteral(FIXTURE_FILE_base_needy) << QStringLiteral("needs test.missing, which is not running");
+    QTest::newRow("needs its dependent") << QStringLiteral(FIXTURE_FILE_base_circular) << QStringLiteral("needs test.child, which needs it in turn");
+    QTest::newRow("old SDK") << QStringLiteral(FIXTURE_FILE_base_old_sdk) << QStringLiteral("built for plugin SDK 1 and this server has 2");
+    QTest::newRow("other server's internals") << QStringLiteral(FIXTURE_FILE_base_other_headers) << QStringLiteral("internals");
+    QTest::newRow("unknown feature") << QStringLiteral(FIXTURE_FILE_base_unknown_feature) << QStringLiteral("telepathy");
 }
 
 void tst_PluginManager::reloadRefusesFilesThatCannotRun()
@@ -452,7 +481,7 @@ void tst_PluginManager::reloadRefusesFilesThatCannotRun()
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
     QVERIFY(l_rig.install(FIXTURE_FILE_child, QStringLiteral("child")));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
 
     QStringList l_stopped;
     connect(l_rig.manager.get(), &akashi::PluginManager::pluginAboutToUnload, this, [&l_stopped](const QString &f_id) { l_stopped.append(f_id); });
@@ -478,12 +507,12 @@ void tst_PluginManager::reloadGoesBackWhenTheNewVersionFails()
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
     QVERIFY(l_rig.install(FIXTURE_FILE_child, QStringLiteral("child")));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
 
     // The broken build registers its command before it gives up, so the
     // old version only starts again if that was cleaned away.
     QVERIFY(l_rig.install(FIXTURE_FILE_base_broken));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("load\\(\\) returned false"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("it did not start"));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("going back to v1.0.0"));
     QVERIFY(!l_rig.manager->reloadPlugin(QStringLiteral("test.base")));
 
@@ -502,7 +531,7 @@ void tst_PluginManager::loadPicksUpAReplacedFile()
 {
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
 
     QVERIFY(l_rig.manager->unloadPlugin(QStringLiteral("test.base")));
     QVERIFY(l_rig.runningCode().isEmpty());
@@ -516,8 +545,8 @@ void tst_PluginManager::failedPluginLoadsOnceFixed()
 {
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_broken));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("load\\(\\) returned false"));
-    QVERIFY(l_rig.manager->startPlugins());
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("it did not start"));
+    l_rig.manager->startPlugins();
     QCOMPARE(l_rig.state(), akashi::PluginInfo::State::Failed);
     QVERIFY(l_rig.runningCode().isEmpty());
 
@@ -540,7 +569,7 @@ void tst_PluginManager::startRemovesCopiesOfDeadServers()
     QVERIFY(l_lock.tryLock(0));
 
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
     QVERIFY(!QFileInfo::exists(l_dead));
     QVERIFY(QFileInfo::exists(l_alive));
     QCOMPARE(l_rig.runningCode(), QStringLiteral("base_v1 start 1"));
@@ -550,7 +579,7 @@ void tst_PluginManager::unloadFreesTheCode()
 {
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
     QCOMPARE(l_rig.loadedCopies().size(), 1);
 
     QVERIFY(l_rig.manager->unloadPlugin(QStringLiteral("test.base")));
@@ -561,7 +590,7 @@ void tst_PluginManager::reloadFreesTheOldCode()
 {
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
 
     // Only the running version is in memory, however often it changes -
     // also after a version that failed.
@@ -571,7 +600,7 @@ void tst_PluginManager::reloadFreesTheOldCode()
         QCOMPARE(l_rig.loadedCopies().size(), 1);
     }
     QVERIFY(l_rig.install(FIXTURE_FILE_base_broken));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("load\\(\\) returned false"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("it did not start"));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("going back to v2.0.0"));
     QVERIFY(!l_rig.manager->reloadPlugin(QStringLiteral("test.base")));
     QCOMPARE(l_rig.loadedCopies().size(), 1);
@@ -586,7 +615,7 @@ void tst_PluginManager::unloadLeavesNothingOfThePluginInCore()
     QVERIFY(l_rig.services.registerService(l_packets));
     QVERIFY(l_rig.services.registerService(l_config));
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
 
     // A string literal from the plugin's code, kept the way core keeps the
     // strings in its log queue.
@@ -613,9 +642,9 @@ void tst_PluginManager::codeStaysWhileAServiceIsHeld()
 {
     NativeRig l_rig;
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));
-    QVERIFY(l_rig.manager->startPlugins());
+    l_rig.manager->startPlugins();
 
-    const std::shared_ptr<akashi::IService> l_held = l_rig.services.find(QStringLiteral("test.service"));
+    const std::shared_ptr<akashi::Service> l_held = l_rig.services.find(QStringLiteral("test.service"));
     QVERIFY(l_held);
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("stays in memory.*its service test.service"));
     QVERIFY(l_rig.manager->unloadPlugin(QStringLiteral("test.base")));
@@ -627,8 +656,8 @@ void tst_PluginManager::codeStaysWhileAServiceIsHeld()
 void tst_PluginManager::codeStaysWhenATypeWasRegistered()
 {
     NativeRig l_rig;
-    QVERIFY(l_rig.install(FIXTURE_FILE_typed));
-    QVERIFY(l_rig.manager->startPlugins());
+    QVERIFY(l_rig.install(FIXTURE_FILE_base_typed));
+    l_rig.manager->startPlugins();
 
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("stays in memory.*the type FixtureType"));
     QVERIFY(l_rig.manager->unloadPlugin(QStringLiteral("test.base")));
@@ -647,23 +676,25 @@ void tst_PluginManager::headerParsesFullManifest()
 {
     "id": "akashi.greeter",
     "version": "2.3.4",
-    "dependencies": ["akashi.other"],
-    "services": ["akashi.commands"],
+    "uses": ["commands"],
+    "needs": ["akashi.other"],
+    "offers": ["greetings"],
     "about": "The greeter, by example."
 }
 --]]
 print("hi")
 )");
 
-    const auto l_info = akashi::PluginManager::parseScriptHeader(l_path);
+    const auto l_info = akashi::readScriptHeader(l_path);
     QVERIFY(l_info.has_value());
     QCOMPARE(l_info->id, QStringLiteral("akashi.greeter"));
     QCOMPARE(l_info->version.toString(), QStringLiteral("2.3.4"));
     QCOMPARE(l_info->runtime, QStringLiteral("lua"));
     QCOMPARE(l_info->entry_path, l_path);
-    // The host dependency is added in front of the declared ones.
-    QCOMPARE(l_info->dependencies, QStringList({"akashi.lua-host", "akashi.other"}));
-    QCOMPARE(l_info->services, QStringList({"akashi.commands"}));
+    // The host is added in front of the declared needs.
+    QCOMPARE(l_info->needs, QStringList({"script-host.lua", "akashi.other"}));
+    QCOMPARE(l_info->uses, QStringList({"commands"}));
+    QCOMPARE(l_info->offers, QStringList({"greetings"}));
     QCOMPARE(l_info->about, QStringLiteral("The greeter, by example."));
 }
 
@@ -672,12 +703,12 @@ void tst_PluginManager::headerDefaultsEverythingButTheMarker()
     QTemporaryDir l_tmp;
     const QString l_path = writeScript(l_tmp, "tiny.lua", "--[[ akashi-plugin {} ]]\n");
 
-    const auto l_info = akashi::PluginManager::parseScriptHeader(l_path);
+    const auto l_info = akashi::readScriptHeader(l_path);
     QVERIFY(l_info.has_value());
     QCOMPARE(l_info->id, QStringLiteral("tiny"));
     QCOMPARE(l_info->version.toString(), QStringLiteral("1.0.0"));
-    QCOMPARE(l_info->dependencies, QStringList({"akashi.lua-host"}));
-    QVERIFY(l_info->services.isEmpty());
+    QCOMPARE(l_info->needs, QStringList({"script-host.lua"}));
+    QVERIFY(l_info->uses.isEmpty());
 }
 
 void tst_PluginManager::headerInfersRuntimeFromExtension()
@@ -685,22 +716,22 @@ void tst_PluginManager::headerInfersRuntimeFromExtension()
     QTemporaryDir l_tmp;
     const QString l_path = writeScript(l_tmp, "tiny.py", "\"\"\"akashi-plugin {}\"\"\"\n");
 
-    const auto l_info = akashi::PluginManager::parseScriptHeader(l_path);
+    const auto l_info = akashi::readScriptHeader(l_path);
     QVERIFY(l_info.has_value());
     QCOMPARE(l_info->runtime, QStringLiteral("python"));
-    QCOMPARE(l_info->dependencies, QStringList({"akashi.python-host"}));
+    QCOMPARE(l_info->needs, QStringList({"script-host.python"}));
 }
 
-void tst_PluginManager::headerKeepsExplicitDependencies()
+void tst_PluginManager::headerKeepsExplicitNeeds()
 {
     QTemporaryDir l_tmp;
     const QString l_path = writeScript(l_tmp, "explicit.lua",
-                                       R"(--[[ akashi-plugin {"dependencies": ["akashi.lua-host"]} ]])");
+                                       R"(--[[ akashi-plugin {"needs": ["script-host.lua"]} ]])");
 
-    const auto l_info = akashi::PluginManager::parseScriptHeader(l_path);
+    const auto l_info = akashi::readScriptHeader(l_path);
     QVERIFY(l_info.has_value());
-    // A declared host dependency is not doubled.
-    QCOMPARE(l_info->dependencies, QStringList({"akashi.lua-host"}));
+    // A declared host is not doubled.
+    QCOMPARE(l_info->needs, QStringList({"script-host.lua"}));
 }
 
 void tst_PluginManager::headerSurvivesNestedBraces()
@@ -709,7 +740,8 @@ void tst_PluginManager::headerSurvivesNestedBraces()
     const QString l_path = writeScript(l_tmp, "nested.lua",
                                        R"(--[[ akashi-plugin {"id": "akashi.nested", "extras": {"depth": {"more": 1}}} ]])");
 
-    const auto l_info = akashi::PluginManager::parseScriptHeader(l_path);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("has a field nobody reads: extras"));
+    const auto l_info = akashi::readScriptHeader(l_path);
     QVERIFY(l_info.has_value());
     QCOMPARE(l_info->id, QStringLiteral("akashi.nested"));
 }
@@ -719,7 +751,7 @@ void tst_PluginManager::headerRejectsMissingMarker()
     QTemporaryDir l_tmp;
     const QString l_path = writeScript(l_tmp, "plain.lua", "print(\"just a script\")\n");
 
-    QVERIFY(!akashi::PluginManager::parseScriptHeader(l_path).has_value());
+    QVERIFY(!akashi::readScriptHeader(l_path).has_value());
 }
 
 void tst_PluginManager::headerRejectsBadJson()
@@ -727,11 +759,11 @@ void tst_PluginManager::headerRejectsBadJson()
     QTemporaryDir l_tmp;
     const QString l_unclosed = writeScript(l_tmp, "unclosed.lua", "--[[ akashi-plugin { \"id\": \"x\" ]]\n");
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("No declaration object"));
-    QVERIFY(!akashi::PluginManager::parseScriptHeader(l_unclosed).has_value());
+    QVERIFY(!akashi::readScriptHeader(l_unclosed).has_value());
 
     const QString l_garbage = writeScript(l_tmp, "garbage.lua", "--[[ akashi-plugin {id: nope,} ]]\n");
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unreadable declaration header"));
-    QVERIFY(!akashi::PluginManager::parseScriptHeader(l_garbage).has_value());
+    QVERIFY(!akashi::readScriptHeader(l_garbage).has_value());
 }
 
 void tst_PluginManager::headerRejectsUnknownExtension()
@@ -740,7 +772,7 @@ void tst_PluginManager::headerRejectsUnknownExtension()
     const QString l_path = writeScript(l_tmp, "mystery.rb", "# akashi-plugin {}\n");
 
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("No runtime"));
-    QVERIFY(!akashi::PluginManager::parseScriptHeader(l_path).has_value());
+    QVERIFY(!akashi::readScriptHeader(l_path).has_value());
 }
 
 void tst_PluginManager::discoverySkipsScriptWithoutHost()
@@ -751,7 +783,7 @@ void tst_PluginManager::discoverySkipsScriptWithoutHost()
     // Hosts do their own scanning; with no host running, nobody reports
     // the file and it never becomes a plugin.
     akashi::PluginManager l_mgr(&m_services, l_tmp.path());
-    QVERIFY(l_mgr.startPlugins());
+    l_mgr.startPlugins();
     QVERIFY(!l_mgr.pluginInfo(QStringLiteral("akashi.orphan")).has_value());
 }
 

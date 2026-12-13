@@ -1,8 +1,8 @@
 // AI-generated: written by Claude.
-#include "akashi/scheduler.h"
+#include "core/scheduler.h"
 
 #include "akashi/logging_categories.h"
-#include "akashi/thread_assert.h"
+#include "shared/thread_assert.h"
 
 #include <QDebug>
 #include <QRegularExpression>
@@ -232,7 +232,7 @@ void Scheduler::cancel(const QString &f_id)
     rearm();
 }
 
-void Scheduler::cancelAll(const QString &f_owner_id)
+void Scheduler::unregisterAll(const QString &f_owner_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     m_jobs.removeIf([&f_owner_id](const Job &f_job) { return f_job.owner_id == f_owner_id; });

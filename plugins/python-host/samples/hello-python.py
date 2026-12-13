@@ -2,12 +2,12 @@
 {
     "id": "akashi.hello-python",
     "version": "1.1.0",
-    "dependencies": ["akashi.python-host"]
+    "uses": ["commands", "rules"]
 }
 """
 
 # A whole akashi plugin in one Python file: the header above is its
-# manifest, and dropping the file into bin/plugins is the entire install.
+# manifest, and dropping the file into bin/plugins/python is the entire install.
 import akashi
 
 greetings_seen = 0

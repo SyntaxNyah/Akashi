@@ -1,4 +1,4 @@
-#include "akashi/filesystem_service.h"
+#include "shared/filesystem_service.h"
 
 #include <QFileInfo>
 #include <QRegularExpression>

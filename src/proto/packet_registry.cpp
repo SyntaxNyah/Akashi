@@ -1,6 +1,6 @@
 #include "proto/packet_registry.h"
 
-#include "akashi/thread_assert.h"
+#include "shared/thread_assert.h"
 
 #include <utility>
 

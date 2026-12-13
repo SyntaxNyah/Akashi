@@ -12,7 +12,7 @@ using namespace akashi;
 class NullHandler : public PacketHandler
 {
   public:
-    void handle(const Message &, IPacketContext &) const override {}
+    void handle(const Message &, PacketContext &) const override {}
 };
 
 class tst_PacketRegistry : public QObject

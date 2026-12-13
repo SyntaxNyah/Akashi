@@ -23,7 +23,7 @@ void PacketInterceptors::unregisterAll(const QString &f_owner_id)
     m_entries.removeIf([&f_owner_id](const Entry &f_entry) { return f_entry.owner_id == f_owner_id; });
 }
 
-bool PacketInterceptors::intercept(Packet &f_packet, IPacketContext &f_context) const
+bool PacketInterceptors::intercept(Packet &f_packet, PacketContext &f_context) const
 {
     // Iterate a snapshot so an interceptor may unregister its own owner
     // mid-flight; a removal takes effect from the next packet on.

@@ -2,12 +2,12 @@
 {
     "id": "akashi.hello-lua",
     "version": "1.1.0",
-    "dependencies": ["akashi.lua-host"]
+    "uses": ["commands", "permissions", "rules", "text-filters"]
 }
 --]]
 
 -- A whole akashi plugin in one Lua file: the header above is its manifest,
--- and dropping the file into bin/plugins is the entire install.
+-- and dropping the file into bin/plugins/lua is the entire install.
 
 -- A declared permission, so role files can grant the uwu curse.
 akashi.register_permission("hello.uwu", "Uwu Curse", "scripting")

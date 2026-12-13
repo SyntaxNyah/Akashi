@@ -19,7 +19,7 @@ std::optional<Statement> Statement::fromSavedLine(const QString &f_line)
     if (l_fields.size() < 15) {
         return std::nullopt;
     }
-    ICMessage l_ic = icMessageFromOutgoingFields(l_fields);
+    IcMessage l_ic = icMessageFromOutgoingFields(l_fields);
     l_ic.char_id = -1;
     return Statement(Ao2IcCodec().encode(l_ic).fields());
 }

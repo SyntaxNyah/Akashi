@@ -1,7 +1,7 @@
 # The AO2 protocol layer: the packet value type, codecs, packet handlers
-# behind IPacketContext, and the registries they plug into. Nothing here
+# behind PacketContext, and the registries they plug into. Nothing here
 # may include core or world headers - the compiler enforces it, because
-# only these include directories are visible. The objects ship inside the
+# only this include directory and src/shared are visible. The objects ship inside the
 # akashi_core library, so exported classes use the core export macro.
 add_library(akashi_proto STATIC
     include/proto/ao2_protocol.h
@@ -43,7 +43,8 @@ add_library(akashi_proto STATIC
 )
 
 target_include_directories(akashi_proto PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../shared/include>)
 target_link_libraries(akashi_proto PUBLIC akashi_sdk Qt6::Network)
 target_compile_definitions(akashi_proto PRIVATE akashi_core_EXPORTS)
 set_target_properties(akashi_proto PROPERTIES POSITION_INDEPENDENT_CODE ON)

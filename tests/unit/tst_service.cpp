@@ -1,10 +1,10 @@
 // AI-generated: written by Claude.
-#include "akashi/config_store.h"
-#include "akashi/database_service.h"
-#include "akashi/service_registry.h"
 #include "core/command_registry.h"
+#include "core/config_store.h"
+#include "core/database_service.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
+#include "core/service_registry.h"
 
 #include <QSignalSpy>
 #include <QTest>
@@ -15,7 +15,7 @@ namespace unittests {
 using namespace akashi;
 
 // A stand-in service used to check registration and typed resolution.
-class FakeMusicService : public IService
+class FakeMusicService : public Service
 {
   public:
     QString serviceId() const override { return "akashi.music"; }
@@ -23,7 +23,7 @@ class FakeMusicService : public IService
     int trackCount() const { return 42; }
 };
 
-class OtherService : public IService
+class OtherService : public Service
 {
   public:
     QString serviceId() const override { return "akashi.other"; }

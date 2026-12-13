@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
-#include "akashi/network_service.h"
-#include "akashi/service_registry.h"
+#include "core/network_service.h"
+#include "core/service_registry.h"
 
 #include <QNetworkAccessManager>
 #include <QTest>

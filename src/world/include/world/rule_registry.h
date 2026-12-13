@@ -1,8 +1,13 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/area_rule.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
+#include "shared/owned_registry.h"
 
 #include <QHash>
 #include <QString>
@@ -17,10 +22,6 @@ class QThread;
 
 namespace akashi {
 
-using BeforeActionFactory = std::function<BeforeRuleFunction(ServiceRegistry &, const QVariantMap &)>;
-using AfterActionFactory = std::function<AfterRuleFunction(ServiceRegistry &, const QVariantMap &)>;
-using TransformActionFactory = std::function<TransformRuleFunction(ServiceRegistry &, const QVariantMap &)>;
-
 // Central registry for rule action definitions and dispatch logic.
 //
 // Action definitions map a name to a factory that builds a rule function.
@@ -32,13 +33,17 @@ using TransformActionFactory = std::function<TransformRuleFunction(ServiceRegist
 //
 // The registry also holds the global observers: bare functions watching
 // an event after it committed, ordered by an explicit order value.
-class AKASHI_CORE_EXPORT RuleRegistry : public IService
+class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
 {
   public:
     RuleRegistry();
 
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
+
+    // Drops the owner's action definitions and observers. Rules built from
+    // those actions live on the areas; see removeRules.
+    void unregisterAll(const QString &f_owner_id) override;
 
     // --- Action definitions ---
 

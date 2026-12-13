@@ -1,7 +1,7 @@
 #include "world/rule_registry.h"
 
 #include "akashi/logging_categories.h"
-#include "akashi/thread_assert.h"
+#include "shared/thread_assert.h"
 
 #include <QDebug>
 #include <QSet>
@@ -15,7 +15,7 @@ RuleRegistry::RuleRegistry() :
     m_owner_thread(QThread::currentThread())
 {}
 
-// --- IService ---
+// --- Service ---
 
 QString RuleRegistry::serviceId() const
 {
@@ -64,6 +64,12 @@ void RuleRegistry::registerTransformAction(const QString &f_name, TransformActio
     if (refuseTakenActionName(f_name, f_owner))
         return;
     m_actions.insert(f_name, {std::move(f_factory), RulePhase::Transform, f_owner});
+}
+
+void RuleRegistry::unregisterAll(const QString &f_owner_id)
+{
+    unregisterActions(f_owner_id);
+    unregisterObservers(f_owner_id);
 }
 
 void RuleRegistry::unregisterActions(const QString &f_owner)

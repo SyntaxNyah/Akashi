@@ -1,15 +1,18 @@
 // AI-generated: written by Claude.
 #include "akashi/log_event.h"
 #include "akashi/log_writer.h"
+#include "akashi/log_writer_plugin.h"
 #include "core/log_service.h"
 
 #include <QRegularExpression>
 #include <QSemaphore>
 #include <QTest>
 
+#include <atomic>
+
 namespace {
 
-class TestWriter : public akashi::ILogWriter
+class TestWriter : public akashi::LogWriter
 {
   public:
     explicit TestWriter(const QString &f_id = QStringLiteral("test")) :
@@ -28,6 +31,33 @@ class TestWriter : public akashi::ILogWriter
     QString id;
     QList<akashi::LogEvent> received;
     QSemaphore *gate = nullptr;
+};
+
+// Counts how many of its writers are alive.
+class CountedWriter : public TestWriter
+{
+  public:
+    explicit CountedWriter(std::atomic<int> *f_alive) :
+        m_alive(f_alive) { ++*m_alive; }
+    ~CountedWriter() override { --*m_alive; }
+
+  private:
+    std::atomic<int> *m_alive;
+};
+
+class TestWriterPlugin : public QObject, public akashi::LogWriterPlugin
+{
+    Q_OBJECT
+    Q_INTERFACES(akashi::LogWriterPlugin)
+
+  public:
+    QString loggingMode() const override { return QStringLiteral("sql"); }
+    std::unique_ptr<akashi::LogWriter> createLogWriter(akashi::PluginContext &) override
+    {
+        return std::make_unique<CountedWriter>(&alive);
+    }
+
+    std::atomic<int> alive = 0;
 };
 
 } // namespace
@@ -61,6 +91,7 @@ class tst_LogService : public QObject
     void formatUnknownTypeIsEmpty();
     void emptyAreaBucketsUnderServer();
     void customTemplate();
+    void pluginWritesOnlyInItsMode();
 };
 
 void tst_LogService::bufferRoundTrip()
@@ -288,10 +319,10 @@ void tst_LogService::writerFormatsOnTheWorkerThread()
 {
     akashi::LogService l_service(nullptr);
 
-    // WriterText's exact pattern: rendering the line from inside write(),
+    // TextLogWriter's exact pattern: rendering the line from inside write(),
     // which the service calls on its worker thread. This used to trip
     // formatEvent's main-thread assert, so full-mode logs wrote nothing.
-    class FormattingWriter : public akashi::ILogWriter
+    class FormattingWriter : public akashi::LogWriter
     {
       public:
         QString writerId() const override { return QStringLiteral("formatting"); }
@@ -519,6 +550,29 @@ void tst_LogService::customTemplate()
 
     QString l_formatted = l_service.formatEvent(l_event);
     QCOMPARE(l_formatted, QStringLiteral("Maya did channeling in Temple"));
+}
+
+void tst_LogService::pluginWritesOnlyInItsMode()
+{
+    akashi::LogService l_service(nullptr, 10);
+    TestWriterPlugin l_plugin;
+    akashi::PluginInfo l_info;
+    l_info.id = QStringLiteral("test.writer");
+    akashi::PluginContext l_context(nullptr, l_info);
+
+    // It runs in any mode, but only makes a writer in its own.
+    l_service.setLoggingMode(QStringLiteral("modcall"));
+    QVERIFY(l_service.addPlugin(&l_plugin, l_context));
+    QCOMPARE(l_plugin.alive.load(), 0);
+    l_service.setLoggingMode(QStringLiteral("sql"));
+    QCOMPARE(l_plugin.alive.load(), 1);
+    l_service.setLoggingMode(QStringLiteral("modcall"));
+    QCOMPARE(l_plugin.alive.load(), 0);
+
+    // Nothing of it may be left when its code is unloaded.
+    l_service.setLoggingMode(QStringLiteral("sql"));
+    QVERIFY(l_service.removePlugin(l_info.id).isEmpty());
+    QCOMPARE(l_plugin.alive.load(), 0);
 }
 
 } // namespace unittests

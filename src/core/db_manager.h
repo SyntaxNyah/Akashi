@@ -21,27 +21,27 @@
  * @details This class offers a layer above the QSqlDatabase class to manage semi-critical data.
  * Contrast with Logger, which dumbs its data into simple `.log` files.
  *
- * The DBManager handles user data, keeping track of only 'special' persons who are handled
+ * The DbManager handles user data, keeping track of only 'special' persons who are handled
  * differently than the average user.
  * This comes in two forms, when the user's client is banned, and when the user is a moderator.
  */
-class AKASHI_CORE_EXPORT DBManager : public QObject
+class AKASHI_CORE_EXPORT DbManager : public QObject
 {
     Q_OBJECT
 
   public:
     /**
-     * @brief Constructor for the DBManager class.
+     * @brief Constructor for the DbManager class.
      *
      * @details Creates a database file at `config/akashi.db`, and creates two tables in it:
      * one for banned clients, and one for authorised users / moderators.
      */
-    explicit DBManager(QSqlDatabase f_database);
+    explicit DbManager(QSqlDatabase f_database);
 
     /**
-     * @brief Destructor for the DBManager class. Closes the underlying database.
+     * @brief Destructor for the DbManager class. Closes the underlying database.
      */
-    ~DBManager();
+    ~DbManager();
 
     /**
      * @brief Details about a ban.
@@ -178,7 +178,7 @@ class AKASHI_CORE_EXPORT DBManager : public QObject
      * @return False if the user already exists, true if the user was successfully created.
      *
      * @see akashi::ClientSession#cmdLogin and akashi::ClientSession#cmdLogout for the username and password's contexts.
-     * @see ACLRolesHandler for details regarding ACL roles and ACL role identifiers.
+     * @see AclRolesHandler for details regarding ACL roles and ACL role identifiers.
      */
     bool createUser(QString username, QByteArray salt, QString password, QString acl);
 
@@ -198,7 +198,7 @@ class AKASHI_CORE_EXPORT DBManager : public QObject
      *
      * @return The name identifier of a ACL role.
      *
-     * @see ACLRolesHandler for details about ACL roles.
+     * @see AclRolesHandler for details about ACL roles.
      */
     QString acl(QString f_username);
 

@@ -1,8 +1,8 @@
 #include "world/world.h"
 
-#include "akashi/filesystem_service.h"
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
+#include "shared/filesystem_service.h"
 #include "world/config_loading.h"
 #include "world/jukebox.h"
 #include "world/rule_registry.h"

@@ -1,4 +1,4 @@
-#include "akashi/network_service.h"
+#include "core/network_service.h"
 
 #include "akashi/logging_categories.h"
 

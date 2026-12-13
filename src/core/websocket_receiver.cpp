@@ -65,7 +65,7 @@ void WebSocketReceiver::onNewConnection()
 
 WebSocketTransport::WebSocketTransport(QWebSocket *f_socket, const TrustedProxyList &f_trusted_proxies,
                                        QObject *parent) :
-    ITransport(parent)
+    Transport(parent)
 {
     m_client_socket = f_socket;
     m_client_socket->setParent(this);
@@ -185,11 +185,11 @@ bool WebSocketTransport::isOpen() const
     return !m_closing && !m_disconnect_reported && m_client_socket->state() == QAbstractSocket::ConnectedState;
 }
 
-ITransport::Capabilities WebSocketTransport::capabilities() const
+Transport::Capabilities WebSocketTransport::capabilities() const
 {
     // The WebSocket upgrade carries handshake-time headers, so connect-time
     // negotiation is possible on this transport.
-    return ITransport::ConnectTimeMetadata;
+    return Transport::ConnectTimeMetadata;
 }
 
 void WebSocketTransport::closeWithCode(QWebSocketProtocol::CloseCode f_code)

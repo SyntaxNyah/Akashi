@@ -10,11 +10,11 @@
 namespace akashi {
 
 // A scriptable in-memory transport, standing in for a real socket.
-class FakeTransport : public akashi::ITransport
+class FakeTransport : public akashi::Transport
 {
   public:
     explicit FakeTransport(bool f_open = true, QObject *parent = nullptr) :
-        akashi::ITransport(parent),
+        akashi::Transport(parent),
         m_open(f_open)
     {
     }

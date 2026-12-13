@@ -1,0 +1,454 @@
+{
+    "about": "Every function a script plugin can call. generate.py turns this into the C header, the Lua and Python wrappers and the reference page. See plugins/README.md for what the fields mean.",
+    "groups": [
+        {
+            "title": "Adding to the server",
+            "functions": [
+                {
+                    "name": "register_command", "uses": "commands", "returns": "bool",
+                    "fails": "the name is taken or invalid",
+                    "about": "Adds a chat command. The handler gets the command context and the list of arguments.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "usage", "type": "text"},
+                        {"name": "description", "type": "text"},
+                        {"name": "handler", "type": "command_handler"},
+                        {"name": "permission", "type": "text", "default": ""},
+                        {"name": "min_args", "type": "int", "default": 0}
+                    ]
+                },
+                {
+                    "name": "register_text_filter", "uses": "text-filters", "returns": "bool",
+                    "fails": "the id is taken or invalid",
+                    "about": "Adds a filter for IC messages; a lower order runs earlier. The handler returns the new text, false to drop the message, or nothing to keep it. A filter that is not always active runs only for players with the sanction of the same name.",
+                    "params": [
+                        {"name": "id", "type": "text"},
+                        {"name": "order", "type": "int"},
+                        {"name": "always_active", "type": "bool"},
+                        {"name": "handler", "type": "filter_handler"}
+                    ]
+                },
+                {
+                    "name": "register_rule_action", "uses": "rules", "returns": "bool",
+                    "fails": "the name is taken or invalid, or the phase is neither \"before\" nor \"after\"",
+                    "about": "Adds an action area rules can name. A \"before\" action can refuse what is about to happen by returning the reason, or false for a stock one.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "phase", "type": "text"},
+                        {"name": "handler", "type": "rule_handler"}
+                    ]
+                },
+                {
+                    "name": "register_console_action", "uses": "console", "returns": "bool",
+                    "about": "Adds a task to the server's console menu.",
+                    "params": [
+                        {"name": "title", "type": "text"},
+                        {"name": "handler", "type": "task_handler"}
+                    ]
+                },
+                {
+                    "name": "register_permission", "uses": "permissions", "returns": "bool",
+                    "about": "Adds a permission the server owner can hand out.",
+                    "params": [
+                        {"name": "id", "type": "text"},
+                        {"name": "display_name", "type": "text"},
+                        {"name": "category", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "register_outbound_interceptor", "uses": "packets", "returns": "bool",
+                    "about": "Sees packets with this header on their way out, or every packet without one; a lower order runs earlier. The handler gets the header and the list of fields, and returns a new list, false to drop the packet, or nothing to keep it.",
+                    "params": [
+                        {"name": "header", "type": "text", "nullable": true},
+                        {"name": "order", "type": "int"},
+                        {"name": "handler", "type": "packet_handler"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Events",
+            "functions": [
+                {
+                    "name": "subscribe_event", "uses": "rules", "returns": "bool",
+                    "about": "Calls the handler with the event's values whenever the event happens.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "handler", "type": "event_handler"}
+                    ]
+                },
+                {
+                    "name": "publish_event", "uses": "rules", "returns": "bool",
+                    "about": "Tells everyone who listens to this event that it happened. Values arrive as text.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "values", "type": "fields"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Permissions",
+            "functions": [
+                {
+                    "name": "grant", "uses": "permissions", "returns": "bool",
+                    "about": "Grants a permission until the plugin stops: to a \"person\" by IPID, or to a \"role\" by its id.",
+                    "params": [
+                        {"name": "permission", "type": "text"},
+                        {"name": "audience", "type": "text"},
+                        {"name": "key", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "revoke", "uses": "permissions", "returns": "bool",
+                    "about": "Takes back exactly this grant, if this plugin gave it.",
+                    "params": [
+                        {"name": "permission", "type": "text"},
+                        {"name": "audience", "type": "text"},
+                        {"name": "key", "type": "text"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Log and console",
+            "functions": [
+                {
+                    "name": "log", "returns": "nothing",
+                    "about": "Writes one line to the server's own output.",
+                    "params": [{"name": "text", "type": "text"}]
+                },
+                {
+                    "name": "console_print", "uses": "console", "returns": "nothing",
+                    "about": "Prints to the operator who started the running console task.",
+                    "params": [{"name": "text", "type": "text"}]
+                }
+            ]
+        },
+        {
+            "title": "Settings",
+            "functions": [
+                {
+                    "name": "config_declare", "returns": "bool",
+                    "about": "Declares a setting in the plugin's settings file. The type is string, int, bool or double.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "type", "type": "text"},
+                        {"name": "default_value", "type": "text", "default": ""},
+                        {"name": "description", "type": "text", "default": ""}
+                    ]
+                },
+                {
+                    "name": "config_get", "returns": "text",
+                    "about": "Reads a setting as text. The fallback is for a setting that is neither declared nor in the file.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "fallback", "type": "text", "default": ""}
+                    ]
+                },
+                {
+                    "name": "config_set", "returns": "bool",
+                    "about": "Changes a setting and saves it.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "value", "type": "text"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Files",
+            "functions": [
+                {
+                    "name": "fs_read", "returns": "bytes",
+                    "about": "Reads a file from the plugin's own folder; empty when there is none.",
+                    "params": [{"name": "path", "type": "text"}]
+                },
+                {
+                    "name": "fs_write", "returns": "bool",
+                    "about": "Writes a file in the plugin's own folder.",
+                    "params": [
+                        {"name": "path", "type": "text"},
+                        {"name": "data", "type": "bytes"}
+                    ]
+                },
+                {
+                    "name": "fs_exists", "returns": "bool",
+                    "about": "Tells whether a file exists in the plugin's own folder.",
+                    "params": [{"name": "path", "type": "text"}]
+                }
+            ]
+        },
+        {
+            "title": "Database",
+            "functions": [
+                {
+                    "name": "sql_exec", "returns": "int",
+                    "about": "Runs a statement on the plugin's own database and returns how many rows it changed, or -1 when it failed.",
+                    "params": [
+                        {"name": "sql", "type": "text"},
+                        {"name": "params", "type": "texts"}
+                    ]
+                },
+                {
+                    "name": "sql_query", "returns": "int",
+                    "about": "Calls the handler with every row a query on the plugin's own database finds, and returns how many there were, or -1 when it failed.",
+                    "params": [
+                        {"name": "sql", "type": "text"},
+                        {"name": "row_handler", "type": "row_handler"},
+                        {"name": "params", "type": "texts"}
+                    ]
+                },
+                {
+                    "name": "sql_migrate", "returns": "bool",
+                    "about": "Runs the handler when the plugin's database is older than this version. The handler returns true when the database is up to date; otherwise its changes are undone.",
+                    "params": [
+                        {"name": "version", "type": "int"},
+                        {"name": "handler", "type": "migration_handler"}
+                    ]
+                },
+                {
+                    "name": "sql_read", "uses": "all-databases", "returns": "int",
+                    "about": "Like sql_query, but reads the server's database (\"main\") or the one of another plugin, by its id.",
+                    "params": [
+                        {"name": "source", "type": "text"},
+                        {"name": "sql", "type": "text"},
+                        {"name": "row_handler", "type": "row_handler"},
+                        {"name": "params", "type": "texts"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Scheduled jobs",
+            "functions": [
+                {
+                    "name": "schedule_repeating", "uses": "scheduler", "returns": "bool",
+                    "about": "Runs the handler at a time like \"18:30\", every day with \"daily\" or on a weekday by its name.",
+                    "params": [
+                        {"name": "job_id", "type": "text"},
+                        {"name": "day", "type": "text"},
+                        {"name": "time", "type": "text"},
+                        {"name": "handler", "type": "task_handler"}
+                    ]
+                },
+                {
+                    "name": "schedule_once", "uses": "scheduler", "returns": "bool",
+                    "about": "Runs the handler one time: after a duration like \"1d12h\", on a weekday, or at a date like \"01.01.2028 18:00\".",
+                    "params": [
+                        {"name": "job_id", "type": "text"},
+                        {"name": "when", "type": "text"},
+                        {"name": "handler", "type": "task_handler"}
+                    ]
+                },
+                {
+                    "name": "schedule_cancel", "uses": "scheduler", "returns": "nothing",
+                    "about": "Cancels a job of this plugin.",
+                    "params": [{"name": "job_id", "type": "text"}]
+                },
+                {
+                    "name": "schedule_next_run", "uses": "scheduler", "returns": "text",
+                    "about": "Tells when a job runs next, as \"yyyy-MM-dd hh:mm\"; empty when it does not.",
+                    "params": [{"name": "job_id", "type": "text"}]
+                }
+            ]
+        },
+        {
+            "title": "Areas and floors",
+            "functions": [
+                {
+                    "name": "area_get", "uses": "world", "returns": "text",
+                    "about": "Reads an area property such as \"name\", \"status\" or \"player_count\".",
+                    "params": [
+                        {"name": "area_id", "type": "int"},
+                        {"name": "key", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "area_set", "uses": "world", "returns": "bool",
+                    "about": "Changes an area property that can be changed.",
+                    "params": [
+                        {"name": "area_id", "type": "int"},
+                        {"name": "key", "type": "text"},
+                        {"name": "value", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "floor_get", "uses": "world", "returns": "text",
+                    "about": "Reads a floor property; the only one is \"name\".",
+                    "params": [
+                        {"name": "floor_id", "type": "int"},
+                        {"name": "key", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "world_area_count", "uses": "world", "returns": "int",
+                    "about": "The number of areas.",
+                    "params": []
+                },
+                {
+                    "name": "world_floor_count", "uses": "world", "returns": "int",
+                    "about": "The number of floors.",
+                    "params": []
+                }
+            ]
+        },
+        {
+            "title": "Discord",
+            "functions": [
+                {
+                    "name": "discord_begin", "uses": "discord", "returns": "nothing",
+                    "about": "Starts a message. A plugin works on one message at a time.",
+                    "params": []
+                },
+                {
+                    "name": "discord_set", "uses": "discord", "returns": "nothing",
+                    "about": "Sets the message's content, username, avatar_url or tts.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "value", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "discord_embed_begin", "uses": "discord", "returns": "nothing",
+                    "about": "Starts an embed in the message.",
+                    "params": []
+                },
+                {
+                    "name": "discord_embed_set", "uses": "discord", "returns": "nothing",
+                    "about": "Sets the embed's title, description, url, color, timestamp, image or thumbnail.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "value", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "discord_embed_footer", "uses": "discord", "returns": "nothing",
+                    "about": "Sets the embed's footer.",
+                    "params": [
+                        {"name": "text", "type": "text"},
+                        {"name": "icon_url", "type": "text", "default": ""}
+                    ]
+                },
+                {
+                    "name": "discord_embed_author", "uses": "discord", "returns": "nothing",
+                    "about": "Sets the embed's author.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "url", "type": "text", "default": ""},
+                        {"name": "icon_url", "type": "text", "default": ""}
+                    ]
+                },
+                {
+                    "name": "discord_embed_field", "uses": "discord", "returns": "nothing",
+                    "about": "Adds a field to the embed.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "value", "type": "text"},
+                        {"name": "is_inline", "type": "bool", "default": false}
+                    ]
+                },
+                {
+                    "name": "discord_embed_end", "uses": "discord", "returns": "nothing",
+                    "about": "Finishes the embed.",
+                    "params": []
+                },
+                {
+                    "name": "discord_post", "uses": "discord", "returns": "bool",
+                    "about": "Sends the message to a webhook.",
+                    "params": [{"name": "url", "type": "text"}]
+                }
+            ]
+        },
+        {
+            "title": "Inside a command handler",
+            "about": "These take the context the command handler got, and only work until that handler returns.",
+            "context": "command",
+            "functions": [
+                {
+                    "name": "reply", "returns": "nothing",
+                    "about": "Answers whoever ran the command.",
+                    "params": [{"name": "text", "type": "text"}]
+                },
+                {
+                    "name": "reply_to_area", "returns": "nothing",
+                    "about": "Answers everyone in the area of whoever ran the command.",
+                    "params": [{"name": "text", "type": "text"}]
+                },
+                {
+                    "name": "client_id", "returns": "int",
+                    "about": "The client id of whoever ran the command.",
+                    "params": []
+                },
+                {
+                    "name": "area_id", "returns": "int",
+                    "about": "The area they are in.",
+                    "params": []
+                },
+                {
+                    "name": "player_name", "returns": "text",
+                    "about": "Their OOC name.",
+                    "params": []
+                },
+                {
+                    "name": "character", "returns": "text",
+                    "about": "Their character.",
+                    "params": []
+                },
+                {
+                    "name": "area_name", "returns": "text",
+                    "about": "The name of the area they are in.",
+                    "params": []
+                },
+                {
+                    "name": "is_authenticated", "returns": "bool",
+                    "about": "Whether they are logged in as a moderator.",
+                    "params": []
+                },
+                {
+                    "name": "can_perform", "returns": "bool",
+                    "about": "Whether they have a permission.",
+                    "params": [{"name": "permission", "type": "text"}]
+                },
+                {
+                    "name": "target_id", "returns": "int",
+                    "about": "The client id the given argument names, or -1 after telling them it names nobody.",
+                    "params": [{"name": "argument", "type": "argument"}]
+                },
+                {
+                    "name": "target_reply", "returns": "bool",
+                    "about": "Sends text to the player the argument names.",
+                    "params": [
+                        {"name": "argument", "type": "argument"},
+                        {"name": "text", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "target_has_sanction", "returns": "bool",
+                    "about": "Whether the player the argument names has a sanction.",
+                    "params": [
+                        {"name": "argument", "type": "argument"},
+                        {"name": "sanction_id", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "target_set_sanction", "returns": "bool",
+                    "about": "Sets or lifts a sanction. For one of the server's own sanctions, whoever ran the command needs the permission its own command asks for. A protected player can only be sanctioned by super.",
+                    "params": [
+                        {"name": "argument", "type": "argument"},
+                        {"name": "sanction_id", "type": "text"},
+                        {"name": "active", "type": "bool"}
+                    ]
+                },
+                {
+                    "name": "target_change_area", "returns": "bool",
+                    "about": "Moves the player the argument names to another area. Moving somebody else needs the permissions of /area_kick.",
+                    "params": [
+                        {"name": "argument", "type": "argument"},
+                        {"name": "area_id", "type": "int"}
+                    ]
+                }
+            ]
+        }
+    ]
+}

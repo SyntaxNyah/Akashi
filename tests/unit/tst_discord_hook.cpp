@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
+#include "akashi/discord_message.h"
 #include "core/discord_hook.h"
-#include "core/discord_message.h"
 #include "testtools/webhook_receiver.h"
 
 #include <QJsonArray>

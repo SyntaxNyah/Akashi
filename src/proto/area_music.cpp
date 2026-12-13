@@ -70,7 +70,7 @@ class PenaltyCodec : public Codec
 class MusicChangeHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_music = static_cast<const MusicChangeMessage &>(f_message);
 
@@ -108,7 +108,7 @@ class MusicChangeHandler : public PacketHandler
 class JudgeSplashHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_splash = static_cast<const JudgeSplashMessage &>(f_message);
 
@@ -136,7 +136,7 @@ class JudgeSplashHandler : public PacketHandler
 class EvidenceAddHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_evidence = static_cast<const EvidenceAddMessage &>(f_message);
 
@@ -156,7 +156,7 @@ class EvidenceAddHandler : public PacketHandler
 class PenaltyHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_penalty = static_cast<const PenaltyMessage &>(f_message);
 

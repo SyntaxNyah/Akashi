@@ -186,4 +186,10 @@ struct TransformRuleEntry
 // gate or rewrite anything. Main thread only, like all rule dispatch.
 using ObserverFunction = std::function<void(const RuleContext &)>;
 
+// Builds an action's function for one rule, from the arguments that rule
+// was given.
+using BeforeActionFactory = std::function<BeforeRuleFunction(ServiceRegistry &, const QVariantMap &)>;
+using AfterActionFactory = std::function<AfterRuleFunction(ServiceRegistry &, const QVariantMap &)>;
+using TransformActionFactory = std::function<TransformRuleFunction(ServiceRegistry &, const QVariantMap &)>;
+
 } // namespace akashi

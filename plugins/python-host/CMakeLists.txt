@@ -10,18 +10,15 @@ if(NOT TARGET akashi::akashi_pluginapi)
     qt_standard_project_setup()
     find_package(Python3 REQUIRED COMPONENTS Development)
     find_package(akashi CONFIG REQUIRED)
-else()
-    include(${CMAKE_SOURCE_DIR}/cmake/akashiPlugin.cmake)
 endif()
 
 akashi_add_plugin(akashi_python_host
     SOURCES
         python_host_plugin.h
+        python_functions.inc
         python_host_plugin.cpp
 )
-target_include_directories(akashi_python_host PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../scripting-ffi
-    ${Python3_INCLUDE_DIRS})
+target_include_directories(akashi_python_host PRIVATE ${Python3_INCLUDE_DIRS})
 
 # The host builds against the stable ABI (python3, not python3XX), so one
 # built plugin works across Python 3.x versions.

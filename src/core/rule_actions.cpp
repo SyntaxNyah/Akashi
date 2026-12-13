@@ -2,9 +2,9 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "akashi/service_registry.h"
 #include "core/client_session.h"
 #include "core/server_context.h"
+#include "core/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "proto/text_utils.h"
 #include "proto/timer_packets.h"

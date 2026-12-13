@@ -40,10 +40,10 @@ AKASHI_CORE_EXPORT void stampActorIdentity(QVariantMap &f_payload, int f_client_
 // One connection - the person behind it. A session owns 1..N PlayerStates
 // (user slots) and everything per-person: the transport, identity, auth,
 // the rate limiter, receive-preferences, and the moderation sanctions. It
-// is also the IPacketContext the packet handlers talk to, and it carries
+// is also the PacketContext the packet handlers talk to, and it carries
 // the game verbs a person performs: joining areas, chatting, presenting
 // evidence, logging in.
-class AKASHI_CORE_EXPORT ClientSession : public QObject, public IPacketContext
+class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 {
     Q_OBJECT
 
@@ -60,7 +60,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public IPacketContext
     // Takes ownership of the transport. The session outlives any one socket:
     // its signals are the stable surface the server connects to, so a
     // reconnect can bind a fresh transport to the same session.
-    ClientSession(ServerContext *f_server, ITransport *f_transport, int f_id, QObject *parent = nullptr);
+    ClientSession(ServerContext *f_server, Transport *f_transport, int f_id, QObject *parent = nullptr);
 
     // Runs leave() as a safety net; the server normally calls it explicitly.
     ~ClientSession() override;
@@ -71,7 +71,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public IPacketContext
 
     // Adopts a new connection for this session, replacing and deleting the
     // old one, and sends whatever was held while no connection was open.
-    void bindTransport(ITransport *f_transport);
+    void bindTransport(Transport *f_transport);
 
     // Keeps the session alive after its connection was lost: the characters
     // stay visible and outgoing packets are held, until either a new
@@ -95,7 +95,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public IPacketContext
     // The character the classic protocol addresses.
     PlayerState *active_player = nullptr;
 
-    ITransport *transport = nullptr;
+    Transport *transport = nullptr;
 
     // Outgoing packets held while the connection is down, sent once a new
     // one binds. Bounded: when full the oldest is dropped, and the person
@@ -224,7 +224,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public IPacketContext
     QStringList updateStatement(QStringList packet);
     void updateJudgeLog(Area *area, ClientSession *client, QString action);
 
-    // --- The IPacketContext surface the packet handlers use ---
+    // --- The PacketContext surface the packet handlers use ---
 
     void closeConnection() override;
     QString hwid() const override;

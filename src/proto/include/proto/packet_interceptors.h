@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi_core_export.h"
 #include "proto/packet.h"
 
@@ -10,7 +14,7 @@
 
 namespace akashi {
 
-class IPacketContext;
+class PacketContext;
 
 // An ordered, owner-tracked chain of packet rewriters, run on every
 // outbound packet just before it reaches a client. Each recipient's chain
@@ -26,7 +30,7 @@ class AKASHI_CORE_EXPORT PacketInterceptors
         Drop
     };
 
-    using Interceptor = std::function<Verdict(Packet &f_packet, IPacketContext &f_context)>;
+    using Interceptor = std::function<Verdict(Packet &f_packet, PacketContext &f_context)>;
 
     // Registers an interceptor for one header, or for every packet with an
     // empty header. Lower order runs earlier; equal orders keep their
@@ -39,7 +43,7 @@ class AKASHI_CORE_EXPORT PacketInterceptors
     // Runs the chain. Each interceptor matches against the packet's
     // current header, so a rewrite mid-chain changes who sees it next.
     // False means an interceptor dropped the packet.
-    bool intercept(Packet &f_packet, IPacketContext &f_context) const;
+    bool intercept(Packet &f_packet, PacketContext &f_context) const;
 
     int size() const { return m_entries.size(); }
 

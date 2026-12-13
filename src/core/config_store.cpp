@@ -1,8 +1,8 @@
-#include "akashi/config_store.h"
+#include "core/config_store.h"
 
 #include "akashi/logging_categories.h"
-#include "akashi/setting_notifier.h"
 #include "core/json_settings.h"
+#include "core/setting_notifier.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -94,7 +94,7 @@ bool ConfigStore::declarePlugin(const QString &f_plugin_id, const QList<ConfigEn
     return declare(l_name, f_entries);
 }
 
-void ConfigStore::forgetPlugin(const QString &f_plugin_id)
+void ConfigStore::unregisterAll(const QString &f_plugin_id)
 {
     const QString l_name = "plugins/" + f_plugin_id;
     m_entries.remove(l_name);

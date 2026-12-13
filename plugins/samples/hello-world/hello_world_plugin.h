@@ -2,26 +2,15 @@
 
 #include "akashi/plugin.h"
 
-#include <QObject>
-#include <QtPlugin>
-
-namespace akashi {
-class CommandContext;
-}
-
-class HelloWorldPlugin : public QObject, public akashi::IPlugin
+class HelloWorldPlugin : public QObject, public akashi::Plugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID AkashiPlugin_iid FILE "plugin.json")
-    Q_INTERFACES(akashi::IPlugin)
+    Q_INTERFACES(akashi::Plugin)
 
   public:
-    QString id() const override;
-    akashi::ServiceVersion pluginVersion() const override;
+    bool start(akashi::PluginContext &f_context) override;
 
-    bool load(akashi::ServiceRegistry &services) override;
-    void shutdown(akashi::ServiceRegistry &services) override;
-
-    // The command handler this plugin exports to the registry.
+  private:
     static void cmdHello(akashi::CommandContext &f_context);
 };

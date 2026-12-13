@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "akashi/database_service.h"
+#include "core/database_service.h"
 #include "core/db_manager.h"
 
 #include <QRegularExpression>
@@ -10,7 +10,7 @@
 namespace tests {
 namespace unittests {
 
-class tst_DBManager : public QObject
+class tst_DbManager : public QObject
 {
     Q_OBJECT
 
@@ -25,23 +25,23 @@ class tst_DBManager : public QObject
     void oldSanctionTablesGainTheNewColumns();
 };
 
-void tst_DBManager::olderActiveBanStillCounts()
+void tst_DbManager::olderActiveBanStillCounts()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     const unsigned long l_now = QDateTime::currentDateTime().toSecsSinceEpoch();
 
     // An old permanent ban, followed by a newer ban that already expired.
-    DBManager::BanInfo l_permanent;
+    DbManager::BanInfo l_permanent;
     l_permanent.ipid = "1234";
     l_permanent.time = l_now - 1000;
     l_permanent.duration = -2;
     l_manager.addBan(l_permanent);
 
-    DBManager::BanInfo l_expired;
+    DbManager::BanInfo l_expired;
     l_expired.ipid = "1234";
     l_expired.time = l_now - 100;
     l_expired.duration = 10;
@@ -55,12 +55,12 @@ void tst_DBManager::olderActiveBanStillCounts()
 
 // A ban lookup whose query fails must read as banned, not as "no ban found" -
 // otherwise a database outage silently readmits every banned player.
-void tst_DBManager::banChecksFailClosedWhenTheQueryFails()
+void tst_DbManager::banChecksFailClosedWhenTheQueryFails()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_fail_closed");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     // Breaking the schema out from under the manager makes every ban SELECT fail.
     QSqlQuery l_break(l_database);
@@ -77,12 +77,12 @@ void tst_DBManager::banChecksFailClosedWhenTheQueryFails()
     QVERIFY(l_hdid_result.second.reason.contains(QStringLiteral("could not be checked")));
 }
 
-void tst_DBManager::userWritesFailClosedWhenTheQueryFails()
+void tst_DbManager::userWritesFailClosedWhenTheQueryFails()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_user_fail_closed");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     // Breaking the schema out from under the manager makes every user query fail.
     QSqlQuery l_break(l_database);
@@ -103,12 +103,12 @@ void tst_DBManager::userWritesFailClosedWhenTheQueryFails()
     QVERIFY(!l_manager.deleteUser("mod"));
 }
 
-void tst_DBManager::lookupsAreIndexed()
+void tst_DbManager::lookupsAreIndexed()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_indexes");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     // The migrations must end at the current version with every lookup index in place.
     QCOMPARE(akashi::DatabaseService::schemaVersion(l_database), DB_VERSION);
@@ -125,12 +125,12 @@ void tst_DBManager::lookupsAreIndexed()
     QVERIFY(l_indexes.contains("users_username"));
 }
 
-void tst_DBManager::sanctionsStoreAndExpire()
+void tst_DbManager::sanctionsStoreAndExpire()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_sanctions");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     const qint64 l_now = QDateTime::currentSecsSinceEpoch();
     l_manager.upsertSanction({"1234", "muted", "moderator", l_now, l_now + 600});
@@ -138,7 +138,7 @@ void tst_DBManager::sanctionsStoreAndExpire()
     l_manager.upsertSanction({"5678", "muted", "moderator", l_now, l_now + 600});
 
     // Only the still-active sanctions of the asked-for IPID come back.
-    QList<DBManager::SanctionInfo> l_active = l_manager.sanctionsFor("1234", l_now);
+    QList<DbManager::SanctionInfo> l_active = l_manager.sanctionsFor("1234", l_now);
     QCOMPARE(l_active.size(), 1);
     QCOMPARE(l_active.first().sanction, QStringLiteral("muted"));
     QCOMPARE(l_active.first().expires, l_now + 600);
@@ -158,12 +158,12 @@ void tst_DBManager::sanctionsStoreAndExpire()
     QCOMPARE(l_manager.allSanctions().size(), 2);
 }
 
-void tst_DBManager::untimedSanctionsHoldUntilLifted()
+void tst_DbManager::untimedSanctionsHoldUntilLifted()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_untimed");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     const qint64 l_now = QDateTime::currentSecsSinceEpoch();
 
@@ -188,19 +188,19 @@ void tst_DBManager::untimedSanctionsHoldUntilLifted()
     QVERIFY(!l_manager.sanctionRow("1234", "muted").has_value());
 }
 
-void tst_DBManager::sanctionsMatchByHwid()
+void tst_DbManager::sanctionsMatchByHwid()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_hwid");
     l_database.setDatabaseName(":memory:");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     const qint64 l_now = QDateTime::currentSecsSinceEpoch();
     l_manager.upsertSanction({"1234", "muted", "moderator", l_now, -1, "HW-A"});
     l_manager.upsertSanction({"5678", "gimped", "moderator", l_now, -1, "HW-B"});
 
     // A new IP (fresh IPID) with the sanctioned hardware still matches.
-    QList<DBManager::SanctionInfo> l_matched = l_manager.sanctionsForIdentity("9999", "HW-A", l_now);
+    QList<DbManager::SanctionInfo> l_matched = l_manager.sanctionsForIdentity("9999", "HW-A", l_now);
     QCOMPARE(l_matched.size(), 1);
     QCOMPARE(l_matched.first().sanction, QStringLiteral("muted"));
 
@@ -214,7 +214,7 @@ void tst_DBManager::sanctionsMatchByHwid()
     QCOMPARE(l_manager.sanctionsForIdentity("bbbb", "HW-C", l_now).size(), 0);
 }
 
-void tst_DBManager::oldSanctionTablesGainTheNewColumns()
+void tst_DbManager::oldSanctionTablesGainTheNewColumns()
 {
     QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_sanction_migration");
     l_database.setDatabaseName(":memory:");
@@ -232,7 +232,7 @@ void tst_DBManager::oldSanctionTablesGainTheNewColumns()
 
     // Opening it migrates to the current version; the old row reads back
     // with empty new columns and the new shape stores fine.
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
     QCOMPARE(akashi::DatabaseService::schemaVersion(l_database), DB_VERSION);
     const auto l_old_row = l_manager.sanctionRow("1234", "muted");
     QVERIFY(l_old_row.has_value());
@@ -245,6 +245,6 @@ void tst_DBManager::oldSanctionTablesGainTheNewColumns()
 }
 }
 
-QTEST_GUILESS_MAIN(tests::unittests::tst_DBManager)
+QTEST_GUILESS_MAIN(tests::unittests::tst_DbManager)
 
 #include "tst_dbmanager.moc"

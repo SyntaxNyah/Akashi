@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/area_rule.h"
 #include "akashi/grants.h"
 #include "akashi_core_export.h"
@@ -226,8 +230,8 @@ class AKASHI_CORE_EXPORT Area : public QObject
     QStringList judgelog() const { return m_judgelog; }
     void appendJudgelog(const QString &f_new_log);
 
-    const QStringList &lastICMessage() const { return m_last_ic_message; }
-    void updateLastICMessage(const QStringList &f_last_message) { m_last_ic_message = f_last_message; }
+    const QStringList &lastIcMessage() const { return m_last_ic_message; }
+    void updateLastIcMessage(const QStringList &f_last_message) { m_last_ic_message = f_last_message; }
 
     bool addNotecard(const QString &f_owner, const QString &f_notecard);
     // Hands over every notecard and clears them; reading is consuming here.

@@ -18,6 +18,8 @@ struct AuthRequest
 // What the system decided. Granted carries the role, the moderator name
 // and an optional welcome; Refused carries the reason; Challenge carries
 // fields the server relays to the client verbatim for another round.
+// Unavailable means no decision was possible, for example because an outside
+// service does not answer; unlike Refused it is no failed attempt.
 struct AuthOutcome
 {
     enum class Kind
@@ -25,6 +27,7 @@ struct AuthOutcome
         Granted,
         Refused,
         Challenge,
+        Unavailable,
     };
 
     Kind kind = Kind::Refused;
@@ -41,15 +44,14 @@ class Authenticator
   public:
     virtual ~Authenticator() = default;
 
-    // The STABLE identifier the config names and the wire speaks. It must
+    // The STABLE identifier the config names and clients are told. It must
     // never depend on configuration or runtime state.
     virtual QString systemId() const = 0;
 
     // Decides one login attempt. f_done fires exactly once, on the main
-    // thread, synchronously or later.
+    // thread, synchronously or later. Destroying the Authenticator ends the
+    // attempts it still has open; the server answers those itself.
     virtual void authenticate(const AuthRequest &f_request, std::function<void(const AuthOutcome &)> f_done) = 0;
 };
-
-// Everything below is appended: this SDK header is append-only.
 
 } // namespace akashi

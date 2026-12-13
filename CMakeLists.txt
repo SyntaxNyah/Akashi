@@ -45,18 +45,18 @@ else()
 endif()
 configure_file(src/core/softwareinformation.h.in softwareinformation.h)
 
-# The public headers a plugin may use, and nothing else: the akashi_sdk
-# interface target below carries src/include, and each layer library
-# carries its own include/ directory. Everything else in src/ is private
-# to the core build.
+# What a plugin builds against is in src/include, and nothing else. The
+# include/ directory of each layer holds what the other layers, the tests and
+# plugins that use the server's internals can reach; src/shared is for what
+# every layer needs. Everything else in src/ is private to the core build.
 set(AKASHI_SOURCES
   src/core/log_service.cpp
   src/core/include/core/log_service.h
   src/core/moderation_service.cpp
   src/core/moderation_service.h
   src/include/akashi/moderation.h
-  src/core/writer_text.cpp
-  src/core/writer_text.h
+  src/core/text_log_writer.cpp
+  src/core/text_log_writer.h
   src/include/akashi/event.h
   src/include/akashi/log_event.h
   src/include/akashi/log_writer.h
@@ -89,7 +89,8 @@ set(AKASHI_SOURCES
   src/core/exit_code.h
   src/core/network_service.cpp
   src/core/scheduler.cpp
-  src/include/akashi/scheduler.h
+  src/core/include/core/scheduler.h
+  src/include/akashi/schedule.h
   src/core/service.cpp
   src/core/service_registry.cpp
   src/core/filesystem_service.cpp
@@ -98,10 +99,10 @@ set(AKASHI_SOURCES
   src/core/client_session.cpp
   src/core/client_session.h
   src/core/command_context.cpp
-  src/core/include/core/command_context.h
+  src/include/akashi/command_context.h
   src/core/command_registry.cpp
   src/core/include/core/command_registry.h
-  src/core/include/core/command_spec.h
+  src/include/akashi/command_spec.h
   src/core/permission_registry.cpp
   src/core/include/core/permission_registry.h
   src/core/auth_throttle.cpp
@@ -111,7 +112,14 @@ set(AKASHI_SOURCES
   src/core/core_authenticators.cpp
   src/core/core_authenticators.h
   src/include/akashi/authenticator.h
+  src/core/plugin_context.cpp
+  src/core/script_functions.cpp
+  src/core/plugin_info.cpp
   src/core/plugin_manager.cpp
+  src/core/include/core/plugin_consumer.h
+  src/core/script_host_registry.cpp
+  src/core/include/core/script_host_registry.h
+  src/shared/include/shared/owned_registry.h
   src/core/include/core/plugin_manager.h
   src/core/text_filter_registry.cpp
   src/core/include/core/text_filter_registry.h
@@ -129,8 +137,8 @@ set(AKASHI_SOURCES
   src/core/websocket_receiver.h
   src/core/discord_hook.cpp
   src/core/include/core/discord_hook.h
-  src/core/include/core/discord_message.h
-  src/include/akashi/client_receiver.h
+  src/include/akashi/discord_message.h
+  src/core/include/core/client_receiver.h
   src/commands/area_commands.cpp
   src/commands/area_commands.h
   src/commands/authentication_commands.cpp
@@ -151,28 +159,35 @@ set(AKASHI_SOURCES
   src/commands/messaging_commands.h
   src/include/akashi/area_rule.h
   src/include/akashi/config_entry.h
-  src/include/akashi/config_store.h
-  src/include/akashi/setting_notifier.h
-  src/include/akashi/database_service.h
-  src/include/akashi/filesystem_service.h
+  src/core/include/core/config_store.h
+  src/core/include/core/setting_notifier.h
+  src/core/include/core/database_service.h
+  src/shared/include/shared/filesystem_service.h
   src/include/akashi/grants.h
   src/include/akashi/jukebox_policy.h
-  src/include/akashi/network_service.h
+  src/core/include/core/network_service.h
   src/include/akashi/permissions.h
   src/include/akashi/sanctions.h
-  src/include/akashi/script_plugin_host.h
+  src/include/akashi/script_host.h
   src/include/akashi/service.h
   src/include/akashi/text_filter.h
-  src/include/akashi/thread_assert.h
+  src/shared/include/shared/thread_assert.h
+  src/include/akashi/authenticator_plugin.h
+  src/include/akashi/log_writer_plugin.h
+  src/include/akashi/permission_types.h
   src/include/akashi/plugin.h
-  src/include/akashi/service_registry.h
-  src/include/akashi/settings.h
+  src/include/akashi/plugin_context.h
+  src/include/akashi/script_functions.h
+  src/include/akashi/script_types.h
+  src/include/akashi/plugin_info.h
+  src/include/akashi/plugin_strings.h
+  src/include/akashi/script_host_plugin.h
+  src/include/akashi/sdk_version.h
+  src/core/include/core/service_registry.h
+  src/core/include/core/settings.h
 )
 
-# The dedicated public header target: the SDK headers plus the generated
-# export header. Every library and plugin gets its includes through this
-# or through a layer library's own include/ directory - never through the
-# private src/ tree.
+# The SDK headers plus the generated export header.
 add_library(akashi_sdk INTERFACE)
 target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>"
@@ -196,30 +211,65 @@ target_include_directories(akashi_core
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/proto/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
         "$<INSTALL_INTERFACE:include>"
+        "$<INSTALL_INTERFACE:include/akashi-internals>"
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
-# What a plugin builds against: the SDK headers plus the public faces of
-# the core, protocol and world layers - and only those. A plugin including
-# a private header fails to compile, so the API boundary holds itself.
+# Plugins that use the server's internals fit exactly one state of the
+# headers. This stamps that state into the server and into every such plugin,
+# and the server refuses a plugin with another stamp. Editing a header runs
+# CMake again, which refreshes it.
+file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
+    src/include/*.h src/core/include/*.h src/proto/include/*.h
+    src/world/include/*.h src/shared/include/*.h)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
+set(_akashi_header_hashes "")
+foreach(_header ${_akashi_headers})
+    file(SHA256 ${_header} _hash)
+    string(APPEND _akashi_header_hashes ${_hash})
+endforeach()
+string(SHA256 AKASHI_HEADERS_HASH "${_akashi_header_hashes}")
+string(SUBSTRING ${AKASHI_HEADERS_HASH} 0 16 AKASHI_HEADERS_HASH)
+set_source_files_properties(src/core/plugin_manager.cpp PROPERTIES
+    COMPILE_DEFINITIONS "AKASHI_HEADERS_HASH=\"${AKASHI_HEADERS_HASH}\"")
+
+# What a plugin builds against: the SDK headers. It links the server library
+# without getting to see its headers, so including one of them fails.
 add_library(akashi_pluginapi INTERFACE)
-target_include_directories(akashi_pluginapi INTERFACE
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>"
-    "$<INSTALL_INTERFACE:include>"
-)
-target_link_libraries(akashi_pluginapi INTERFACE akashi_core)
+target_link_libraries(akashi_pluginapi INTERFACE
+    akashi_sdk
+    $<LINK_ONLY:$<TARGET_NAME:akashi_core>>
+    Qt6::Network
+    Qt6::Sql)
 # String literals in a plugin must not outlive it; the header says why.
 target_compile_options(akashi_pluginapi INTERFACE
     "$<IF:$<CXX_COMPILER_ID:MSVC>,/FIakashi/plugin_strings.h,SHELL:-include akashi/plugin_strings.h>"
 )
+
+# The headers of the server itself, for plugins with "internals" in their
+# plugin.json. akashi_add_plugin() links this and warns about it.
+add_library(akashi_internals INTERFACE)
+target_link_libraries(akashi_internals INTERFACE akashi_pluginapi)
+target_include_directories(akashi_internals INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/proto/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
+    "$<INSTALL_INTERFACE:include/akashi-internals>"
+)
+set_target_properties(akashi_internals PROPERTIES
+    AKASHI_HEADERS_HASH ${AKASHI_HEADERS_HASH}
+    EXPORT_PROPERTIES AKASHI_HEADERS_HASH)
 
 # In-tree plugins consume the exact target names an installed akashi
 # exports, so any bundled plugin also builds standalone via find_package.
 add_library(akashi::akashi_core ALIAS akashi_core)
 add_library(akashi::akashi_sdk ALIAS akashi_sdk)
 add_library(akashi::akashi_pluginapi ALIAS akashi_pluginapi)
+add_library(akashi::akashi_internals ALIAS akashi_internals)
 target_link_libraries(akashi_core
     PUBLIC
         akashi_sdk
@@ -270,14 +320,15 @@ set_target_properties(akashi_core PROPERTIES
 
 # Install rules, so plugins can later use find_package(akashi).
 include(CMakePackageConfigHelpers)
-install(TARGETS akashi_core akashi_sdk akashi_pluginapi EXPORT akashiTargets
+install(TARGETS akashi_core akashi_sdk akashi_pluginapi akashi_internals EXPORT akashiTargets
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib)
 install(DIRECTORY src/include/ DESTINATION include)
-install(DIRECTORY src/proto/include/ DESTINATION include)
-install(DIRECTORY src/world/include/ DESTINATION include)
-install(DIRECTORY src/core/include/ DESTINATION include)
+install(DIRECTORY src/proto/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/shared/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/core/include/ DESTINATION include/akashi-internals)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/akashi_core_export.h DESTINATION include)
 install(EXPORT akashiTargets NAMESPACE akashi:: DESTINATION lib/cmake/akashi)
 configure_package_config_file(cmake/akashiConfig.cmake.in
@@ -292,6 +343,7 @@ install(FILES
     cmake/akashiPlugin.cmake
     DESTINATION lib/cmake/akashi)
 
+include(cmake/akashiPlugin.cmake)
 # The bundled plugin set; plugins/CMakeLists.txt owns the
 # AKASHI_BUILD_PLUGINS and per-plugin AKASHI_PLUGIN_* switches.
 add_subdirectory(plugins)

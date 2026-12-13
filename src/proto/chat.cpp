@@ -82,7 +82,7 @@ class CasingPreferencesCodec : public Codec
 class OocHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_ooc = static_cast<const OocMessage &>(f_message);
         // An OOC mute silences the chat, not the doors: the login flow
@@ -160,7 +160,7 @@ class OocHandler : public PacketHandler
 class EvidenceDeleteHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_delete = static_cast<const EvidenceDeleteMessage &>(f_message);
 
@@ -184,7 +184,7 @@ class EvidenceDeleteHandler : public PacketHandler
 class EvidenceEditHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_edit = static_cast<const EvidenceEditMessage &>(f_message);
 
@@ -208,7 +208,7 @@ class EvidenceEditHandler : public PacketHandler
 class CasingPreferencesHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_casing = static_cast<const CasingPreferencesMessage &>(f_message);
         if (l_casing.preferences.size() != 5) {
@@ -243,7 +243,7 @@ class CaseAnnouncementCodec : public Codec
 class CaseAnnouncementHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_case = static_cast<const CaseAnnouncementMessage &>(f_message);
         if (l_case.needs.size() != 5) {

@@ -7,19 +7,19 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-using akashi::ACLRole;
-using akashi::ACLRolesHandler;
+using akashi::AclRole;
+using akashi::AclRolesHandler;
 namespace permission = akashi::permission;
 
 namespace tests {
 namespace unittests {
 
-class tst_ACLRolesHandler : public QObject
+class tst_AclRolesHandler : public QObject
 {
     Q_OBJECT
 
   public:
-    ACLRolesHandler *m_handler;
+    AclRolesHandler *m_handler;
 
   private Q_SLOTS:
     void init();
@@ -42,23 +42,23 @@ class tst_ACLRolesHandler : public QObject
     void clearAllRoles();
 };
 
-void tst_ACLRolesHandler::init()
+void tst_AclRolesHandler::init()
 {
-    m_handler = new ACLRolesHandler;
+    m_handler = new AclRolesHandler;
 }
 
-void tst_ACLRolesHandler::cleanup()
+void tst_AclRolesHandler::cleanup()
 {
     delete m_handler;
 }
 
-void tst_ACLRolesHandler::checkReadOnlyRoles()
+void tst_AclRolesHandler::checkReadOnlyRoles()
 {
     {
         // Checks if the role exists
-        QCOMPARE(m_handler->roleExists(ACLRolesHandler::NONE_ID), true);
+        QCOMPARE(m_handler->roleExists(AclRolesHandler::NONE_ID), true);
 
-        ACLRole l_role = m_handler->roleById(ACLRolesHandler::NONE_ID);
+        AclRole l_role = m_handler->roleById(AclRolesHandler::NONE_ID);
         // Holds nothing, but empty and "none" checks always pass.
         QCOMPARE(l_role.permissions().isEmpty(), true);
         QCOMPARE(l_role.canPerform(permission::none), true);
@@ -70,9 +70,9 @@ void tst_ACLRolesHandler::checkReadOnlyRoles()
 
     {
         // Checks if the role exists
-        QCOMPARE(m_handler->roleExists(ACLRolesHandler::SUPER_ID), true);
+        QCOMPARE(m_handler->roleExists(AclRolesHandler::SUPER_ID), true);
 
-        ACLRole l_role = m_handler->roleById(ACLRolesHandler::SUPER_ID);
+        AclRole l_role = m_handler->roleById(AclRolesHandler::SUPER_ID);
         // The super wildcard grants every permission, known or not.
         QCOMPARE(l_role.canPerform(permission::none), true);
         QCOMPARE(l_role.canPerform(permission::kick), true);
@@ -83,26 +83,26 @@ void tst_ACLRolesHandler::checkReadOnlyRoles()
     }
 }
 
-void tst_ACLRolesHandler::removeReadOnlyRoles()
+void tst_AclRolesHandler::removeReadOnlyRoles()
 {
     { // SUPER role
         // Removes the role. This should fail.
-        QCOMPARE(m_handler->removeRole(ACLRolesHandler::SUPER_ID), false);
+        QCOMPARE(m_handler->removeRole(AclRolesHandler::SUPER_ID), false);
 
         // Checks if the role exists.
-        QCOMPARE(m_handler->roleExists(ACLRolesHandler::SUPER_ID), true);
+        QCOMPARE(m_handler->roleExists(AclRolesHandler::SUPER_ID), true);
     }
 }
 
-void tst_ACLRolesHandler::replaceReadOnlyRoles()
+void tst_AclRolesHandler::replaceReadOnlyRoles()
 {
     {
         // Attempts to overwrite a read-only role. This should fail.
-        QCOMPARE(m_handler->insertRole(ACLRolesHandler::NONE_ID, ACLRole()), false);
+        QCOMPARE(m_handler->insertRole(AclRolesHandler::NONE_ID, AclRole()), false);
     }
 }
 
-void tst_ACLRolesHandler::modifyRoles()
+void tst_AclRolesHandler::modifyRoles()
 {
     {
         const QString l_role_id = "new_role";
@@ -111,15 +111,15 @@ void tst_ACLRolesHandler::modifyRoles()
         QCOMPARE(m_handler->roleExists(l_role_id), false);
 
         // Inserts a role.
-        QCOMPARE(m_handler->insertRole(l_role_id, ACLRole({permission::kick})), true);
+        QCOMPARE(m_handler->insertRole(l_role_id, AclRole({permission::kick})), true);
 
         // Inserts a role again, overwriting the first.
-        QCOMPARE(m_handler->insertRole(l_role_id, ACLRole({permission::modify_users})), true);
+        QCOMPARE(m_handler->insertRole(l_role_id, AclRole({permission::modify_users})), true);
 
         // Checks if the role exists.
         QCOMPARE(m_handler->roleExists(l_role_id), true);
 
-        const ACLRole l_role = m_handler->roleById(l_role_id);
+        const AclRole l_role = m_handler->roleById(l_role_id);
         // Only the overwrite's permission set remains.
         QCOMPARE(l_role.canPerform(permission::none), true);
         QCOMPARE(l_role.canPerform(permission::kick), false);
@@ -137,7 +137,7 @@ void tst_ACLRolesHandler::modifyRoles()
     }
 }
 
-void tst_ACLRolesHandler::loadRolesFromIni()
+void tst_AclRolesHandler::loadRolesFromIni()
 {
     {
         qDebug() << QDir::currentPath();
@@ -150,7 +150,7 @@ void tst_ACLRolesHandler::loadRolesFromIni()
     {
         QString l_role_id = "moderator";
         QCOMPARE(m_handler->roleExists(l_role_id), true);
-        ACLRole l_role = m_handler->roleById(l_role_id);
+        AclRole l_role = m_handler->roleById(l_role_id);
 
         QCOMPARE(l_role.canPerform(permission::none), true);
         QCOMPARE(l_role.canPerform(permission::kick), true);
@@ -172,7 +172,7 @@ void tst_ACLRolesHandler::loadRolesFromIni()
     {
         QString l_role_id = "supervisor";
         QCOMPARE(m_handler->roleExists(l_role_id), true);
-        ACLRole l_role = m_handler->roleById(l_role_id);
+        AclRole l_role = m_handler->roleById(l_role_id);
 
         QCOMPARE(l_role.canPerform(permission::ban), true);
         QCOMPARE(l_role.canPerform(permission::kick), true);
@@ -184,7 +184,7 @@ void tst_ACLRolesHandler::loadRolesFromIni()
     }
 }
 
-void tst_ACLRolesHandler::groupsExpandThroughRoles()
+void tst_AclRolesHandler::groupsExpandThroughRoles()
 {
     QTemporaryDir l_dir;
     QVERIFY(l_dir.isValid());
@@ -220,7 +220,7 @@ void tst_ACLRolesHandler::groupsExpandThroughRoles()
     QCOMPARE(m_handler->groupMembers(QStringLiteral("@chat_tools")), QStringList({QStringLiteral("sanction.mute")}));
 
     // A nested reference flattens to its leaves.
-    const ACLRole l_mod = m_handler->roleById(QStringLiteral("mod"));
+    const AclRole l_mod = m_handler->roleById(QStringLiteral("mod"));
     QVERIFY(l_mod.canPerform(permission::kick));
     QVERIFY(l_mod.canPerform(permission::ban));
     QVERIFY(l_mod.canPerform(permission::sanction_mute));
@@ -228,23 +228,23 @@ void tst_ACLRolesHandler::groupsExpandThroughRoles()
     QVERIFY(!l_mod.canPerform(permission::super));
 
     // A group hands over exactly its keyring, nothing more.
-    const ACLRole l_helper = m_handler->roleById(QStringLiteral("helper"));
+    const AclRole l_helper = m_handler->roleById(QStringLiteral("helper"));
     QVERIFY(l_helper.canPerform(permission::sanction_mute));
     QVERIFY(!l_helper.canPerform(permission::kick));
 
     // The typo'd role keeps its direct grant and only loses the unknown
     // reference.
-    const ACLRole l_typo = m_handler->roleById(QStringLiteral("typo"));
+    const AclRole l_typo = m_handler->roleById(QStringLiteral("typo"));
     QVERIFY(l_typo.canPerform(permission::kick));
     QVERIFY(!l_typo.canPerform(permission::ban));
 
     // A cut cycle still delivers the non-cyclic members.
-    const ACLRole l_loopy = m_handler->roleById(QStringLiteral("loopy"));
+    const AclRole l_loopy = m_handler->roleById(QStringLiteral("loopy"));
     QVERIFY(l_loopy.canPerform(permission::kick));
     QVERIFY(l_loopy.canPerform(permission::ban));
 }
 
-void tst_ACLRolesHandler::everyoneSectionDefinesTheBaseline()
+void tst_AclRolesHandler::everyoneSectionDefinesTheBaseline()
 {
     QTemporaryDir l_dir;
     QVERIFY(l_dir.isValid());
@@ -285,7 +285,7 @@ void tst_ACLRolesHandler::everyoneSectionDefinesTheBaseline()
     // never silently delete the baseline.
     const QString l_saved_path = l_dir.filePath("saved.json");
     QVERIFY(m_handler->saveFile(l_saved_path));
-    ACLRolesHandler l_reloaded;
+    AclRolesHandler l_reloaded;
     QVERIFY(l_reloaded.loadFile(l_saved_path));
     QVERIFY(l_reloaded.everyoneBaseline().has_value());
     QStringList l_survivors = l_reloaded.everyoneBaseline().value();
@@ -294,13 +294,13 @@ void tst_ACLRolesHandler::everyoneSectionDefinesTheBaseline()
     QVERIFY(l_reloaded.roleExists(QStringLiteral("mod")));
 }
 
-void tst_ACLRolesHandler::clearAllRoles()
+void tst_AclRolesHandler::clearAllRoles()
 {
     {
         const QString l_role_id = "new_role";
 
         // Inserts a role.
-        QCOMPARE(m_handler->insertRole(l_role_id, ACLRole({permission::kick})), true);
+        QCOMPARE(m_handler->insertRole(l_role_id, AclRole({permission::kick})), true);
 
         m_handler->clearRoles();
         // Checks if a the role exists. This should fail.
@@ -311,6 +311,6 @@ void tst_ACLRolesHandler::clearAllRoles()
 }
 }
 
-QTEST_APPLESS_MAIN(tests::unittests::tst_ACLRolesHandler)
+QTEST_APPLESS_MAIN(tests::unittests::tst_AclRolesHandler)
 
 #include "tst_acl_roles_handler.moc"

@@ -106,7 +106,7 @@ void tst_PermissionRegistry::permissionUnregisterByOwner()
     akashi::PermissionRegistry l_registry;
     l_registry.registerPermission({QStringLiteral("custom.perm"), {}, {}, {}}, QStringLiteral("plugin_x"));
     QVERIFY(l_registry.isRegistered("custom.perm"));
-    const QStringList l_dropped = l_registry.unregisterAllPermissions(QStringLiteral("plugin_x"));
+    const QStringList l_dropped = l_registry.unregisterPermissions(QStringLiteral("plugin_x"));
     QCOMPARE(l_dropped, QStringList{QStringLiteral("custom.perm")});
     QVERIFY(!l_registry.isRegistered("custom.perm"));
 }
@@ -407,7 +407,7 @@ void tst_PermissionRegistry::sourceUnregisterByOwner()
         [](const akashi::PermissionQuery &) { return true; }, QStringLiteral("plugin_x"));
     QVERIFY(l_registry.resolve(joined(QStringLiteral("ic_chat"))));
 
-    l_registry.unregisterAllGrantSources(QStringLiteral("plugin_x"));
+    l_registry.unregisterGrantSources(QStringLiteral("plugin_x"));
     QVERIFY(!l_registry.resolve(joined(QStringLiteral("ic_chat"))));
 }
 
@@ -418,7 +418,7 @@ void tst_PermissionRegistry::sourceUnregisterUnknownOwnerIsANoOp()
     l_registry.registerGrantSource(
         QStringLiteral("granter"), QStringLiteral("a plugin says so"),
         [](const akashi::PermissionQuery &) { return true; }, QStringLiteral("plugin_x"));
-    l_registry.unregisterAllGrantSources(QStringLiteral("plugin_y"));
+    l_registry.unregisterGrantSources(QStringLiteral("plugin_y"));
     QVERIFY(l_registry.resolve(joined(QStringLiteral("ic_chat"))));
 }
 
@@ -491,7 +491,7 @@ void tst_PermissionRegistry::sanctionMaskRegistrationValidates()
     // they held it.
     QVERIFY(!l_registry.registerSanctionMask(QStringLiteral("muted"), QStringLiteral("ic_chat")));
 
-    l_registry.unregisterAllSanctionMasks(QString());
+    l_registry.unregisterSanctionMasks(QString());
     akashi::PermissionQuery l_query = joined(QStringLiteral("ic_chat"));
     l_query.sanctions.insert(QStringLiteral("muted"));
     l_registry.addGrant({QStringLiteral("ic_chat"), akashi::Audience::everyone(), akashi::GrantScope::Server, -1, QStringLiteral("core")});
@@ -513,7 +513,7 @@ void tst_PermissionRegistry::unregisteringPermissionsSweepsTheirGrants()
 
     // Unloading the plugin takes the catalog entry and the offer that
     // leaned on it together - an offer must never outlive its permission.
-    l_registry.unregisterAllPermissions(QStringLiteral("plugin_x"));
+    l_registry.unregisterPermissions(QStringLiteral("plugin_x"));
     QVERIFY(!l_registry.resolve(l_query));
     QVERIFY(l_registry.grants().isEmpty());
 }

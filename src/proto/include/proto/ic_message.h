@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi_core_export.h"
 #include "proto/message.h"
 
@@ -10,7 +14,7 @@ namespace akashi {
 // MS: one in-character message carrying the full flat data model.
 // Numbers hold what the protocol coerced them to; free-form fields
 // stay untouched strings so every byte survives the round trip.
-class AKASHI_CORE_EXPORT ICMessage : public Message
+class AKASHI_CORE_EXPORT IcMessage : public Message
 {
   public:
     // The classic fifteen.

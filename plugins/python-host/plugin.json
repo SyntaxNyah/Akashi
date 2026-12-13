@@ -1,6 +1,6 @@
 {
     "id": "akashi.python-host",
-    "version": "1.2.0",
-    "dependencies": ["akashi.scripting-ffi"],
-    "services": ["akashi.scripting-ffi"]
+    "version": "2.0.0",
+    "about": "Runs the server's .py plugins.",
+    "offers": ["script-host.python"]
 }

@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi_core_export.h"
 #include "proto/message.h"
 #include "proto/packet_context.h"
@@ -23,7 +27,7 @@ class AKASHI_CORE_EXPORT PacketHandler
 {
   public:
     virtual ~PacketHandler() = default;
-    virtual void handle(const Message &f_message, IPacketContext &f_context) const = 0;
+    virtual void handle(const Message &f_message, PacketContext &f_context) const = 0;
 };
 
 } // namespace akashi

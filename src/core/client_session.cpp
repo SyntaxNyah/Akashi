@@ -1,15 +1,16 @@
 #include "core/client_session.h"
 
 #include "akashi/authenticator.h"
-#include "akashi/config_store.h"
+#include "akashi/command_context.h"
 #include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
-#include "core/command_context.h"
+#include "core/authenticator_registry.h"
 #include "core/command_registry.h"
+#include "core/config_store.h"
 #include "core/db_manager.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
@@ -83,7 +84,7 @@ void ClientSession::write(const Packet &f_packet)
     pending_packets.enqueue(l_packet);
 }
 
-void ClientSession::bindTransport(ITransport *f_transport)
+void ClientSession::bindTransport(Transport *f_transport)
 {
     if (transport) {
         disconnect(transport, nullptr, this, nullptr);
@@ -105,8 +106,8 @@ void ClientSession::bindTransport(ITransport *f_transport)
         m_profile.features.insert(l_feature);
     }
 
-    connect(transport, &ITransport::packetReceived, this, &ClientSession::packetReceived);
-    connect(transport, &ITransport::clientDisconnected, this, &ClientSession::transportClosed);
+    connect(transport, &Transport::packetReceived, this, &ClientSession::packetReceived);
+    connect(transport, &Transport::clientDisconnected, this, &ClientSession::transportClosed);
 
     while (!pending_packets.isEmpty() && transport->isOpen()) {
         transport->write(pending_packets.dequeue());
@@ -724,7 +725,7 @@ void ClientSession::onAfkTimeout()
 // dead or hostile connection squatting a player slot.
 static const int IDENTIFICATION_TIMEOUT_MS = 60000;
 
-ClientSession::ClientSession(ServerContext *f_server, akashi::ITransport *f_transport, int f_id, QObject *parent) :
+ClientSession::ClientSession(ServerContext *f_server, akashi::Transport *f_transport, int f_id, QObject *parent) :
     QObject(parent),
     id(f_id),
     m_server(f_server)
@@ -1252,7 +1253,7 @@ QString ClientSession::areaSide() const
 
 QStringList ClientSession::lastAreaMessage() const
 {
-    return m_server->areaById(areaId())->lastICMessage();
+    return m_server->areaById(areaId())->lastIcMessage();
 }
 
 akashi::PairInfo ClientSession::resolvePair(int f_pair_id) const
@@ -1463,7 +1464,7 @@ void ClientSession::broadcastIc(const QStringList &f_fields, int f_evidence_inde
                                  .ipid = session_ipid,
                                  .client_id = QString::number(clientId()),
                                  .message = player()->last_message});
-    l_area->updateLastICMessage(l_fields);
+    l_area->updateLastIcMessage(l_fields);
 
     l_area->startMessageFloodguard(m_server->serverSettings()->message_floodguard());
     m_server->startMessageFloodguard(m_server->serverSettings()->global_message_floodguard());
@@ -1996,15 +1997,8 @@ void ClientSession::authenticate(const QStringList &f_args)
         return;
     }
 
-    const std::shared_ptr<akashi::Authenticator> l_authenticator = m_server->activeAuthenticator();
-    if (!l_authenticator) {
-        // Resolution is a boot invariant; a missing system refuses cleanly.
-        sendPacket("AUTH", {"0"});
-        return;
-    }
-
     const akashi::AuthRequest l_request{clientId(), session_ipid, f_args};
-    l_authenticator->authenticate(l_request, std::bind_front(&ServerContext::deliverAuthOutcome, m_server, QPointer<ClientSession>(this)));
+    m_server->authenticatorRegistry()->authenticate(l_request, std::bind_front(&ServerContext::deliverAuthOutcome, m_server, QPointer<ClientSession>(this)));
 }
 
 void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
@@ -2036,6 +2030,11 @@ void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
         // The hook for multi-round systems; the fields relay verbatim,
         // with no throttle record and no log - nothing was decided yet.
         sendPacket("AUTH", QStringList{QStringLiteral("challenge")} + f_outcome.challenge);
+        return;
+    case akashi::AuthOutcome::Kind::Unavailable:
+        // Nobody decided anything, so this is no failed attempt.
+        sendPacket("AUTH", {"0"});
+        sendServerMessage(f_outcome.message);
         return;
     }
 

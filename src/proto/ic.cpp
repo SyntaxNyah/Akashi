@@ -20,7 +20,7 @@ QRegularExpressionMatch testimonyJumpCommand(const QString &f_message)
 }
 
 // Splits the protocol's pair field, like "4^1", into id and tag.
-void readPairField(const QString &f_field, ICMessage &f_message)
+void readPairField(const QString &f_field, IcMessage &f_message)
 {
     const QStringList l_parts = f_field.split("^");
     f_message.pair_requested = l_parts[0].toInt();
@@ -38,8 +38,8 @@ std::unique_ptr<Message> Ao2IcCodec::decode(const Packet &f_packet) const
     if (l_count < 15) {
         return nullptr;
     }
-    auto l_message = std::make_unique<ICMessage>();
-    ICMessage &l_ic = *l_message;
+    auto l_message = std::make_unique<IcMessage>();
+    IcMessage &l_ic = *l_message;
 
     l_ic.desk_mod = f_packet.field(0);
     l_ic.preanim = f_packet.field(1);
@@ -87,7 +87,7 @@ std::unique_ptr<Message> Ao2IcCodec::decode(const Packet &f_packet) const
 
 Packet Ao2IcCodec::encode(const Message &f_message) const
 {
-    const auto &l_ic = static_cast<const ICMessage &>(f_message);
+    const auto &l_ic = static_cast<const IcMessage &>(f_message);
     QStringList l_fields = {
         l_ic.desk_mod, l_ic.preanim, l_ic.char_name, l_ic.emote, l_ic.message_text,
         l_ic.side, l_ic.sfx_name, QString::number(l_ic.emote_mod), QString::number(l_ic.char_id),
@@ -120,9 +120,9 @@ namespace {
 class IcHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
-        ICMessage l_ic = static_cast<const ICMessage &>(f_message);
+        IcMessage l_ic = static_cast<const IcMessage &>(f_message);
         if (!f_context.canUseIcChat()) {
             f_context.sendServerMessage("You cannot speak while muted.");
             return;
@@ -315,7 +315,7 @@ class IcHandler : public PacketHandler
     // commits (showname, pair offset, pair request) stay with the caller
     // until every validation passed, so a refused message leaves no state
     // behind. The partner lookup lives in resolvePairFields.
-    bool validatePairData(ICMessage &f_ic, IPacketContext &f_context) const
+    bool validatePairData(IcMessage &f_ic, PacketContext &f_context) const
     {
         // Showname. The area's showname policy is the check_showname
         // before-rule; only length and whitespace hygiene stay here, and
@@ -350,7 +350,7 @@ class IcHandler : public PacketHandler
 
     // Fills the partner's fields into the message after the commit block.
     // Pairing only works when both sides chose each other on the same spot.
-    void resolvePairFields(ICMessage &f_ic, IPacketContext &f_context) const
+    void resolvePairFields(IcMessage &f_ic, PacketContext &f_context) const
     {
         const PairInfo l_pair = f_context.resolvePair(f_ic.pair_requested);
         f_ic.other_char_id = l_pair.paired ? f_ic.pair_requested : -1;
@@ -372,7 +372,7 @@ class IcHandler : public PacketHandler
         }
     }
 
-    bool validateEffectData(ICMessage &f_ic, IPacketContext &f_context) const
+    bool validateEffectData(IcMessage &f_ic, PacketContext &f_context) const
     {
         if (f_ic.sfx_looping != 0 && f_ic.sfx_looping != 1) {
             return false;
@@ -401,9 +401,9 @@ class IcHandler : public PacketHandler
 
 } // namespace
 
-ICMessage icMessageFromOutgoingFields(const QStringList &f_fields)
+IcMessage icMessageFromOutgoingFields(const QStringList &f_fields)
 {
-    ICMessage l_ic;
+    IcMessage l_ic;
     l_ic.desk_mod = f_fields.value(0);
     l_ic.preanim = f_fields.value(1);
     l_ic.char_name = f_fields.value(2);

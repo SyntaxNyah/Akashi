@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "akashi/scheduler.h"
+#include "core/scheduler.h"
 
 #include <QTest>
 
@@ -21,11 +21,11 @@ class tst_Scheduler : public QObject
     void overdueOnceFiresImmediately();
     void runNowKeepsTheRhythm();
     void postponeDelaysTheRun();
-    void cancelAllSweepsAnOwner();
+    void unregisterAllCancelsTheJobsOfAnOwner();
     void scheduleRefusesUnusableJobs();
     void duplicateIdReplacesTheJob();
     void cancelUnknownIdLeavesOthersAlone();
-    void cancelAllUnknownOwnerIsANoOp();
+    void unregisterAllOfAnUnknownOwnerDoesNothing();
 };
 
 void tst_Scheduler::dailyNextRunIsAlwaysAhead()
@@ -147,14 +147,14 @@ void tst_Scheduler::postponeDelaysTheRun()
     QVERIFY(QDateTime::currentDateTime().secsTo(*l_next) > 25 * 60);
 }
 
-void tst_Scheduler::cancelAllSweepsAnOwner()
+void tst_Scheduler::unregisterAllCancelsTheJobsOfAnOwner()
 {
     Scheduler l_scheduler;
     l_scheduler.schedule(QStringLiteral("a"), Schedule::daily(QTime(12, 0)), [] {}, QStringLiteral("plugin.x"));
     l_scheduler.schedule(QStringLiteral("b"), Schedule::daily(QTime(12, 0)), [] {}, QStringLiteral("plugin.x"));
     l_scheduler.schedule(QStringLiteral("c"), Schedule::daily(QTime(12, 0)), [] {}, QStringLiteral("plugin.y"));
 
-    l_scheduler.cancelAll(QStringLiteral("plugin.x"));
+    l_scheduler.unregisterAll(QStringLiteral("plugin.x"));
     QVERIFY(!l_scheduler.nextRunAt(QStringLiteral("a")).has_value());
     QVERIFY(!l_scheduler.nextRunAt(QStringLiteral("b")).has_value());
     QVERIFY(l_scheduler.nextRunAt(QStringLiteral("c")).has_value());
@@ -202,12 +202,12 @@ void tst_Scheduler::cancelUnknownIdLeavesOthersAlone()
     QVERIFY(l_scheduler.nextRunAt(QStringLiteral("keeper")).has_value());
 }
 
-void tst_Scheduler::cancelAllUnknownOwnerIsANoOp()
+void tst_Scheduler::unregisterAllOfAnUnknownOwnerDoesNothing()
 {
     Scheduler l_scheduler;
     l_scheduler.schedule(QStringLiteral("a"), Schedule::daily(QTime(12, 0)), [] {}, QStringLiteral("plugin.x"));
 
-    l_scheduler.cancelAll(QStringLiteral("plugin.z"));
+    l_scheduler.unregisterAll(QStringLiteral("plugin.z"));
     QVERIFY(l_scheduler.nextRunAt(QStringLiteral("a")).has_value());
 }
 

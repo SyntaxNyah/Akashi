@@ -22,7 +22,7 @@ class tst_UsernameAuthenticator : public QObject
     void unknownUserIsRefused();
 
   private:
-    // A real DBManager over an in-memory database, like tst_dbmanager's.
+    // A real DbManager over an in-memory database, like tst_dbmanager's.
     QSqlDatabase openDatabase(const QString &f_connection);
     // Runs one attempt and spins the loop until the outcome lands; the
     // hash worker answers through the event loop.
@@ -56,7 +56,7 @@ void tst_UsernameAuthenticator::createdUserAuthenticates()
 {
     QSqlDatabase l_database = openDatabase("auth_test_granted");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
     QVERIFY(l_manager.createUser("mod", CryptoHelper::randbytes(16), "GoodPass1!", "MODERATOR"));
 
     UsernameAuthenticator l_authenticator(&l_manager);
@@ -71,7 +71,7 @@ void tst_UsernameAuthenticator::wrongPasswordIsRefused()
 {
     QSqlDatabase l_database = openDatabase("auth_test_wrong_password");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
     QVERIFY(l_manager.createUser("mod", CryptoHelper::randbytes(16), "GoodPass1!", "MODERATOR"));
 
     UsernameAuthenticator l_authenticator(&l_manager);
@@ -86,7 +86,7 @@ void tst_UsernameAuthenticator::unknownUserIsRefused()
 {
     QSqlDatabase l_database = openDatabase("auth_test_unknown_user");
     QVERIFY(l_database.open());
-    DBManager l_manager(l_database);
+    DbManager l_manager(l_database);
 
     UsernameAuthenticator l_authenticator(&l_manager);
     const AuthOutcome l_outcome = authenticate(l_authenticator, {"ghost", "GoodPass1!"});

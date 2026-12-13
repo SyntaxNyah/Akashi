@@ -9,8 +9,6 @@ if(NOT TARGET akashi::akashi_pluginapi)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
     qt_standard_project_setup()
     find_package(akashi CONFIG REQUIRED)
-else()
-    include(${CMAKE_SOURCE_DIR}/cmake/akashiPlugin.cmake)
 endif()
 
 # The Lua interpreter, compiled in as plain C. The sources are fetched
@@ -47,7 +45,7 @@ list(REMOVE_ITEM LUA_SOURCES
 akashi_add_plugin(akashi_lua_host
     SOURCES
         lua_host_plugin.h
+        lua_functions.inc
         lua_host_plugin.cpp
         ${LUA_SOURCES}
 )
-target_include_directories(akashi_lua_host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../scripting-ffi)

@@ -37,7 +37,7 @@ struct SanctionEntry
 // moderators and automated moderation both write, so a bot's mute looks
 // and lifts exactly like /mute. Registered as "akashi.moderation".
 // Main thread only.
-class ModerationService : public IService
+class ModerationService : public Service
 {
   public:
     QString serviceId() const override { return QStringLiteral("akashi.moderation"); }
@@ -51,12 +51,6 @@ class ModerationService : public IService
     // not expired, and untimed ones waiting for a hand lift.
     virtual QList<SanctionEntry> activeSanctions(const QString &f_ipid) const = 0;
 
-    // True when the named ACL role holds the permission. This is how a
-    // session-less actor (a moderation bot) answers to the same roles
-    // file as human moderators: the owner grants or withholds its powers
-    // by editing the role it is configured to wear.
-    virtual bool roleCanPerform(const QString &f_role_id, const QString &f_permission) const = 0;
-
     // Applies a sanction to every online client with the ipid, stores it,
     // and schedules the lift - the same door /mute uses.
     virtual void applyTimedSanction(const QString &f_ipid, const QString &f_sanction_id, const QDateTime &f_until, const QString &f_issuer) = 0;
@@ -64,6 +58,16 @@ class ModerationService : public IService
     // Lifts a sanction now: session flags, the stored row and the
     // scheduled lift all go.
     virtual void liftSanction(const QString &f_ipid, const QString &f_sanction_id) = 0;
+
+    // Kicks or bans as the server itself: no permission is asked for, and
+    // everything else is as if a moderator named f_issuer had done it - the
+    // record, the log and the event.
+
+    // Returns how many clients were kicked.
+    virtual int kick(const QString &f_ipid, const QString &f_reason, const QString &f_issuer) = 0;
+    // A duration of -2 is permanent. Also works while the person is not
+    // connected. Returns how many clients were removed.
+    virtual int ban(const QString &f_ipid, qint64 f_duration_seconds, const QString &f_reason, const QString &f_issuer) = 0;
 };
 
 } // namespace akashi

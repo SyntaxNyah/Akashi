@@ -1,20 +1,25 @@
 #pragma once
 
-#include "akashi/service.h"
+#include "akashi/plugin_context.h"
+#include "akashi/sdk_version.h"
 
 #include <QObject>
-#include <QString>
+#include <QtPlugin>
 
 namespace akashi {
 
-class ServiceRegistry;
-
-// Akashi really unloads a plugin's code when the plugin stops, so nothing
-// may point into it afterwards. Everything registered with a core registry
-// under the plugin's id is removed for it. What is left to the plugin, in
-// shutdown() at the latest:
+// A plugin that adds behaviour: commands, filters, jobs, reactions to what
+// happens. A plugin that provides one thing the server asks for has its own
+// interface instead: AuthenticatorPlugin, LogWriterPlugin, ScriptHostPlugin.
 //
-// - Stop and join its threads, and drop the services it resolved.
+// The id and version come from plugin.json alone.
+//
+// Akashi really unloads a plugin's code when the plugin stops, so nothing
+// may point into it afterwards. Everything added through the context is
+// removed for the plugin. What is left to the plugin, in stop() or its
+// destructor at the latest:
+//
+// - Stop and join its threads, and drop the services of other plugins.
 // - Connect signals with one of its own objects as the context, so the
 //   connection ends with that object.
 // - Keep its own types out of Qt's type registry: no qRegisterMetaType, and
@@ -23,25 +28,22 @@ class ServiceRegistry;
 //
 // Leftovers the server can detect keep the library in memory and are named
 // in the log.
-class IPlugin
+class Plugin
 {
   public:
-    virtual ~IPlugin() = default;
+    virtual ~Plugin() = default;
 
-    virtual QString id() const = 0;
-    virtual ServiceVersion pluginVersion() const = 0;
+    // Adds what the plugin brings. The context stays valid until stop() has
+    // returned. False means the plugin cannot run; what it added up to
+    // there is removed again.
+    virtual bool start(PluginContext &f_context) = 0;
 
-    virtual bool load(ServiceRegistry &services) = 0;
-    virtual bool init(ServiceRegistry &services)
-    {
-        Q_UNUSED(services);
-        return true;
-    }
-    virtual void started(ServiceRegistry &services) { Q_UNUSED(services); }
-    virtual void shutdown(ServiceRegistry &services) = 0;
+    // Called before anything the plugin added is removed, and not after a
+    // start() that returned false.
+    virtual void stop() {}
 };
 
 } // namespace akashi
 
-#define AkashiPlugin_iid "org.akashi.IPlugin/1"
-Q_DECLARE_INTERFACE(akashi::IPlugin, AkashiPlugin_iid)
+#define AkashiPlugin_iid "org.akashi.Plugin/" AKASHI_SDK_VERSION
+Q_DECLARE_INTERFACE(akashi::Plugin, AkashiPlugin_iid)

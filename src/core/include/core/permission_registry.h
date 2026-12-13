@@ -1,10 +1,16 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/grants.h"
+#include "akashi/permission_types.h"
 #include "akashi/permissions.h"
 #include "akashi/sanctions.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
+#include "shared/owned_registry.h"
 
 #include <QHash>
 #include <QList>
@@ -20,38 +26,6 @@ class QSettings;
 class QThread;
 
 namespace akashi {
-
-struct PermissionInfo
-{
-    QString id;
-    QString display_name;
-    QString description;
-    QString category;
-    // Restricted acts never ride an everyone-shaped offer, whatever the
-    // scope. Checked at every door a grant can come through, so a plugin
-    // may mark its own act a role grant too.
-    bool restricted = false;
-};
-
-struct PermissionQuery
-{
-    QString permission;
-    int client_id = -1;
-    int area_id = -1;
-    int floor_id = -1; // the floor the area sits on, for floor-scope offers
-    bool is_authenticated = false;
-    QString auth_type;
-    QString acl_role_id;
-    QString ipid;            // the person key for person-audience grants
-    bool is_joined = false;  // everyone-audience covers joined sessions only
-    QSet<QString> sanctions; // the actor's active sanctions, for the mask stage
-};
-
-// A live fact the world knows and a grant cannot express: the area's
-// lock, a plugin's own condition. A source agrees or it does not - it
-// never names a permission, so it cannot answer a question it was not
-// asked. Sources only ever add; there is no deny form.
-using GrantSource = std::function<bool(const PermissionQuery &)>;
 
 // The roles an actor wears here: the one they authenticated into, plus
 // any the world's live state confers - owning an area is wearing @cm in
@@ -96,7 +70,7 @@ AKASHI_CORE_EXPORT QString describeGrant(const Grant &f_grant, const QString &f_
 // subtraction - and then the additive union of worn roles, standing
 // grants and live facts. Everything else (target immunity, escalations,
 // AND-groups) is dispatch predicate work that lives at the gates.
-class AKASHI_CORE_EXPORT PermissionRegistry : public IService
+class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegistry
 {
   public:
     PermissionRegistry();
@@ -104,12 +78,16 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public IService
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
 
+    // Drops the owner's permissions, grants, grant sources and sanction
+    // masks.
+    void unregisterAll(const QString &f_owner_id) override;
+
     bool registerPermission(const PermissionInfo &f_info, const QString &f_owner_id = {});
     // Drops the owner's permissions and every grant that named one of
     // them, so an unloaded plugin cannot leave an offer standing against
     // a catalog entry that no longer exists. Answers with the ids it
     // dropped.
-    QStringList unregisterAllPermissions(const QString &f_owner_id);
+    QStringList unregisterPermissions(const QString &f_owner_id);
     bool isRegistered(const QString &f_permission_id) const;
 
     QList<PermissionInfo> permissions() const;
@@ -147,7 +125,7 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public IService
     // names the permissions the source can answer, and empty means any.
     bool registerGrantSource(const QString &f_source_id, const QString &f_because, GrantSource f_source,
                              const QString &f_owner_id = {}, const QSet<QString> &f_interests = {});
-    void unregisterAllGrantSources(const QString &f_owner_id);
+    void unregisterGrantSources(const QString &f_owner_id);
     // Replaces one source's interest set - the case-manager bundle moves
     // when the roles file reloads.
     bool setSourceInterests(const QString &f_source_id, const QSet<QString> &f_interests);
@@ -156,7 +134,7 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public IService
     // the actor - audience-blind: it beats every grant, super's included.
     // One sanction may mask several acts.
     bool registerSanctionMask(const QString &f_sanction_id, const QString &f_permission_id, const QString &f_owner_id = {});
-    void unregisterAllSanctionMasks(const QString &f_owner_id);
+    void unregisterSanctionMasks(const QString &f_owner_id);
 
     // The pipeline's boolean face: it leaves the moment it knows.
     bool resolve(const PermissionQuery &f_query) const;
@@ -222,11 +200,11 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public IService
 
 // One named set of permission ids, as granted to a moderator account.
 // "super" is a wildcard that grants everything.
-class AKASHI_CORE_EXPORT ACLRole
+class AKASHI_CORE_EXPORT AclRole
 {
   public:
-    ACLRole();
-    explicit ACLRole(const QSet<QString> &f_permissions);
+    AclRole();
+    explicit AclRole(const QSet<QString> &f_permissions);
 
     // True when the permission is held, empty or "none" is asked for, or
     // the role holds "super".
@@ -246,7 +224,7 @@ class AKASHI_CORE_EXPORT ACLRole
 // nestable permission sets referenced as "@name" from roles and offers -
 // the sigil marks a keyring, and a typo like @moderaton fails loudly as an
 // unknown group instead of loading as a mystery permission.
-class AKASHI_CORE_EXPORT ACLRolesHandler : public QObject
+class AKASHI_CORE_EXPORT AclRolesHandler : public QObject
 {
     Q_OBJECT
 
@@ -254,18 +232,18 @@ class AKASHI_CORE_EXPORT ACLRolesHandler : public QObject
     static const QString NONE_ID;
     static const QString SUPER_ID;
 
-    explicit ACLRolesHandler(QObject *parent = nullptr);
-    ~ACLRolesHandler();
+    explicit AclRolesHandler(QObject *parent = nullptr);
+    ~AclRolesHandler();
 
     // Role identifiers are not case-sensitive.
     bool roleExists(const QString &f_id) const;
 
     // The role with the given identifier, or a permissionless role when it
     // does not exist.
-    ACLRole roleById(const QString &f_id) const;
+    AclRole roleById(const QString &f_id) const;
 
     // Inserts or overwrites a role. Read-only roles cannot be replaced.
-    bool insertRole(QString f_id, ACLRole f_role);
+    bool insertRole(QString f_id, AclRole f_role);
 
     // Read-only roles cannot be removed.
     bool removeRole(QString f_id);
@@ -301,9 +279,9 @@ class AKASHI_CORE_EXPORT ACLRolesHandler : public QObject
     static QString groupKey(const QString &f_reference);
 
     // Shared read-only standard roles.
-    static const QHash<QString, ACLRole> readonly_roles;
+    static const QHash<QString, AclRole> readonly_roles;
 
-    QHash<QString, ACLRole> m_roles;
+    QHash<QString, AclRole> m_roles;
     // Group name (lowercase, no sigil) to its expanded leaf permissions.
     QHash<QString, QStringList> m_groups;
     // The everyone section's expanded members, if the file declared one.

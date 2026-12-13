@@ -1,22 +1,18 @@
 #include "commands/plugin_commands.h"
 
+#include "akashi/command_context.h"
 #include "akashi/permissions.h"
-#include "akashi/service_registry.h"
-#include "core/command_context.h"
 #include "core/command_registry.h"
 #include "core/plugin_manager.h"
+#include "core/service_registry.h"
 
 namespace akashi::commands {
 
 static QString stateLabel(PluginInfo::State f_state)
 {
     switch (f_state) {
-    case PluginInfo::State::Discovered:
-        return QStringLiteral("Discovered");
-    case PluginInfo::State::Loaded:
-        return QStringLiteral("Loaded");
-    case PluginInfo::State::Initialized:
-        return QStringLiteral("Initialized");
+    case PluginInfo::State::Stopped:
+        return QStringLiteral("Stopped");
     case PluginInfo::State::Started:
         return QStringLiteral("Started");
     case PluginInfo::State::Failed:
@@ -43,7 +39,7 @@ static void listSubcommand(CommandContext &f_ctx)
 
     const auto l_plugins = l_mgr->plugins();
     if (l_plugins.isEmpty()) {
-        f_ctx.reply(QStringLiteral("No plugins discovered."));
+        f_ctx.reply(QStringLiteral("No plugins found."));
         return;
     }
 
@@ -52,10 +48,12 @@ static void listSubcommand(CommandContext &f_ctx)
         QString l_line = l_info.id + QStringLiteral(" v") + l_info.version.toString() + QStringLiteral(" [") + stateLabel(l_info.state) + QStringLiteral("]");
         if (l_info.state == PluginInfo::State::Started)
             l_line += QStringLiteral(" booted ") + QString::number(l_info.boot_ms) + QStringLiteral(" ms");
-        if (!l_info.dependencies.isEmpty())
-            l_line += QStringLiteral(" deps: ") + l_info.dependencies.join(QStringLiteral(", "));
-        if (!l_info.services.isEmpty())
-            l_line += QStringLiteral(" services: ") + l_info.services.join(QStringLiteral(", "));
+        if (!l_info.error.isEmpty())
+            l_line += QStringLiteral(" because ") + l_info.error;
+        if (!l_info.uses.isEmpty())
+            l_line += QStringLiteral(" uses: ") + l_info.uses.join(QStringLiteral(", "));
+        if (!l_info.needs.isEmpty())
+            l_line += QStringLiteral(" needs: ") + l_info.needs.join(QStringLiteral(", "));
         l_lines.append(l_line);
     }
     f_ctx.reply(l_lines.join(QStringLiteral("\n")));
@@ -73,7 +71,7 @@ static void loadSubcommand(CommandContext &f_ctx)
         f_ctx.reply(QStringLiteral("Plugin loaded: ") + l_id + (l_info ? QStringLiteral(" v") + l_info->version.toString() : QString()));
     }
     else {
-        f_ctx.reply(QStringLiteral("Failed to load plugin: ") + l_id);
+        f_ctx.reply(QStringLiteral("Plugin %1 was not loaded: %2.").arg(l_id, l_mgr->lastError()));
     }
 }
 
@@ -89,7 +87,7 @@ static void unloadSubcommand(CommandContext &f_ctx)
     if (l_mgr->unloadPlugin(l_id, l_cascade))
         f_ctx.reply(QStringLiteral("Plugin unloaded: ") + l_id);
     else
-        f_ctx.reply(QStringLiteral("Failed to unload plugin: ") + l_id + QStringLiteral(". Other plugins may depend on it (use --cascade)."));
+        f_ctx.reply(QStringLiteral("Plugin %1 was not unloaded: %2. --cascade also unloads what needs it.").arg(l_id, l_mgr->lastError()));
 }
 
 static void reloadSubcommand(CommandContext &f_ctx)
@@ -106,7 +104,9 @@ static void reloadSubcommand(CommandContext &f_ctx)
     else {
         const auto l_info = l_mgr->pluginInfo(l_id);
         const bool l_kept = l_info && l_info->state == PluginInfo::State::Started;
-        f_ctx.reply(QStringLiteral("Failed to reload plugin: ") + l_id + (l_kept ? QStringLiteral(". Still running v") + l_info->version.toString() + QStringLiteral("; the server log says why.") : QStringLiteral(". It is not running; the server log says why.")));
+        f_ctx.reply(QStringLiteral("Plugin %1 was not reloaded: %2. %3")
+                        .arg(l_id, l_mgr->lastError(),
+                             l_kept ? QStringLiteral("v%1 is still running.").arg(l_info->version.toString()) : QStringLiteral("It is not running.")));
     }
 }
 

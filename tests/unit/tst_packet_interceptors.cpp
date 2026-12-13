@@ -31,7 +31,7 @@ void tst_PacketInterceptors::interceptorsRewriteFields()
 
     // A header-bound interceptor rewrites a field; an unrelated header
     // never sees it.
-    QVERIFY(l_chain.registerInterceptor(QStringLiteral("CT"), 100, [](Packet &f_packet, IPacketContext &) {
+    QVERIFY(l_chain.registerInterceptor(QStringLiteral("CT"), 100, [](Packet &f_packet, PacketContext &) {
         f_packet.setField(1, QStringLiteral("rewritten"));
         return PacketInterceptors::Verdict::Pass;
     }));
@@ -52,7 +52,7 @@ void tst_PacketInterceptors::interceptorsExtendPackets()
 
     // The pairing case: server-side state rides into the outgoing packet as
     // fields, growing it into a richer variant - codecs decode by count.
-    l_chain.registerInterceptor(QStringLiteral("MS"), 100, [](Packet &f_packet, IPacketContext &) {
+    l_chain.registerInterceptor(QStringLiteral("MS"), 100, [](Packet &f_packet, PacketContext &) {
         f_packet.appendField(QStringLiteral("7"));
         f_packet.appendField(QStringLiteral("120&-80"));
         return PacketInterceptors::Verdict::Pass;
@@ -72,12 +72,12 @@ void tst_PacketInterceptors::headerRewriteRetargetsTheChain()
 
     // The first interceptor renames the header; the later ones match
     // against the packet as it is by the time they run.
-    l_chain.registerInterceptor(QStringLiteral("XX"), 100, [](Packet &f_packet, IPacketContext &) {
+    l_chain.registerInterceptor(QStringLiteral("XX"), 100, [](Packet &f_packet, PacketContext &) {
         f_packet.setHeader(QStringLiteral("CT"));
         return PacketInterceptors::Verdict::Pass;
     });
     bool l_saw_ct = false;
-    l_chain.registerInterceptor(QStringLiteral("CT"), 200, [&l_saw_ct](Packet &, IPacketContext &) {
+    l_chain.registerInterceptor(QStringLiteral("CT"), 200, [&l_saw_ct](Packet &, PacketContext &) {
         l_saw_ct = true;
         return PacketInterceptors::Verdict::Pass;
     });
@@ -94,10 +94,10 @@ void tst_PacketInterceptors::dropEndsTheChain()
     FakeContext l_context;
 
     bool l_later_ran = false;
-    l_chain.registerInterceptor(QString(), 100, [](Packet &, IPacketContext &) {
+    l_chain.registerInterceptor(QString(), 100, [](Packet &, PacketContext &) {
         return PacketInterceptors::Verdict::Drop;
     });
-    l_chain.registerInterceptor(QString(), 200, [&l_later_ran](Packet &, IPacketContext &) {
+    l_chain.registerInterceptor(QString(), 200, [&l_later_ran](Packet &, PacketContext &) {
         l_later_ran = true;
         return PacketInterceptors::Verdict::Pass;
     });
@@ -114,9 +114,9 @@ void tst_PacketInterceptors::lowerOrderRunsFirst()
 
     QStringList l_ran;
     // Registered out of order on purpose; equal orders keep registration order.
-    l_chain.registerInterceptor(QString(), 200, [&l_ran](Packet &, IPacketContext &) { l_ran << "late"; return PacketInterceptors::Verdict::Pass; });
-    l_chain.registerInterceptor(QString(), 100, [&l_ran](Packet &, IPacketContext &) { l_ran << "early"; return PacketInterceptors::Verdict::Pass; });
-    l_chain.registerInterceptor(QString(), 100, [&l_ran](Packet &, IPacketContext &) { l_ran << "early-second"; return PacketInterceptors::Verdict::Pass; });
+    l_chain.registerInterceptor(QString(), 200, [&l_ran](Packet &, PacketContext &) { l_ran << "late"; return PacketInterceptors::Verdict::Pass; });
+    l_chain.registerInterceptor(QString(), 100, [&l_ran](Packet &, PacketContext &) { l_ran << "early"; return PacketInterceptors::Verdict::Pass; });
+    l_chain.registerInterceptor(QString(), 100, [&l_ran](Packet &, PacketContext &) { l_ran << "early-second"; return PacketInterceptors::Verdict::Pass; });
 
     Packet l_packet(QStringLiteral("CT"), {});
     QVERIFY(l_chain.intercept(l_packet, l_context));
@@ -130,8 +130,8 @@ void tst_PacketInterceptors::unregisterAllSweepsAnOwner()
 
     bool l_plugin_ran = false;
     bool l_other_ran = false;
-    l_chain.registerInterceptor(QString(), 100, [&l_plugin_ran](Packet &, IPacketContext &) { l_plugin_ran = true; return PacketInterceptors::Verdict::Pass; }, QStringLiteral("plugin.x"));
-    l_chain.registerInterceptor(QString(), 100, [&l_other_ran](Packet &, IPacketContext &) { l_other_ran = true; return PacketInterceptors::Verdict::Pass; }, QStringLiteral("plugin.y"));
+    l_chain.registerInterceptor(QString(), 100, [&l_plugin_ran](Packet &, PacketContext &) { l_plugin_ran = true; return PacketInterceptors::Verdict::Pass; }, QStringLiteral("plugin.x"));
+    l_chain.registerInterceptor(QString(), 100, [&l_other_ran](Packet &, PacketContext &) { l_other_ran = true; return PacketInterceptors::Verdict::Pass; }, QStringLiteral("plugin.y"));
     QCOMPARE(l_chain.size(), 2);
 
     l_chain.unregisterAll(QStringLiteral("plugin.x"));
@@ -152,10 +152,10 @@ void tst_PacketInterceptors::unregisterMidFlightFinishesThePacketFirst()
     // flight (a plugin disabling itself). The running chain finishes on
     // its snapshot; the removal takes effect from the next packet on.
     int l_second_ran = 0;
-    l_chain.registerInterceptor(QString(), 100, [&l_chain](Packet &, IPacketContext &) {
+    l_chain.registerInterceptor(QString(), 100, [&l_chain](Packet &, PacketContext &) {
         l_chain.unregisterAll(QStringLiteral("plugin.x"));
         return PacketInterceptors::Verdict::Pass; }, QStringLiteral("plugin.x"));
-    l_chain.registerInterceptor(QString(), 200, [&l_second_ran](Packet &, IPacketContext &) {
+    l_chain.registerInterceptor(QString(), 200, [&l_second_ran](Packet &, PacketContext &) {
         ++l_second_ran;
         return PacketInterceptors::Verdict::Pass; }, QStringLiteral("plugin.x"));
 

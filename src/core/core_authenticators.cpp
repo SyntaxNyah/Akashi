@@ -27,7 +27,7 @@ void PasswordAuthenticator::authenticate(const AuthRequest &f_request, std::func
     if (!l_modpass.isEmpty() && f_request.args.value(0) == l_modpass) {
         AuthOutcome l_outcome;
         l_outcome.kind = AuthOutcome::Kind::Granted;
-        l_outcome.acl_role_id = ACLRolesHandler::SUPER_ID;
+        l_outcome.acl_role_id = AclRolesHandler::SUPER_ID;
         f_done(l_outcome);
         return;
     }
@@ -38,7 +38,7 @@ void PasswordAuthenticator::authenticate(const AuthRequest &f_request, std::func
     f_done(l_outcome);
 }
 
-UsernameAuthenticator::UsernameAuthenticator(DBManager *f_database, QObject *f_parent) :
+UsernameAuthenticator::UsernameAuthenticator(DbManager *f_database, QObject *f_parent) :
     QObject(f_parent),
     m_database(f_database)
 {}

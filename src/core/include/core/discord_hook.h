@@ -1,8 +1,12 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
+#include "akashi/discord_message.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "core/discord_message.h"
 
 #include <QObject>
 
@@ -15,7 +19,7 @@ namespace akashi {
 // dumb transport: which events become messages, and how they look, is the
 // caller's business - the bundled akashi.discord plugin hooks modcalls
 // and bans to it, and any plugin can post its own.
-class AKASHI_CORE_EXPORT DiscordHook : public QObject, public IService
+class AKASHI_CORE_EXPORT DiscordHook : public QObject, public Service
 {
     Q_OBJECT
 

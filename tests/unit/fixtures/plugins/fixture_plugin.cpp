@@ -2,12 +2,9 @@
 // One source, built several times by the test CMake file with a different
 // manifest and behaviour each, so the plugin manager tests can swap one
 // real library for another.
-#include "akashi/config_store.h"
 #include "akashi/plugin.h"
-#include "akashi/service_registry.h"
-#include "core/command_context.h"
-#include "core/command_registry.h"
-#include "core/command_spec.h"
+#include "core/config_store.h"
+#include "core/service_registry.h"
 #include "proto/packet_service.h"
 
 #include <QMetaType>
@@ -21,27 +18,30 @@ struct FixtureType
 class FixtureHandler : public akashi::PacketHandler
 {
   public:
-    void handle(const akashi::Message &, akashi::IPacketContext &) const override {}
+    void handle(const akashi::Message &, akashi::PacketContext &) const override {}
 };
 
-class FixtureService : public akashi::IService
+class FixtureService : public akashi::Service
 {
   public:
     QString serviceId() const override { return QStringLiteral("test.service"); }
     akashi::ServiceVersion serviceVersion() const override { return {1, 0, 0}; }
 };
 
-class FixturePlugin : public QObject, public akashi::IPlugin
+#ifdef FIXTURE_OLD_SDK
+#define FIXTURE_IID "org.akashi.Plugin/1"
+#else
+#define FIXTURE_IID AkashiPlugin_iid
+#endif
+
+class FixturePlugin : public QObject, public akashi::Plugin
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID AkashiPlugin_iid FILE "fixture_plugin.json")
-    Q_INTERFACES(akashi::IPlugin)
+    Q_PLUGIN_METADATA(IID FIXTURE_IID FILE "fixture_plugin.json")
+    Q_INTERFACES(akashi::Plugin)
 
   public:
-    QString id() const override { return QStringLiteral(FIXTURE_ID); }
-    akashi::ServiceVersion pluginVersion() const override { return {1, 0, 0}; }
-
-    bool load(akashi::ServiceRegistry &services) override
+    bool start(akashi::PluginContext &f_context) override
     {
         // The description comes from the compiled code, not the manifest,
         // so a test can tell which build is really running. The counter
@@ -51,22 +51,22 @@ class FixturePlugin : public QObject, public akashi::IPlugin
         l_spec.name = QStringLiteral(FIXTURE_ID);
         l_spec.gate = {QStringLiteral("none")};
         l_spec.description = QStringLiteral(FIXTURE_CODE) + QStringLiteral(" start %1").arg(++s_starts);
-        auto l_commands = services.resolve<akashi::CommandRegistry>(QStringLiteral("akashi.commands"));
-        const bool l_registered = l_commands->registerCommand(
-            l_spec, [](akashi::CommandContext &) {}, id());
+        const bool l_added = f_context.addCommand(l_spec, [](akashi::CommandContext &) {});
 
-        services.registerService(std::make_shared<FixtureService>(), id());
-        if (auto l_packets = services.resolve<akashi::PacketService>(QStringLiteral("akashi.packets"))) {
-            l_packets->handlers().registerHandler({QStringLiteral("FX")}, std::make_shared<FixtureHandler>(), id());
+        f_context.declareSettings({akashi::ConfigEntry(QStringLiteral("number"), 5, QStringLiteral("A number."),
+                                                       [](const QVariant &) { return true; })});
+        if (f_context.pluginId() == QStringLiteral("test.base")) {
+            f_context.offerService(std::make_shared<FixtureService>());
+        }
+
+        akashi::ServiceRegistry *l_services = f_context.internals();
+        if (auto l_packets = l_services->resolve<akashi::PacketService>(QStringLiteral("akashi.packets"))) {
+            l_packets->handlers().registerHandler({QStringLiteral("FX")}, std::make_shared<FixtureHandler>(), f_context.pluginId());
             l_packets->codecs().registerCodec(
                 QStringLiteral("FX"), [](const akashi::ClientProfile &) { return true; }, 0,
-                std::make_shared<akashi::DropCodec>(), id());
+                std::make_shared<akashi::DropCodec>(), f_context.pluginId());
         }
-        if (auto l_config = services.resolve<akashi::ConfigStore>(QStringLiteral("akashi.config"))) {
-            l_config->declarePlugin(id(), {akashi::ConfigEntry(QStringLiteral("number"), 5, QStringLiteral("A number."),
-                                                               [](const QVariant &) { return true; })});
-        }
-        if (auto l_config = services.resolve<akashi::ConfigStore>(QStringLiteral("akashi.config"))) {
+        if (auto l_config = l_services->resolve<akashi::ConfigStore>(QStringLiteral("akashi.config"))) {
             // Into a file that is not the plugin's own, so it outlives it.
             l_config->setValue(QStringLiteral("shared"), QStringLiteral("left"),
                                QVariant::fromValue(QVariantMap{{QStringLiteral("text"), QVariant::fromValue(QStringLiteral("by the plugin"))}}));
@@ -74,9 +74,8 @@ class FixturePlugin : public QObject, public akashi::IPlugin
         if (FIXTURE_REGISTERS_TYPE) {
             qRegisterMetaType<FixtureType>();
         }
-        return l_registered && FIXTURE_STARTS;
+        return l_added && FIXTURE_STARTS;
     }
-    void shutdown(akashi::ServiceRegistry &) override {}
 };
 
 #include "fixture_plugin.moc"

@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/text_filter.h"
 #include "akashi_core_export.h"
 #include "proto/client_profile.h"
@@ -67,10 +71,10 @@ inline QString musicSourceName(MusicSource f_source)
 
 // Everything a packet handler may see and do. The connection implements it,
 // so handlers never depend on the server's concrete classes.
-class AKASHI_CORE_EXPORT IPacketContext
+class AKASHI_CORE_EXPORT PacketContext
 {
   public:
-    virtual ~IPacketContext() = default;
+    virtual ~PacketContext() = default;
 
     // The network.
     virtual void sendPacket(const Packet &f_packet) = 0;

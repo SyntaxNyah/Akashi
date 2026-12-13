@@ -1708,8 +1708,7 @@ class FiltersDance : public QObject
 };
 
 // The modbot scene: with the automated moderator enabled (a screen
-// pattern "sausage", default thresholds, and an acl_roles role "modbot"
-// granting mute), a target speaks cleanly, posts screened content nobody
+// pattern "sausage" and default thresholds), a target speaks cleanly, posts screened content nobody
 // hears, and spams until the bot warns and then mutes - watched by a
 // logged-in moderator who is exempt and receives the bot's reports.
 class ModbotDance : public QObject

@@ -1,16 +1,16 @@
 #include "commands/moderation_commands.h"
 
-#include "akashi/scheduler.h"
-#include "akashi/service_registry.h"
+#include "akashi/command_context.h"
+#include "akashi/command_spec.h"
 #include "core/client_session.h"
-#include "core/command_context.h"
 #include "core/command_registry.h"
-#include "core/command_spec.h"
 #include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/plugin_manager.h"
+#include "core/scheduler.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
+#include "core/service_registry.h"
 #include "world/area.h"
 #include "world/floor.h"
 
@@ -525,8 +525,8 @@ void cmdBans(CommandContext &f_context)
     QStringList l_recent_bans;
     l_recent_bans << "Last 5 bans:";
     l_recent_bans << "-----";
-    const QList<DBManager::BanInfo> l_bans_list = f_context.server()->databaseManager()->recentBans();
-    for (const DBManager::BanInfo &l_ban : l_bans_list) {
+    const QList<DbManager::BanInfo> l_bans_list = f_context.server()->databaseManager()->recentBans();
+    for (const DbManager::BanInfo &l_ban : l_bans_list) {
         QString l_banned_until;
         if (l_ban.duration == -2)
             l_banned_until = "The heat death of the universe";
@@ -758,8 +758,8 @@ void cmdBanInfo(CommandContext &f_context)
         return;
     }
     QString l_id = f_context.argument(0);
-    const QList<DBManager::BanInfo> l_bans = f_context.server()->databaseManager()->banInfo(l_lookup_type, l_id);
-    for (const DBManager::BanInfo &l_ban : l_bans) {
+    const QList<DbManager::BanInfo> l_bans = f_context.server()->databaseManager()->banInfo(l_lookup_type, l_id);
+    for (const DbManager::BanInfo &l_ban : l_bans) {
         QString l_banned_until;
         if (l_ban.duration == -2)
             l_banned_until = "The heat death of the universe";

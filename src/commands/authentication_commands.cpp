@@ -1,6 +1,6 @@
 #include "commands/authentication_commands.h"
 
-#include "core/command_context.h"
+#include "akashi/command_context.h"
 #include "core/command_registry.h"
 #include "core/crypto_helper.h"
 #include "core/db_manager.h"
@@ -106,7 +106,7 @@ void cmdAddUser(CommandContext &f_context)
 
     QByteArray l_salt = CryptoHelper::randbytes(16);
 
-    if (f_context.server()->databaseManager()->createUser(f_context.argument(0), l_salt, f_context.argument(1), ACLRolesHandler::NONE_ID))
+    if (f_context.server()->databaseManager()->createUser(f_context.argument(0), l_salt, f_context.argument(1), AclRolesHandler::NONE_ID))
         f_context.reply("Created user " + f_context.argument(0) + ".\nUse /setperms to modify their permissions.");
     else
         f_context.reply("Unable to create user " + f_context.argument(0) + ".\nDoes a user with that name already exist?");
@@ -120,7 +120,7 @@ void cmdRemoveUser(CommandContext &f_context)
         f_context.reply("Unable to remove user " + f_context.argument(0) + ".\nDoes it exist?");
 }
 
-static void replyRolePermissions(CommandContext &f_context, const QString &f_header, const ACLRole &f_role)
+static void replyRolePermissions(CommandContext &f_context, const QString &f_header, const AclRole &f_role)
 {
     QStringList l_message{f_header};
 
@@ -142,7 +142,7 @@ static void replyRolePermissions(CommandContext &f_context, const QString &f_hea
 
 void cmdListPermsSelf(CommandContext &f_context)
 {
-    const ACLRole l_role = f_context.server()->aclRolesHandler()->roleById(f_context.aclRoleId());
+    const AclRole l_role = f_context.server()->aclRolesHandler()->roleById(f_context.aclRoleId());
     replyRolePermissions(f_context, "You have been given the following permissions:", l_role);
 }
 
@@ -155,7 +155,7 @@ void cmdListPermsUser(CommandContext &f_context)
         return;
     }
 
-    const ACLRole l_role = f_context.server()->aclRolesHandler()->roleById(l_acl_id);
+    const AclRole l_role = f_context.server()->aclRolesHandler()->roleById(l_acl_id);
     replyRolePermissions(f_context, "User " + l_username + " has the following permissions:", l_role);
 }
 
@@ -168,7 +168,7 @@ void cmdSetPerms(CommandContext &f_context)
     }
 
     // Handing out SUPER is the spec-declared escalation.
-    if (l_target_acl == ACLRolesHandler::SUPER_ID && !f_context.canPerform(f_context.escalatesTo())) {
+    if (l_target_acl == AclRolesHandler::SUPER_ID && !f_context.canPerform(f_context.escalatesTo())) {
         f_context.reply("You aren't allowed to set that role!");
         return;
     }
@@ -193,8 +193,8 @@ void cmdRemovePerms(CommandContext &f_context)
         return;
     }
 
-    if (f_context.server()->databaseManager()->updateACL(l_username, ACLRolesHandler::NONE_ID))
-        f_context.reply("Successfully applied role " + ACLRolesHandler::NONE_ID + " to user " + l_username);
+    if (f_context.server()->databaseManager()->updateACL(l_username, AclRolesHandler::NONE_ID))
+        f_context.reply("Successfully applied role " + AclRolesHandler::NONE_ID + " to user " + l_username);
     else
         f_context.reply(l_username + " wasn't found!");
 }

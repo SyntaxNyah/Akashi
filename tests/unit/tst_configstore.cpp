@@ -1,8 +1,8 @@
 // AI-generated: written by Claude.
-#include "akashi/config_store.h"
-#include "akashi/setting_notifier.h"
-#include "akashi/settings.h"
+#include "core/config_store.h"
 #include "core/json_settings.h"
+#include "core/setting_notifier.h"
+#include "core/settings.h"
 
 #include <QFileInfo>
 #include <QSignalSpy>

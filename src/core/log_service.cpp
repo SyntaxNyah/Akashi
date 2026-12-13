@@ -1,8 +1,9 @@
 #include "core/log_service.h"
 
-#include "akashi/config_store.h"
+#include "akashi/log_writer_plugin.h"
 #include "akashi/logging_categories.h"
-#include "akashi/thread_assert.h"
+#include "core/config_store.h"
+#include "shared/thread_assert.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -160,7 +161,7 @@ QString LogService::formatEvent(const LogEvent &f_event) const
     return applyTemplate(l_tmpl, f_event);
 }
 
-void LogService::registerWriter(std::shared_ptr<ILogWriter> f_writer, const QString &f_owner_id)
+bool LogService::registerWriter(std::shared_ptr<LogWriter> f_writer, const QString &f_owner_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     // Registration is main-thread only; the mutex is what the worker
@@ -173,13 +174,110 @@ void LogService::registerWriter(std::shared_ptr<ILogWriter> f_writer, const QStr
             // twice; the first owner keeps the writer.
             qCWarning(akashiLog) << "Refused log writer" << l_writer_id << "from" << f_owner_id
                                  << "- the id is already registered by" << l_entry.owner;
-            return;
+            return false;
         }
     }
     m_writers.append({std::move(f_writer), f_owner_id});
+    return true;
 }
 
 void LogService::unregisterAll(const QString &f_owner_id)
+{
+    dropWritersOf(f_owner_id);
+    const QStringList l_types = m_template_owners.keys(f_owner_id);
+    QMutexLocker l_lock(&m_mutex);
+    for (const QString &l_type : l_types) {
+        m_template_owners.remove(l_type);
+        m_templates.remove(l_type);
+    }
+}
+
+void LogService::setLoggingMode(const QString &f_mode)
+{
+    AKASHI_ASSERT_THREAD_AFFINITY();
+    m_logging_mode = f_mode.toLower();
+    for (WriterPlugin &l_entry : m_writer_plugins) {
+        applyLoggingMode(l_entry);
+    }
+}
+
+// Creates or drops one plugin's writer to fit the logging setting. False
+// when a wanted writer could not be made.
+bool LogService::applyLoggingMode(WriterPlugin &f_entry)
+{
+    const QString l_mode = f_entry.plugin->loggingMode();
+    const QString l_id = f_entry.context->pluginId();
+    const bool l_wanted = l_mode.isEmpty() || l_mode.toLower() == m_logging_mode;
+    if (l_wanted == f_entry.has_writer) {
+        return true;
+    }
+    if (!l_wanted) {
+        dropWritersOf(l_id);
+        f_entry.has_writer = false;
+        qCInfo(akashiLog).noquote() << "The logging setting is" << m_logging_mode << "- plugin" << l_id << "stopped writing the log";
+        return true;
+    }
+
+    std::shared_ptr<LogWriter> l_writer = f_entry.plugin->createLogWriter(*f_entry.context);
+    if (!l_writer) {
+        qCWarning(akashiLog).noquote() << "Plugin" << l_id << "could not make its log writer";
+        return false;
+    }
+    f_entry.has_writer = registerWriter(std::move(l_writer), l_id);
+    if (f_entry.has_writer) {
+        qCInfo(akashiLog).noquote() << "Plugin" << l_id << "writes the log";
+    }
+    return f_entry.has_writer;
+}
+
+QString LogService::pluginInterface() const
+{
+    return QStringLiteral(AkashiLogWriterPlugin_iid);
+}
+
+bool LogService::addPlugin(QObject *f_plugin, PluginContext &f_context)
+{
+    AKASHI_ASSERT_THREAD_AFFINITY();
+    auto *l_plugin = qobject_cast<LogWriterPlugin *>(f_plugin);
+    if (!l_plugin) {
+        return false;
+    }
+    WriterPlugin l_entry{l_plugin, &f_context, false};
+    if (!applyLoggingMode(l_entry)) {
+        return false;
+    }
+    if (!l_entry.has_writer) {
+        qCInfo(akashiLog).noquote() << "Plugin" << f_context.pluginId() << "writes nothing until the logging setting is" << l_plugin->loggingMode();
+    }
+    m_writer_plugins.insert(f_context.pluginId(), l_entry);
+    return true;
+}
+
+QStringList LogService::removePlugin(const QString &f_plugin_id)
+{
+    AKASHI_ASSERT_THREAD_AFFINITY();
+    m_writer_plugins.remove(f_plugin_id);
+    QList<std::weak_ptr<LogWriter>> l_removed;
+    {
+        QMutexLocker l_lock(&m_mutex);
+        for (const WriterEntry &l_entry : std::as_const(m_writers)) {
+            if (l_entry.owner == f_plugin_id) {
+                l_removed.append(l_entry.writer);
+            }
+        }
+    }
+    dropWritersOf(f_plugin_id);
+
+    QStringList l_still_used;
+    for (const std::weak_ptr<LogWriter> &l_writer : std::as_const(l_removed)) {
+        if (!l_writer.expired()) {
+            l_still_used.append(QStringLiteral("its log writer"));
+        }
+    }
+    return l_still_used;
+}
+
+void LogService::dropWritersOf(const QString &f_owner_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     {
@@ -208,7 +306,13 @@ void LogService::unregisterAll(const QString &f_owner_id)
     }
 }
 
-void LogService::registerTemplate(const QString &f_type, const QString &f_tmpl)
+bool LogService::hasTemplate(const QString &f_type) const
+{
+    QMutexLocker l_lock(&m_mutex);
+    return m_templates.contains(f_type);
+}
+
+void LogService::registerTemplate(const QString &f_type, const QString &f_tmpl, const QString &f_owner_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     // The plugin door gets the same treatment as the config door: legacy
@@ -220,6 +324,9 @@ void LogService::registerTemplate(const QString &f_type, const QString &f_tmpl)
     warnUnknownPlaceholders(f_type, l_tmpl);
     QMutexLocker l_lock(&m_mutex);
     m_templates.insert(f_type, l_tmpl);
+    if (!f_owner_id.isEmpty()) {
+        m_template_owners.insert(f_type, f_owner_id);
+    }
 }
 
 void LogService::reloadTemplates()
@@ -227,7 +334,9 @@ void LogService::reloadTemplates()
     AKASHI_ASSERT_THREAD_AFFINITY();
     {
         QMutexLocker l_lock(&m_mutex);
-        m_templates = defaultTemplates();
+        for (auto it = defaultTemplates().constBegin(); it != defaultTemplates().constEnd(); ++it) {
+            m_templates.insert(it.key(), it.value());
+        }
     }
     loadTemplates();
 }
@@ -283,7 +392,7 @@ void LogService::workerLoop()
         // resource is torn down on the thread that created it. This round's
         // own list goes first, or it would hold the last reference.
         l_writers.clear();
-        QList<std::shared_ptr<ILogWriter>> l_disposal;
+        QList<std::shared_ptr<LogWriter>> l_disposal;
         {
             QMutexLocker l_lock(&m_mutex);
             l_disposal.swap(m_pending_disposal);
@@ -299,7 +408,7 @@ void LogService::workerLoop()
 
     QQueue<LogEvent> l_remaining;
     QList<WriterEntry> l_writers;
-    QList<std::shared_ptr<ILogWriter>> l_final_disposal;
+    QList<std::shared_ptr<LogWriter>> l_final_disposal;
     {
         QMutexLocker l_lock(&m_mutex);
         l_remaining.swap(m_queue);

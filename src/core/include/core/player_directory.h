@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/service.h"
 #include "akashi_core_export.h"
 
@@ -25,7 +29,7 @@ class ClientSession;
 // session's characters through TargetPlayer::players(). The directory
 // lives on the main thread and the sessions in it die on disconnect, so:
 // query on the main thread, use the result right away, never store it.
-class AKASHI_CORE_EXPORT PlayerDirectory : public IService
+class AKASHI_CORE_EXPORT PlayerDirectory : public Service
 {
   public:
     QString serviceId() const override;

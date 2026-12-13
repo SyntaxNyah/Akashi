@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi_core_export.h"
 #include "proto/ic_message.h"
 #include "proto/packet_codec.h"
@@ -22,6 +26,6 @@ AKASHI_CORE_EXPORT void registerIcPackets(PacketRegistry &f_handlers, PacketCode
 
 // Reads a message back out of the wider outgoing field layout, so a
 // testimony-adjusted broadcast can be re-examined as a message.
-AKASHI_CORE_EXPORT ICMessage icMessageFromOutgoingFields(const QStringList &f_fields);
+AKASHI_CORE_EXPORT IcMessage icMessageFromOutgoingFields(const QStringList &f_fields);
 
 } // namespace akashi

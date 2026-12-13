@@ -76,7 +76,7 @@ class CharacterSelectCodec : public Codec
 class HelloHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_hello = static_cast<const HelloMessage &>(f_message);
         if (l_hello.hwid.isEmpty() || !f_context.hwid().isEmpty()) {
@@ -103,7 +103,7 @@ class HelloHandler : public PacketHandler
 class IdentifyHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_identify = static_cast<const IdentifyMessage &>(f_message);
         if (f_context.isIdentified()) {
@@ -152,7 +152,7 @@ class IdentifyHandler : public PacketHandler
 class ResourceCountHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         Q_UNUSED(f_message)
         // Evidence is not loaded during this part anymore, so the count is
@@ -164,7 +164,7 @@ class ResourceCountHandler : public PacketHandler
 class CharacterListHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         Q_UNUSED(f_message)
         f_context.sendPacket(Packet(ao2::HEADER_SC, f_context.characters()));
@@ -174,7 +174,7 @@ class CharacterListHandler : public PacketHandler
 class MusicListHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         Q_UNUSED(f_message)
         f_context.sendPacket(Packet(ao2::HEADER_SM, f_context.floorAreaNames() + f_context.musicList()));
@@ -184,7 +184,7 @@ class MusicListHandler : public PacketHandler
 class JoinHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         Q_UNUSED(f_message)
         if (f_context.hwid().isEmpty()) {
@@ -227,7 +227,7 @@ class JoinHandler : public PacketHandler
     }
 
   private:
-    static void sendTimer(IPacketContext &f_context, int f_timer_id, const TimerSnapshot &f_timer)
+    static void sendTimer(PacketContext &f_context, int f_timer_id, const TimerSnapshot &f_timer)
     {
         if (f_timer.running) {
             f_context.sendPacket(timerShow(f_timer_id));
@@ -242,7 +242,7 @@ class JoinHandler : public PacketHandler
 class CharacterSelectHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_select = static_cast<const CharacterSelectMessage &>(f_message);
         if (l_select.char_id < -1 || l_select.char_id > f_context.characters().size() - 1) {
@@ -259,7 +259,7 @@ class CharacterSelectHandler : public PacketHandler
 class KeepaliveHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         Q_UNUSED(f_message)
         f_context.sendPacket(Packet(ao2::HEADER_CHECK));
@@ -280,7 +280,7 @@ class CharacterPasswordCodec : public Codec
 class CharacterPasswordHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_password = static_cast<const CharacterPasswordMessage &>(f_message);
         f_context.setCharacterPassword(l_password.password);

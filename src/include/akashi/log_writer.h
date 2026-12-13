@@ -6,10 +6,10 @@
 
 namespace akashi {
 
-class ILogWriter
+class LogWriter
 {
   public:
-    virtual ~ILogWriter() = default;
+    virtual ~LogWriter() = default;
     virtual QString writerId() const = 0;
     virtual void write(const LogEvent &event) = 0;
     virtual void flush() {}

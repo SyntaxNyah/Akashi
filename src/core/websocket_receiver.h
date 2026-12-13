@@ -1,7 +1,7 @@
 #pragma once
 
-#include "akashi/client_receiver.h"
 #include "akashi_core_export.h"
+#include "core/client_receiver.h"
 #include "proto/packet.h"
 #include "proto/transport.h"
 
@@ -53,15 +53,15 @@ class AKASHI_CORE_EXPORT WebSocketReceiver : public ClientReceiver
     TrustedProxyList m_trusted_proxies;
 };
 
-// The WebSocket transport: the one ITransport implementation core ships. Keeps
+// The WebSocket transport: the one Transport implementation core ships. Keeps
 // the WebSocket framing and reverse-proxy IP resolution; the rest of the server
-// only sees the akashi::ITransport interface.
+// only sees the akashi::Transport interface.
 //
-// It enforces the ITransport lifecycle contract itself: the peer is pinged and
+// It enforces the Transport lifecycle contract itself: the peer is pinged and
 // aborted when it stops answering (catches half-open TCP and frozen clients),
 // a close() that the peer never completes is aborted after a grace period, and
 // clientDisconnected() is emitted exactly once whichever way the connection ends.
-class AKASHI_CORE_EXPORT WebSocketTransport : public ITransport
+class AKASHI_CORE_EXPORT WebSocketTransport : public Transport
 {
     Q_OBJECT
 
@@ -74,7 +74,7 @@ class AKASHI_CORE_EXPORT WebSocketTransport : public ITransport
     void write(const Packet &f_packet) override;
     void close() override;
     bool isOpen() const override;
-    ITransport::Capabilities capabilities() const override;
+    Transport::Capabilities capabilities() const override;
     QStringList connectTimeFeatures() const override;
 
     /**

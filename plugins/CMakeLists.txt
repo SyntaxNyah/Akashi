@@ -15,7 +15,6 @@ set(AKASHI_BUNDLED_PLUGINS
     lua-host
     modbot
     python-host
-    scripting-ffi
     sql-logger
 )
 
@@ -37,14 +36,6 @@ if("python-host" IN_LIST _enabled_plugins)
         list(REMOVE_ITEM _enabled_plugins python-host)
     endif()
 endif()
-
-# The script hosts declare akashi.scripting-ffi as a runtime dependency;
-# they build without it, but the server will refuse to load them.
-foreach(_host lua-host python-host)
-    if("${_host}" IN_LIST _enabled_plugins AND NOT "scripting-ffi" IN_LIST _enabled_plugins)
-        message(WARNING "${_host} is enabled without scripting-ffi and will not load at runtime.")
-    endif()
-endforeach()
 
 foreach(_plugin ${_enabled_plugins})
     add_subdirectory(${_plugin})

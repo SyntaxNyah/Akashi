@@ -22,10 +22,10 @@ struct AKASHI_CORE_EXPORT ServiceVersion
 };
 
 // The base class every service derives from, giving it an identity and a version.
-class AKASHI_CORE_EXPORT IService
+class AKASHI_CORE_EXPORT Service
 {
   public:
-    virtual ~IService() = default;
+    virtual ~Service() = default;
 
     // A unique id, like "akashi.music" or "myplugin.stats".
     virtual QString serviceId() const = 0;

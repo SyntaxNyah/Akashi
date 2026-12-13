@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "akashi/database_service.h"
+#include "core/database_service.h"
 
 #include <QDir>
 #include <QFile>

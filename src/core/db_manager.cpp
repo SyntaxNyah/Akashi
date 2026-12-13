@@ -1,7 +1,7 @@
 #include "core/db_manager.h"
 
-#include "akashi/database_service.h"
 #include "akashi/logging_categories.h"
+#include "core/database_service.h"
 
 // Runs a prepared query and logs the database's own error when it fails,
 // so no query site swallows a failure silently.
@@ -25,7 +25,7 @@ static bool execLogged(QSqlDatabase &f_db, const QString &f_sql, const char *f_w
     return false;
 }
 
-DBManager::DBManager(QSqlDatabase f_database) :
+DbManager::DbManager(QSqlDatabase f_database) :
     db(f_database)
 {
     db_version = checkVersion();
@@ -50,7 +50,7 @@ DBManager::DBManager(QSqlDatabase f_database) :
     }
 }
 
-DBManager::BanInfo DBManager::databaseErrorBan()
+DbManager::BanInfo DbManager::databaseErrorBan()
 {
     BanInfo ban;
     ban.id = -1;
@@ -62,7 +62,7 @@ DBManager::BanInfo DBManager::databaseErrorBan()
     return ban;
 }
 
-std::pair<bool, DBManager::BanInfo> DBManager::queryBan(const QString &f_column, const QString &f_value, const char *f_what)
+std::pair<bool, DbManager::BanInfo> DbManager::queryBan(const QString &f_column, const QString &f_value, const char *f_what)
 {
     QSqlQuery query(db);
     // f_column is a fixed literal ("IPID"/"HDID"), never client input, so the
@@ -95,17 +95,17 @@ std::pair<bool, DBManager::BanInfo> DBManager::queryBan(const QString &f_column,
     return {false, ban};
 }
 
-std::pair<bool, DBManager::BanInfo> DBManager::isIPBanned(QString ipid)
+std::pair<bool, DbManager::BanInfo> DbManager::isIPBanned(QString ipid)
 {
     return queryBan(QStringLiteral("IPID"), ipid, "ipid");
 }
 
-std::pair<bool, DBManager::BanInfo> DBManager::isHDIDBanned(QString hdid)
+std::pair<bool, DbManager::BanInfo> DbManager::isHDIDBanned(QString hdid)
 {
     return queryBan(QStringLiteral("HDID"), hdid, "hdid");
 }
 
-int DBManager::banId(QString hdid)
+int DbManager::banId(QString hdid)
 {
     QSqlQuery query(db);
     query.prepare("SELECT ID FROM BANS WHERE HDID = ? ORDER BY TIME DESC");
@@ -120,7 +120,7 @@ int DBManager::banId(QString hdid)
     }
 }
 
-int DBManager::banId(QHostAddress ip)
+int DbManager::banId(QHostAddress ip)
 {
     QSqlQuery query(db);
     query.prepare("SELECT ID FROM BANS WHERE IP = ? ORDER BY TIME DESC");
@@ -135,7 +135,7 @@ int DBManager::banId(QHostAddress ip)
     }
 }
 
-QList<DBManager::BanInfo> DBManager::recentBans()
+QList<DbManager::BanInfo> DbManager::recentBans()
 {
     QList<BanInfo> return_list;
     QSqlQuery query(db);
@@ -158,7 +158,7 @@ QList<DBManager::BanInfo> DBManager::recentBans()
     return return_list;
 }
 
-void DBManager::addBan(BanInfo ban)
+void DbManager::addBan(BanInfo ban)
 {
     QSqlQuery query(db);
     query.prepare("INSERT INTO BANS(IPID, HDID, IP, TIME, REASON, DURATION, MODERATOR) VALUES(?, ?, ?, ?, ?, ?, ?)");
@@ -172,7 +172,7 @@ void DBManager::addBan(BanInfo ban)
     execLogged(query, "ban insert");
 }
 
-bool DBManager::invalidateBan(int id)
+bool DbManager::invalidateBan(int id)
 {
     QSqlQuery ban_exists(db);
     ban_exists.prepare("SELECT DURATION FROM bans WHERE ID = ?");
@@ -189,7 +189,7 @@ bool DBManager::invalidateBan(int id)
     return execLogged(query, "ban invalidation");
 }
 
-bool DBManager::createUser(QString f_username, QByteArray f_salt, QString f_password, QString f_acl)
+bool DbManager::createUser(QString f_username, QByteArray f_salt, QString f_password, QString f_acl)
 {
     QSqlQuery username_exists(db);
     username_exists.prepare("SELECT ACL FROM users WHERE USERNAME = ?");
@@ -214,7 +214,7 @@ bool DBManager::createUser(QString f_username, QByteArray f_salt, QString f_pass
     return execLogged(query, "user insert");
 }
 
-bool DBManager::deleteUser(QString username)
+bool DbManager::deleteUser(QString username)
 {
     if (username == "root") {
         // To prevent lockout scenarios where an admin may accidentally delete root.
@@ -241,7 +241,7 @@ bool DBManager::deleteUser(QString username)
     }
 }
 
-QString DBManager::acl(QString moderator_name)
+QString DbManager::acl(QString moderator_name)
 {
     if (moderator_name == "")
         return 0;
@@ -255,7 +255,7 @@ QString DBManager::acl(QString moderator_name)
     return query.value(0).toString();
 }
 
-bool DBManager::authenticate(QString username, QString password)
+bool DbManager::authenticate(QString username, QString password)
 {
     QSqlQuery query(db);
     query.prepare("SELECT SALT, PASSWORD FROM users WHERE USERNAME = ?");
@@ -279,7 +279,7 @@ bool DBManager::authenticate(QString username, QString password)
     return l_matches;
 }
 
-std::optional<DBManager::Credentials> DBManager::fetchCredentials(const QString &f_username)
+std::optional<DbManager::Credentials> DbManager::fetchCredentials(const QString &f_username)
 {
     QSqlQuery l_query(db);
     l_query.prepare("SELECT SALT, PASSWORD, ACL FROM users WHERE USERNAME = ?");
@@ -291,7 +291,7 @@ std::optional<DBManager::Credentials> DBManager::fetchCredentials(const QString 
     return Credentials{l_query.value(0).toString(), l_query.value(1).toString(), l_query.value(2).toString()};
 }
 
-bool DBManager::updateACL(QString f_username, QString f_acl)
+bool DbManager::updateACL(QString f_username, QString f_acl)
 {
     QSqlQuery l_username_exists(db);
     l_username_exists.prepare("SELECT ACL FROM users WHERE USERNAME = ?");
@@ -309,7 +309,7 @@ bool DBManager::updateACL(QString f_username, QString f_acl)
     return execLogged(l_update_acl, "acl update");
 }
 
-QStringList DBManager::users()
+QStringList DbManager::users()
 {
     QStringList users;
 
@@ -323,7 +323,7 @@ QStringList DBManager::users()
     return users;
 }
 
-QList<DBManager::BanInfo> DBManager::banInfo(QString lookup_type, QString id)
+QList<DbManager::BanInfo> DbManager::banInfo(QString lookup_type, QString id)
 {
     QList<BanInfo> return_list;
     QSqlQuery query(db);
@@ -360,7 +360,7 @@ QList<DBManager::BanInfo> DBManager::banInfo(QString lookup_type, QString id)
     return return_list;
 }
 
-bool DBManager::updateBan(int ban_id, QString field, QVariant updated_info)
+bool DbManager::updateBan(int ban_id, QString field, QVariant updated_info)
 {
     QSqlQuery query(db);
     if (field == "reason") {
@@ -375,7 +375,7 @@ bool DBManager::updateBan(int ban_id, QString field, QVariant updated_info)
     return execLogged(query, "ban update");
 }
 
-bool DBManager::updatePassword(QString username, QString password)
+bool DbManager::updatePassword(QString username, QString password)
 {
     QByteArray salt = CryptoHelper::randbytes(16);
     QString salted_password = CryptoHelper::hash_password(salt, password);
@@ -388,7 +388,7 @@ bool DBManager::updatePassword(QString username, QString password)
     return execLogged(query, "password update");
 }
 
-int DBManager::checkVersion()
+int DbManager::checkVersion()
 {
     QSqlQuery query(db);
     query.prepare("PRAGMA user_version");
@@ -401,7 +401,7 @@ int DBManager::checkVersion()
     }
 }
 
-void DBManager::updateDB(int current_version)
+void DbManager::updateDB(int current_version)
 {
     switch (current_version) {
     case 0:
@@ -454,7 +454,7 @@ void DBManager::updateDB(int current_version)
     }
 }
 
-void DBManager::upsertSanction(const SanctionInfo &f_sanction)
+void DbManager::upsertSanction(const SanctionInfo &f_sanction)
 {
     QSqlQuery query(db);
     query.prepare("INSERT INTO sanctions(IPID, SANCTION, MODERATOR, ISSUED, EXPIRES, HWID, DATA) VALUES(?, ?, ?, ?, ?, ?, ?) "
@@ -471,7 +471,7 @@ void DBManager::upsertSanction(const SanctionInfo &f_sanction)
     execLogged(query, "sanction upsert");
 }
 
-void DBManager::removeSanction(const QString &f_ipid, const QString &f_sanction)
+void DbManager::removeSanction(const QString &f_ipid, const QString &f_sanction)
 {
     QSqlQuery query(db);
     query.prepare("DELETE FROM sanctions WHERE IPID = ? AND SANCTION = ?");
@@ -480,11 +480,11 @@ void DBManager::removeSanction(const QString &f_ipid, const QString &f_sanction)
     execLogged(query, "sanction delete");
 }
 
-static QList<DBManager::SanctionInfo> readSanctions(QSqlQuery &query)
+static QList<DbManager::SanctionInfo> readSanctions(QSqlQuery &query)
 {
-    QList<DBManager::SanctionInfo> sanctions;
+    QList<DbManager::SanctionInfo> sanctions;
     while (query.next()) {
-        DBManager::SanctionInfo sanction;
+        DbManager::SanctionInfo sanction;
         sanction.ipid = query.value(0).toString();
         sanction.sanction = query.value(1).toString();
         sanction.moderator = query.value(2).toString();
@@ -497,7 +497,7 @@ static QList<DBManager::SanctionInfo> readSanctions(QSqlQuery &query)
     return sanctions;
 }
 
-QList<DBManager::SanctionInfo> DBManager::sanctionsFor(const QString &f_ipid, qint64 f_now)
+QList<DbManager::SanctionInfo> DbManager::sanctionsFor(const QString &f_ipid, qint64 f_now)
 {
     QSqlQuery query(db);
     query.prepare("SELECT IPID, SANCTION, MODERATOR, ISSUED, EXPIRES, HWID, DATA FROM sanctions WHERE IPID = ? AND (EXPIRES < 0 OR EXPIRES > ?)");
@@ -507,7 +507,7 @@ QList<DBManager::SanctionInfo> DBManager::sanctionsFor(const QString &f_ipid, qi
     return readSanctions(query);
 }
 
-QList<DBManager::SanctionInfo> DBManager::sanctionsForIdentity(const QString &f_ipid, const QString &f_hwid, qint64 f_now)
+QList<DbManager::SanctionInfo> DbManager::sanctionsForIdentity(const QString &f_ipid, const QString &f_hwid, qint64 f_now)
 {
     if (f_hwid.isEmpty()) {
         return sanctionsFor(f_ipid, f_now);
@@ -521,7 +521,7 @@ QList<DBManager::SanctionInfo> DBManager::sanctionsForIdentity(const QString &f_
     return readSanctions(query);
 }
 
-std::optional<DBManager::SanctionInfo> DBManager::sanctionRow(const QString &f_ipid, const QString &f_sanction)
+std::optional<DbManager::SanctionInfo> DbManager::sanctionRow(const QString &f_ipid, const QString &f_sanction)
 {
     QSqlQuery query(db);
     query.prepare("SELECT IPID, SANCTION, MODERATOR, ISSUED, EXPIRES, HWID, DATA FROM sanctions WHERE IPID = ? AND SANCTION = ?");
@@ -535,7 +535,7 @@ std::optional<DBManager::SanctionInfo> DBManager::sanctionRow(const QString &f_i
     return l_rows.first();
 }
 
-QList<DBManager::SanctionInfo> DBManager::allSanctions()
+QList<DbManager::SanctionInfo> DbManager::allSanctions()
 {
     QSqlQuery query(db);
     query.prepare("SELECT IPID, SANCTION, MODERATOR, ISSUED, EXPIRES, HWID, DATA FROM sanctions");
@@ -543,7 +543,7 @@ QList<DBManager::SanctionInfo> DBManager::allSanctions()
     return readSanctions(query);
 }
 
-DBManager::~DBManager()
+DbManager::~DbManager()
 {
     db.close();
 }

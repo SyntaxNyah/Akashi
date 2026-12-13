@@ -17,18 +17,10 @@
 //////////////////////////////////////////////////////////////////////////////////////
 #include "core/server_context.h"
 
-#include "akashi/config_store.h"
-#include "akashi/database_service.h"
 #include "akashi/event.h"
-#include "akashi/filesystem_service.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
-#include "akashi/network_service.h"
 #include "akashi/sanctions.h"
-#include "akashi/scheduler.h"
-#include "akashi/service_registry.h"
-#include "akashi/setting_notifier.h"
-#include "akashi/thread_assert.h"
 #include "commands/area_commands.h"
 #include "commands/authentication_commands.h"
 #include "commands/casing_commands.h"
@@ -43,22 +35,28 @@
 #include "core/authenticator_registry.h"
 #include "core/client_session.h"
 #include "core/command_registry.h"
+#include "core/config_store.h"
 #include "core/console_menu.h"
 #include "core/core_authenticators.h"
 #include "core/crypto_helper.h"
+#include "core/database_service.h"
 #include "core/db_manager.h"
 #include "core/discord_hook.h"
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
+#include "core/network_service.h"
 #include "core/permission_registry.h"
 #include "core/plugin_manager.h"
 #include "core/rule_actions.h"
+#include "core/scheduler.h"
 #include "core/server_publisher.h"
 #include "core/server_settings.h"
+#include "core/service_registry.h"
+#include "core/setting_notifier.h"
 #include "core/text_filter_registry.h"
+#include "core/text_log_writer.h"
 #include "core/websocket_receiver.h"
-#include "core/writer_text.h"
 #include "proto/area_music.h"
 #include "proto/chat.h"
 #include "proto/handshake.h"
@@ -66,6 +64,8 @@
 #include "proto/moderation.h"
 #include "proto/packet.h"
 #include "proto/packet_service.h"
+#include "shared/filesystem_service.h"
+#include "shared/thread_assert.h"
 #include "world/area.h"
 #include "world/config_loading.h"
 #include "world/floor.h"
@@ -222,7 +222,7 @@ ExitCode ServerContext::start()
     connect(m_plugin_manager, &akashi::PluginManager::pluginAboutToUnload,
             this, &ServerContext::onPluginAboutToUnload);
     connect(m_plugin_manager, &akashi::PluginManager::pluginRegistrationsRemoved,
-            this, &ServerContext::onPluginRegistrationsRemoved);
+            this, &ServerContext::refreshSessionCodecs);
     // A plugin loaded at runtime registers commands the owner's extensions
     // may address; re-applying is idempotent.
     connect(m_plugin_manager, &akashi::PluginManager::pluginLoaded, this, &ServerContext::onPluginLoaded);
@@ -278,14 +278,12 @@ QString ServerContext::configuredAuthSystemId() const
 bool ServerContext::resolveActiveAuthenticator()
 {
     const QString l_system_id = configuredAuthSystemId();
-    m_active_authenticator = m_authenticator_registry->authenticatorFor(l_system_id);
-    if (!m_active_authenticator) {
+    if (!m_authenticator_registry->setActive(l_system_id)) {
         // Never fall back to a weaker system: an unresolvable id stops the
         // server before anybody can log in.
         qCCritical(akashiServer).noquote() << QStringLiteral("No authentication system named \"%1\" is registered; the server cannot start. Check the auth setting, or load the plugin that provides it.").arg(l_system_id);
         return false;
     }
-    m_active_auth_system_id = m_active_authenticator->systemId();
     return true;
 }
 
@@ -300,7 +298,7 @@ QString ServerContext::generateBootstrapSecret() const
 
 void ServerContext::bootstrapRootAccount()
 {
-    if (m_active_auth_system_id != QStringLiteral("username")) {
+    if (m_authenticator_registry->activeId() != QStringLiteral("username")) {
         return;
     }
     if (db_manager->fetchCredentials(QStringLiteral("root"))) {
@@ -308,7 +306,7 @@ void ServerContext::bootstrapRootAccount()
     }
 
     const QString l_password = generateBootstrapSecret();
-    if (!db_manager->createUser(QStringLiteral("root"), CryptoHelper::randbytes(16), l_password, akashi::ACLRolesHandler::SUPER_ID)) {
+    if (!db_manager->createUser(QStringLiteral("root"), CryptoHelper::randbytes(16), l_password, akashi::AclRolesHandler::SUPER_ID)) {
         qCCritical(akashiServer) << "Unable to create the root account; see the database log.";
         return;
     }
@@ -329,7 +327,7 @@ void ServerContext::bootstrapRootAccount()
 
 void ServerContext::bootstrapModpass()
 {
-    if (m_active_auth_system_id != QStringLiteral("password")) {
+    if (m_authenticator_registry->activeId() != QStringLiteral("password")) {
         return;
     }
     if (!m_server_settings->modpass().isEmpty()) {
@@ -354,14 +352,9 @@ void ServerContext::bootstrapModpass()
                                           .arg(l_modpass);
 }
 
-std::shared_ptr<akashi::Authenticator> ServerContext::activeAuthenticator() const
-{
-    return m_active_authenticator;
-}
-
 QString ServerContext::activeAuthSystemId() const
 {
-    return m_active_auth_system_id;
+    return m_authenticator_registry->activeId();
 }
 
 void ServerContext::deliverAuthOutcome(QPointer<akashi::ClientSession> f_session, const akashi::AuthOutcome &f_outcome)
@@ -419,8 +412,8 @@ void ServerContext::buildCore()
         m_packets = m_services->resolve<akashi::PacketService>("akashi.packets");
     }
     m_filesystem = m_services->resolve<akashi::FileSystemService>("akashi.filesystem").get();
-    db_manager = new DBManager(m_database_service->database());
-    acl_roles_handler = new akashi::ACLRolesHandler(this);
+    db_manager = new DbManager(m_database_service->database());
+    acl_roles_handler = new akashi::AclRolesHandler(this);
     acl_roles_handler->loadFile(configPath("permissions.json"));
     refreshCmPowers();
 
@@ -479,15 +472,16 @@ void ServerContext::buildCore()
     m_log_service = new akashi::LogService(m_config_store, m_server_settings->logbuffer(), this);
 
     const QString l_log_mode = m_server_settings->logging().toLower();
-    akashi::WriterText::Mode l_writer_mode = akashi::WriterText::Mode::Modcall;
+    akashi::TextLogWriter::Mode l_writer_mode = akashi::TextLogWriter::Mode::Modcall;
     if (l_log_mode == QStringLiteral("full")) {
-        l_writer_mode = akashi::WriterText::Mode::Full;
+        l_writer_mode = akashi::TextLogWriter::Mode::Full;
     }
     else if (l_log_mode == QStringLiteral("fullarea")) {
-        l_writer_mode = akashi::WriterText::Mode::FullArea;
+        l_writer_mode = akashi::TextLogWriter::Mode::FullArea;
     }
-    m_text_writer = std::make_shared<akashi::WriterText>(l_writer_mode, m_log_service);
+    m_text_writer = std::make_shared<akashi::TextLogWriter>(l_writer_mode, m_log_service);
     m_log_service->registerWriter(m_text_writer, QStringLiteral("core"));
+    m_log_service->setLoggingMode(loggingMode());
 
     m_services->registerService(std::shared_ptr<akashi::CommandRegistry>(m_command_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::PermissionRegistry>(m_permission_registry, [](auto *) {}));
@@ -495,7 +489,7 @@ void ServerContext::buildCore()
     m_services->registerService(std::shared_ptr<akashi::TextFilterRegistry>(m_text_filter_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::RuleRegistry>(m_rule_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::AuthenticatorRegistry>(m_authenticator_registry, [](auto *) {}));
-    m_services->registerService(std::make_shared<akashi::CoreModerationService>(db_manager, acl_roles_handler, this));
+    m_services->registerService(std::make_shared<akashi::CoreModerationService>(db_manager, this));
 }
 
 std::optional<QString> ServerContext::applyWordFilter(const QString &f_text) const
@@ -538,12 +532,8 @@ std::optional<QString> ServerContext::applyDisemvowelFilter(const QString &f_tex
 
 void ServerContext::onPluginLoaded()
 {
-    // The plugin may bring codecs for clients that are already connected,
-    // or bring back the authentication system the server started with.
+    // The plugin may bring codecs for clients that are already connected.
     refreshSessionCodecs();
-    if (!m_active_authenticator && !m_active_auth_system_id.isEmpty()) {
-        m_active_authenticator = m_authenticator_registry->authenticatorFor(m_active_auth_system_id);
-    }
     m_command_registry->applyExtensions(configPath("command_extensions.json"),
                                         std::bind_front(&akashi::PermissionRegistry::isRegistered, m_permission_registry));
     // A plugin that registered permissions changed what the catalog
@@ -612,12 +602,12 @@ void ServerContext::showRecentBans()
     if (!l_session) {
         return;
     }
-    const QList<DBManager::BanInfo> l_bans = db_manager->recentBans();
+    const QList<DbManager::BanInfo> l_bans = db_manager->recentBans();
     if (l_bans.isEmpty()) {
         l_session->printOut(QStringLiteral("No bans on record."));
         return;
     }
-    for (const DBManager::BanInfo &l_ban : l_bans) {
+    for (const DbManager::BanInfo &l_ban : l_bans) {
         const QDateTime l_issued = QDateTime::fromSecsSinceEpoch(l_ban.time);
         const QString l_until = l_ban.duration == -2
                                     ? QStringLiteral("permanent")
@@ -636,12 +626,12 @@ void ServerContext::showStoredSanctions()
     if (!l_session) {
         return;
     }
-    const QList<DBManager::SanctionInfo> l_rows = db_manager->allSanctions();
+    const QList<DbManager::SanctionInfo> l_rows = db_manager->allSanctions();
     if (l_rows.isEmpty()) {
         l_session->printOut(QStringLiteral("No stored sanctions."));
         return;
     }
-    for (const DBManager::SanctionInfo &l_row : l_rows) {
+    for (const DbManager::SanctionInfo &l_row : l_rows) {
         const QString l_until = l_row.expires < 0
                                     ? QStringLiteral("until lifted by hand")
                                     : QStringLiteral("until ") + QDateTime::fromSecsSinceEpoch(l_row.expires).toString(QStringLiteral("yyyy-MM-dd hh:mm"));
@@ -764,9 +754,9 @@ void ServerContext::liftSanction(const QString &f_ipid, const QString &f_sanctio
 
 void ServerContext::armStoredSanctions()
 {
-    const QList<DBManager::SanctionInfo> l_stored = db_manager->allSanctions();
+    const QList<DbManager::SanctionInfo> l_stored = db_manager->allSanctions();
     int l_armed = 0;
-    for (const DBManager::SanctionInfo &l_sanction : l_stored) {
+    for (const DbManager::SanctionInfo &l_sanction : l_stored) {
         if (l_sanction.expires < 0) {
             continue;
         }
@@ -780,8 +770,8 @@ void ServerContext::armStoredSanctions()
 
 void ServerContext::applyStoredSanctions(akashi::ClientSession *f_client)
 {
-    const QList<DBManager::SanctionInfo> l_active = db_manager->sanctionsForIdentity(f_client->ipid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
-    for (const DBManager::SanctionInfo &l_sanction : l_active) {
+    const QList<DbManager::SanctionInfo> l_active = db_manager->sanctionsForIdentity(f_client->ipid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
+    for (const DbManager::SanctionInfo &l_sanction : l_active) {
         applySanctionToSession(f_client, l_sanction.sanction, l_sanction.data);
     }
 }
@@ -935,7 +925,7 @@ QStringList ServerContext::rolesWorn(const akashi::PermissionQuery &f_query) con
         // The simple-auth blanket is wearing SUPER - the hatch said out
         // loud, so /why names a role instead of a special case.
         l_worn << (f_query.auth_type == QStringLiteral("simple")
-                       ? akashi::ACLRolesHandler::SUPER_ID
+                       ? akashi::AclRolesHandler::SUPER_ID
                        : f_query.acl_role_id);
     }
     const akashi::Area *l_area = areaById(f_query.area_id);
@@ -948,7 +938,7 @@ QStringList ServerContext::rolesWorn(const akashi::PermissionQuery &f_query) con
 
 // What a worn role holds. Ordinary roles answer from the roles file,
 // super included - that wildcard has exactly one implementation, in
-// ACLRole::canPerform. The case-manager keyring is a group rather than a
+// AclRole::canPerform. The case-manager keyring is a group rather than a
 // role anyone logs into, so it answers from the compiled bundle.
 bool ServerContext::roleHolds(const QString &f_role_id, const QString &f_permission) const
 {
@@ -988,7 +978,7 @@ bool ServerContext::offersLockPassage(const akashi::PermissionQuery &f_query) co
 // never loads as policy.
 static QVector<akashi::Grant> compileGrantDeclaration(const akashi::config::GrantDeclaration &f_declaration,
                                                       akashi::GrantScope f_scope, int f_place_id, const QString &f_where,
-                                                      const akashi::ACLRolesHandler &f_roles,
+                                                      const akashi::AclRolesHandler &f_roles,
                                                       const akashi::PermissionRegistry &f_registry)
 {
     akashi::Audience l_audience;
@@ -1218,9 +1208,9 @@ QVector<akashi::ClientSession *> ServerContext::clients() const
     return m_player_directory.clients();
 }
 
-void ServerContext::inboundClient(akashi::ITransport *f_transport)
+void ServerContext::inboundClient(akashi::Transport *f_transport)
 {
-    akashi::ITransport *l_socket = f_transport;
+    akashi::Transport *l_socket = f_transport;
 
     // A connection that died while queued emitted its signals before anyone
     // listened; without this check it would linger as a phantom client
@@ -1251,7 +1241,7 @@ void ServerContext::inboundClient(akashi::ITransport *f_transport)
     if (m_player_directory.isFull()) {
         akashi::Packet disconnect_reason("BD", {"Maximum playercount has been reached."});
         l_socket->write(disconnect_reason);
-        connect(l_socket, &akashi::ITransport::clientDisconnected, l_socket, &QObject::deleteLater);
+        connect(l_socket, &akashi::Transport::clientDisconnected, l_socket, &QObject::deleteLater);
         l_socket->close();
         return;
     }
@@ -1286,7 +1276,7 @@ void ServerContext::inboundClient(akashi::ITransport *f_transport)
         m_player_directory.returnId(user_id);
         // The client is deleted once the transport reports the close, so the
         // rejection message still flushes; the transport bounds the wait.
-        connect(l_socket, &akashi::ITransport::clientDisconnected, client, &QObject::deleteLater);
+        connect(l_socket, &akashi::Transport::clientDisconnected, client, &QObject::deleteLater);
         l_socket->close();
         return;
     }
@@ -1301,7 +1291,7 @@ void ServerContext::inboundClient(akashi::ITransport *f_transport)
         akashi::Packet l_ban_reason("BD", {l_reason});
         l_socket->write(l_ban_reason);
         m_player_directory.returnId(user_id);
-        connect(l_socket, &akashi::ITransport::clientDisconnected, client, &QObject::deleteLater);
+        connect(l_socket, &akashi::Transport::clientDisconnected, client, &QObject::deleteLater);
         l_socket->close();
         return;
     }
@@ -1443,6 +1433,7 @@ void ServerContext::reloadSettings()
     // Rules are deliberately not re-applied here: a reload must not undo
     // rule changes made at runtime. Rule edits in areas.json need a restart.
     m_config_store->reload();
+    m_log_service->setLoggingMode(loggingMode());
 }
 
 void ServerContext::reloadTextData()
@@ -1512,8 +1503,8 @@ void ServerContext::reloadAuthLimits()
 
 void ServerContext::warnOnAuthSystemChange()
 {
-    if (configuredAuthSystemId() != m_active_auth_system_id) {
-        qCWarning(akashiServer).noquote() << QStringLiteral("The auth setting now names \"%1\", but auth system changes take effect on restart; the server keeps running \"%2\".").arg(configuredAuthSystemId(), m_active_auth_system_id);
+    if (configuredAuthSystemId() != m_authenticator_registry->activeId()) {
+        qCWarning(akashiServer).noquote() << QStringLiteral("The auth setting now names \"%1\", but auth system changes take effect on restart; the server keeps running \"%2\".").arg(configuredAuthSystemId(), m_authenticator_registry->activeId());
     }
 }
 
@@ -1588,7 +1579,7 @@ void ServerContext::kickClients(const QList<akashi::ClientSession *> &f_targets,
 
 ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long long f_duration_secs, const QString &f_reason, const QString &f_moderator, const QString &f_perma_text, const std::function<QString(int f_ban_id, const QString &f_until)> &f_notice)
 {
-    DBManager::BanInfo l_ban;
+    DbManager::BanInfo l_ban;
     l_ban.ipid = f_ipid;
     l_ban.reason = f_reason;
     l_ban.moderator = f_moderator;
@@ -1832,18 +1823,6 @@ void ServerContext::onPluginAboutToUnload(const QString &f_plugin_id)
     }
 }
 
-// Lets go of what the server picked out of the registries earlier.
-void ServerContext::onPluginRegistrationsRemoved()
-{
-    refreshSessionCodecs();
-    if (m_active_authenticator && !m_authenticator_registry->authenticatorFor(m_active_auth_system_id)) {
-        // Logins are refused until a plugin provides the system again; the
-        // server never falls back to a weaker one.
-        m_active_authenticator.reset();
-        qCWarning(akashiPlugins) << "The authentication system" << m_active_auth_system_id << "left with its plugin; nobody can log in until it is back";
-    }
-}
-
 void ServerContext::refreshSessionCodecs()
 {
     const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
@@ -1867,7 +1846,7 @@ QStringList ServerContext::backgrounds() const
     return m_backgrounds;
 }
 
-DBManager *ServerContext::databaseManager() const
+DbManager *ServerContext::databaseManager() const
 {
     return db_manager;
 }
@@ -1887,7 +1866,7 @@ std::shared_ptr<akashi::PacketService> ServerContext::packets() const
     return m_packets;
 }
 
-akashi::ACLRolesHandler *ServerContext::aclRolesHandler() const
+akashi::AclRolesHandler *ServerContext::aclRolesHandler() const
 {
     return acl_roles_handler;
 }
@@ -2031,7 +2010,6 @@ void ServerContext::shutdown()
     m_receiver = nullptr;
     // The registry holds the core systems, which read the settings and the
     // database; it goes before both.
-    m_active_authenticator.reset();
     delete m_authenticator_registry;
     delete acl_roles_handler;
     delete db_manager;
@@ -2039,6 +2017,7 @@ void ServerContext::shutdown()
     delete m_command_registry;
     delete m_permission_registry;
     delete m_rule_registry;
+    delete m_text_filter_registry;
     delete m_server_settings;
     setStage(Stage::Stopped);
 }

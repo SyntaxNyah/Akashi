@@ -1,4 +1,4 @@
-#include "akashi/settings.h"
+#include "core/settings.h"
 
 namespace akashi {
 

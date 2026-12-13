@@ -54,7 +54,7 @@ class AuthCodec : public Codec
 class ModcallHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_modcall = static_cast<const ModcallMessage &>(f_message);
 
@@ -82,7 +82,7 @@ class ModcallHandler : public PacketHandler
 class ModActionHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_action = static_cast<const ModActionMessage &>(f_message);
 
@@ -121,7 +121,7 @@ class ModActionHandler : public PacketHandler
 class AuthenticateHandler : public PacketHandler
 {
   public:
-    void handle(const Message &f_message, IPacketContext &f_context) const override
+    void handle(const Message &f_message, PacketContext &f_context) const override
     {
         const auto &l_auth = static_cast<const AuthMessage &>(f_message);
         if (l_auth.system_id != f_context.activeAuthSystemId()) {

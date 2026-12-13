@@ -9,8 +9,6 @@ if(NOT TARGET akashi::akashi_pluginapi)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Sql)
     qt_standard_project_setup()
     find_package(akashi CONFIG REQUIRED)
-else()
-    include(${CMAKE_SOURCE_DIR}/cmake/akashiPlugin.cmake)
 endif()
 
 akashi_add_plugin(akashi_modbot

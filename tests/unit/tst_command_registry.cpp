@@ -1,14 +1,14 @@
 // AI-generated: written by Claude.
-#include "core/command_context.h"
+#include "akashi/command_context.h"
+#include "akashi/command_spec.h"
 #include "core/command_registry.h"
-#include "core/command_spec.h"
 #include "core/permission_registry.h"
 
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
-using akashi::ACLRole;
+using akashi::AclRole;
 
 namespace tests {
 namespace unittests {
@@ -187,7 +187,7 @@ void tst_CommandRegistry::commandNamesList()
 
 void tst_CommandRegistry::aclRoleStringCanPerform()
 {
-    ACLRole l_role;
+    AclRole l_role;
     l_role.setPermission(QStringLiteral("kick"), true);
     l_role.setPermission(QStringLiteral("ban"), true);
 
@@ -200,7 +200,7 @@ void tst_CommandRegistry::aclRoleStringCanPerform()
 
 void tst_CommandRegistry::aclRoleSuperWildcard()
 {
-    ACLRole l_role;
+    AclRole l_role;
     l_role.setPermission(QStringLiteral("super"), true);
 
     QVERIFY(l_role.canPerform(QStringLiteral("kick")));
@@ -210,7 +210,7 @@ void tst_CommandRegistry::aclRoleSuperWildcard()
 
 void tst_CommandRegistry::aclRoleEmptyIsNone()
 {
-    ACLRole l_role;
+    AclRole l_role;
     QVERIFY(l_role.canPerform(QStringLiteral("none")));
     QVERIFY(l_role.canPerform(QStringLiteral("")));
     QVERIFY(!l_role.canPerform(QStringLiteral("kick")));

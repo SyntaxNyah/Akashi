@@ -1,11 +1,11 @@
 #include "commands/music_commands.h"
 
+#include "akashi/command_context.h"
+#include "akashi/command_spec.h"
 #include "akashi/permissions.h"
 #include "commands/moderation_commands.h"
 #include "core/client_session.h"
-#include "core/command_context.h"
 #include "core/command_registry.h"
-#include "core/command_spec.h"
 #include "core/server_context.h"
 #include "world/area.h"
 #include "world/jukebox.h"

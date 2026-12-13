@@ -1,5 +1,9 @@
 #pragma once
 
+// Server internals: this can change with any server build. A plugin that
+// includes it lists "internals" in its plugin.json and is rebuilt with every
+// server.
+
 #include "akashi/service.h"
 #include "akashi_core_export.h"
 #include "world/area.h"
@@ -25,7 +29,7 @@ class ServiceRegistry;
 // packets and area-update broadcasts are the server's business; it listens
 // to areaBuilt() and applies the id mappings the reshaping methods return.
 // Registered as "akashi.world" so plugins can read and tune area state.
-class AKASHI_CORE_EXPORT World : public QObject, public IService
+class AKASHI_CORE_EXPORT World : public QObject, public Service
 {
     Q_OBJECT
 

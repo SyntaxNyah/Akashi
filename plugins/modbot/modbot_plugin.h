@@ -3,19 +3,7 @@
 #include "akashi/plugin.h"
 #include "modbot_rules.h"
 
-#include <QObject>
-#include <QtPlugin>
-
 #include <memory>
-
-namespace akashi {
-class ConfigStore;
-class LogService;
-class ModerationService;
-class PlayerDirectory;
-struct RuleContext;
-struct TextFilterContext;
-} // namespace akashi
 
 namespace akashi::modbot {
 class Worker;
@@ -23,20 +11,19 @@ class Worker;
 
 // The automated moderator: a fast pre-echo screen on the main loop, deep
 // analysis on its own worker thread behind a bounded queue, and verdicts
-// that act through the same sanction store and ACL roles as human
-// moderators. See docs at the roadmap's modbot design tenant.
-class ModbotPlugin : public QObject, public akashi::IPlugin
+// that act as the server itself: no role or permission limits it.
+class ModbotPlugin : public QObject, public akashi::Plugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID AkashiPlugin_iid FILE "plugin.json")
-    Q_INTERFACES(akashi::IPlugin)
+    Q_INTERFACES(akashi::Plugin)
 
   public:
-    QString id() const override;
-    akashi::ServiceVersion pluginVersion() const override;
+    ModbotPlugin();
+    ~ModbotPlugin() override;
 
-    bool load(akashi::ServiceRegistry &services) override;
-    void shutdown(akashi::ServiceRegistry &services) override;
+    bool start(akashi::PluginContext &f_context) override;
+    void stop() override;
 
   private Q_SLOTS:
     void onVerdict(const akashi::modbot::Verdict &f_verdict);
@@ -58,12 +45,9 @@ class ModbotPlugin : public QObject, public akashi::IPlugin
     void logAction(const QString &f_ipid, const QString &f_text);
 
     akashi::modbot::Config m_rules_config;
-    QString m_acl_role;
     bool m_notify_moderators = true;
     bool m_exempt_authenticated = true;
 
-    std::shared_ptr<akashi::PlayerDirectory> m_players;
-    std::shared_ptr<akashi::ModerationService> m_moderation;
-    std::shared_ptr<akashi::LogService> m_log;
+    akashi::PluginContext *m_context = nullptr;
     std::unique_ptr<akashi::modbot::Worker> m_worker;
 };

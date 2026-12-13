@@ -1,8 +1,8 @@
 #include "core/permission_registry.h"
 
 #include "akashi/logging_categories.h"
-#include "akashi/thread_assert.h"
 #include "core/json_settings.h"
+#include "shared/thread_assert.h"
 
 #include <QDebug>
 #include <QSettings>
@@ -69,7 +69,15 @@ bool PermissionRegistry::registerPermission(const PermissionInfo &f_info, const 
     return true;
 }
 
-QStringList PermissionRegistry::unregisterAllPermissions(const QString &f_owner_id)
+void PermissionRegistry::unregisterAll(const QString &f_owner_id)
+{
+    unregisterPermissions(f_owner_id);
+    removeGrantsByOwner(f_owner_id);
+    unregisterGrantSources(f_owner_id);
+    unregisterSanctionMasks(f_owner_id);
+}
+
+QStringList PermissionRegistry::unregisterPermissions(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
     const QStringList l_dropped = permissionsOwnedBy(f_owner_id);
@@ -282,7 +290,7 @@ bool PermissionRegistry::setSourceInterests(const QString &f_source_id, const QS
     return false;
 }
 
-void PermissionRegistry::unregisterAllGrantSources(const QString &f_owner_id)
+void PermissionRegistry::unregisterGrantSources(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
     m_sources.removeIf([&f_owner_id](const SourceEntry &e) {
@@ -311,7 +319,7 @@ bool PermissionRegistry::registerSanctionMask(const QString &f_sanction_id, cons
     return true;
 }
 
-void PermissionRegistry::unregisterAllSanctionMasks(const QString &f_owner_id)
+void PermissionRegistry::unregisterSanctionMasks(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
     for (auto it = m_sanction_masks.begin(); it != m_sanction_masks.end();) {
@@ -477,24 +485,24 @@ Resolution PermissionRegistry::resolveInternal(const PermissionQuery &f_query, M
     return l_resolution;
 }
 
-const QString ACLRolesHandler::NONE_ID = "NONE";
+const QString AclRolesHandler::NONE_ID = "NONE";
 
-const QString ACLRolesHandler::SUPER_ID = "SUPER";
+const QString AclRolesHandler::SUPER_ID = "SUPER";
 
 // QStringLiteral instead of permission::super: the initialization order of
 // this static against the header's inline permission ids is not guaranteed.
-const QHash<QString, ACLRole> ACLRolesHandler::readonly_roles{
-    {ACLRolesHandler::NONE_ID, ACLRole()},
-    {ACLRolesHandler::SUPER_ID, ACLRole({QStringLiteral("super")})},
+const QHash<QString, AclRole> AclRolesHandler::readonly_roles{
+    {AclRolesHandler::NONE_ID, AclRole()},
+    {AclRolesHandler::SUPER_ID, AclRole({QStringLiteral("super")})},
 };
 
-ACLRole::ACLRole() {}
+AclRole::AclRole() {}
 
-ACLRole::ACLRole(const QSet<QString> &f_permissions) :
+AclRole::AclRole(const QSet<QString> &f_permissions) :
     m_permissions(f_permissions)
 {}
 
-bool ACLRole::canPerform(const QString &f_permission) const
+bool AclRole::canPerform(const QString &f_permission) const
 {
     if (f_permission.isEmpty() || f_permission == permission::none) {
         return true;
@@ -505,7 +513,7 @@ bool ACLRole::canPerform(const QString &f_permission) const
     return m_permissions.contains(f_permission);
 }
 
-void ACLRole::setPermission(const QString &f_permission, bool f_mode)
+void AclRole::setPermission(const QString &f_permission, bool f_mode)
 {
     if (f_mode) {
         m_permissions.insert(f_permission);
@@ -515,32 +523,32 @@ void ACLRole::setPermission(const QString &f_permission, bool f_mode)
     }
 }
 
-const QSet<QString> &ACLRole::permissions() const
+const QSet<QString> &AclRole::permissions() const
 {
     return m_permissions;
 }
 
-ACLRolesHandler::ACLRolesHandler(QObject *parent) :
+AclRolesHandler::AclRolesHandler(QObject *parent) :
     QObject(parent)
 {}
 
-ACLRolesHandler::~ACLRolesHandler() {}
+AclRolesHandler::~AclRolesHandler() {}
 
-bool ACLRolesHandler::roleExists(const QString &f_id) const
+bool AclRolesHandler::roleExists(const QString &f_id) const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     const QString l_id = f_id.toUpper();
     return readonly_roles.contains(l_id) || m_roles.contains(l_id);
 }
 
-ACLRole ACLRolesHandler::roleById(const QString &f_id) const
+AclRole AclRolesHandler::roleById(const QString &f_id) const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     const QString l_id = f_id.toUpper();
     return readonly_roles.contains(l_id) ? readonly_roles.value(l_id) : m_roles.value(l_id);
 }
 
-bool ACLRolesHandler::insertRole(QString f_id, ACLRole f_role)
+bool AclRolesHandler::insertRole(QString f_id, AclRole f_role)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     f_id = f_id.toUpper();
@@ -551,7 +559,7 @@ bool ACLRolesHandler::insertRole(QString f_id, ACLRole f_role)
     return true;
 }
 
-bool ACLRolesHandler::removeRole(QString f_id)
+bool AclRolesHandler::removeRole(QString f_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     f_id = f_id.toUpper();
@@ -565,13 +573,13 @@ bool ACLRolesHandler::removeRole(QString f_id)
     return true;
 }
 
-void ACLRolesHandler::clearRoles()
+void AclRolesHandler::clearRoles()
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     m_roles.clear();
 }
 
-QString ACLRolesHandler::groupKey(const QString &f_reference)
+QString AclRolesHandler::groupKey(const QString &f_reference)
 {
     QString l_key = f_reference.toLower();
     if (l_key.startsWith(QLatin1Char('@'))) {
@@ -580,19 +588,19 @@ QString ACLRolesHandler::groupKey(const QString &f_reference)
     return l_key;
 }
 
-bool ACLRolesHandler::groupExists(const QString &f_reference) const
+bool AclRolesHandler::groupExists(const QString &f_reference) const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     return m_groups.contains(groupKey(f_reference));
 }
 
-QStringList ACLRolesHandler::groupMembers(const QString &f_reference) const
+QStringList AclRolesHandler::groupMembers(const QString &f_reference) const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     return m_groups.value(groupKey(f_reference));
 }
 
-QStringList ACLRolesHandler::roleIds() const
+QStringList AclRolesHandler::roleIds() const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     QStringList l_ids = m_roles.keys();
@@ -601,7 +609,7 @@ QStringList ACLRolesHandler::roleIds() const
     return l_ids;
 }
 
-QStringList ACLRolesHandler::groupNames() const
+QStringList AclRolesHandler::groupNames() const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     QStringList l_names = m_groups.keys();
@@ -609,7 +617,7 @@ QStringList ACLRolesHandler::groupNames() const
     return l_names;
 }
 
-std::optional<QStringList> ACLRolesHandler::everyoneBaseline() const
+std::optional<QStringList> AclRolesHandler::everyoneBaseline() const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     return m_everyone;
@@ -658,7 +666,7 @@ static QStringList expandGroup(const QString &f_name, const QHash<QString, QStri
     return l_members;
 }
 
-bool ACLRolesHandler::loadFile(QString f_file_name)
+bool AclRolesHandler::loadFile(QString f_file_name)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     // JSON files use the custom format, anything else stays INI.
@@ -741,7 +749,7 @@ bool ACLRolesHandler::loadFile(QString f_file_name)
         }
         l_role_records.append(l_upper_group);
 
-        ACLRole l_role;
+        AclRole l_role;
         const QStringList l_keys = l_settings.childKeys();
         for (const QString &i_key : l_keys) {
             if (!l_settings.value(i_key).toBool()) {
@@ -774,7 +782,7 @@ bool ACLRolesHandler::loadFile(QString f_file_name)
     return true;
 }
 
-bool ACLRolesHandler::saveFile(QString f_file_name)
+bool AclRolesHandler::saveFile(QString f_file_name)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     // JSON files use the custom format, anything else stays INI.
@@ -791,7 +799,7 @@ bool ACLRolesHandler::saveFile(QString f_file_name)
             continue;
         }
 
-        const ACLRole i_role = m_roles.value(l_upper_role_id);
+        const AclRole i_role = m_roles.value(l_upper_role_id);
         l_settings.beginGroup(l_upper_role_id);
         if (i_role.canPerform(permission::super)) {
             l_settings.setValue(permission::super, true);
@@ -827,7 +835,7 @@ bool ACLRolesHandler::saveFile(QString f_file_name)
     return true;
 }
 
-bool ACLRolesHandler::checkSettingsStatus(QSettings *f_settings)
+bool AclRolesHandler::checkSettingsStatus(QSettings *f_settings)
 {
     if (f_settings->status() != QSettings::NoError) {
         switch (f_settings->status()) {

@@ -1,31 +1,21 @@
 #include "core/plugin_manager.h"
 
-#include "akashi/config_store.h"
 #include "akashi/logging_categories.h"
 #include "akashi/plugin.h"
-#include "akashi/scheduler.h"
-#include "akashi/script_plugin_host.h"
-#include "akashi/service_registry.h"
-#include "core/authenticator_registry.h"
-#include "core/command_registry.h"
-#include "core/console_menu.h"
-#include "core/log_service.h"
-#include "core/permission_registry.h"
-#include "core/text_filter_registry.h"
-#include "proto/packet_service.h"
-#include "world/rule_registry.h"
+#include "akashi/script_host.h"
+#include "core/config_store.h"
+#include "core/service_registry.h"
 
-#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
 #include <QPluginLoader>
+#include <QRegularExpression>
 #include <QTimer>
 #include <QUuid>
 
@@ -58,43 +48,13 @@ static const void *moduleOf(const void *f_address)
 
 // Reads the plugin.json a native library carries. No id means the file is
 // not an akashi plugin.
-static std::optional<PluginInfo> readNativeManifest(const QPluginLoader &f_loader, const QString &f_file_path)
+static std::optional<PluginInfo> readNativeInfo(const QPluginLoader &f_loader, const QString &f_file_path)
 {
-    const QJsonObject l_md = f_loader.metaData().value(QStringLiteral("MetaData")).toObject();
-
-    PluginInfo l_info;
-    l_info.id = l_md.value(QStringLiteral("id")).toString();
-    if (l_info.id.isEmpty()) {
+    const QJsonObject l_fields = f_loader.metaData().value(QStringLiteral("MetaData")).toObject();
+    if (l_fields.value(QStringLiteral("id")).toString().isEmpty()) {
         return std::nullopt;
     }
-    l_info.file_path = f_file_path;
-
-    const QJsonObject l_ver_obj = l_md.value(QStringLiteral("version")).toObject();
-    if (!l_ver_obj.isEmpty()) {
-        l_info.version = {l_ver_obj.value(QStringLiteral("major")).toInt(1),
-                          l_ver_obj.value(QStringLiteral("minor")).toInt(0),
-                          l_ver_obj.value(QStringLiteral("patch")).toInt(0)};
-    }
-    else {
-        const QString l_ver_str = l_md.value(QStringLiteral("version")).toString();
-        if (!l_ver_str.isEmpty()) {
-            const QStringList l_parts = l_ver_str.split(QLatin1Char('.'));
-            l_info.version = {l_parts.value(0).toInt(),
-                              l_parts.value(1).toInt(),
-                              l_parts.value(2).toInt()};
-        }
-    }
-
-    const QJsonArray l_deps = l_md.value(QStringLiteral("dependencies")).toArray();
-    for (const auto &l_val : l_deps)
-        l_info.dependencies.append(l_val.toString());
-
-    const QJsonArray l_svcs = l_md.value(QStringLiteral("services")).toArray();
-    for (const auto &l_val : l_svcs)
-        l_info.services.append(l_val.toString());
-
-    l_info.about = l_md.value(QStringLiteral("about")).toString();
-    return l_info;
+    return readPluginFields(l_fields, f_file_path);
 }
 
 PluginManager::PluginManager(ServiceRegistry *f_services, const QString &f_plugin_dir,
@@ -111,221 +71,418 @@ PluginManager::~PluginManager()
 
 QString PluginManager::serviceId() const { return QStringLiteral("akashi.plugins"); }
 ServiceVersion PluginManager::serviceVersion() const { return {1, 0, 0}; }
+QString PluginManager::lastError() const { return m_last_error; }
+ScriptHostRegistry &PluginManager::scriptHosts() { return m_script_hosts; }
 
-bool PluginManager::startPlugins(const QStringList &f_allowlist)
+// --- Finding plugins ---
+
+void PluginManager::startPlugins(const QStringList &f_allowlist)
 {
     m_allowlist = f_allowlist;
-    if (!discover(f_allowlist))
-        return false;
-
-    m_load_order = topologicalSort();
-    if (m_load_order.isEmpty() && !m_plugins.isEmpty())
-        return false;
-
-    for (const QString &l_id : std::as_const(m_load_order)) {
-        auto it = m_plugins.find(l_id);
-        if (it == m_plugins.end())
-            continue;
-
-        PluginEntry &l_entry = it.value();
-
-        if (!validateServices(l_entry.info)) {
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "skipped: required service not available";
-            l_entry.info.state = PluginInfo::State::Failed;
-            continue;
-        }
-
-        // Time from mapping the binary through the plugin's own load() -
-        // where a heavy plugin (an embedded interpreter, say) pays.
-        l_entry.info.boot_ms = 0;
-        QElapsedTimer l_load_timer;
-        l_load_timer.start();
-
-        l_entry.loader = openCopy(l_entry.info.file_path);
-        QObject *l_obj = l_entry.loader->instance();
-        if (!l_obj) {
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "failed to load:" << l_entry.loader->errorString();
-            stopNative(l_entry, false);
-            l_entry.info.state = PluginInfo::State::Failed;
-            continue;
-        }
-
-        l_entry.instance = qobject_cast<IPlugin *>(l_obj);
-        if (!l_entry.instance) {
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "does not implement IPlugin (IID mismatch)";
-            stopNative(l_entry, false);
-            l_entry.info.state = PluginInfo::State::Failed;
-            continue;
-        }
-
-        if (!l_entry.instance->load(*m_services)) {
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "load() returned false";
-            stopNative(l_entry, false);
-            l_entry.info.state = PluginInfo::State::Failed;
-            continue;
-        }
-
-        l_entry.info.boot_ms += l_load_timer.elapsed();
-        l_entry.info.state = PluginInfo::State::Loaded;
-        qCInfo(akashiPlugins).noquote() << "Loaded" << l_id << "v" + l_entry.info.version.toString();
-    }
-
-    for (const QString &l_id : std::as_const(m_load_order)) {
-        auto it = m_plugins.find(l_id);
-        if (it == m_plugins.end())
-            continue;
-        PluginEntry &l_entry = it.value();
-        if (l_entry.info.state != PluginInfo::State::Loaded)
-            continue;
-
-        QElapsedTimer l_init_timer;
-        l_init_timer.start();
-        if (!l_entry.instance->init(*m_services)) {
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "init() returned false";
-            stopNative(l_entry);
-            l_entry.info.state = PluginInfo::State::Failed;
-            continue;
-        }
-
-        l_entry.info.boot_ms += l_init_timer.elapsed();
-        l_entry.info.state = PluginInfo::State::Initialized;
-    }
-
-    for (const QString &l_id : std::as_const(m_load_order)) {
-        auto it = m_plugins.find(l_id);
-        if (it == m_plugins.end())
-            continue;
-        PluginEntry &l_entry = it.value();
-        if (l_entry.info.state != PluginInfo::State::Initialized)
-            continue;
-
-        QElapsedTimer l_start_timer;
-        l_start_timer.start();
-        l_entry.instance->started(*m_services);
-        l_entry.info.boot_ms += l_start_timer.elapsed();
-        l_entry.info.state = PluginInfo::State::Started;
-        qCInfo(akashiPlugins).noquote() << "Started" << l_id << "v" + l_entry.info.version.toString()
-                                        << "(booted in" << l_entry.info.boot_ms << "ms)";
-    }
-
-    // The hosts are running now, so they can find their plugin files.
-    discoverFromScriptHosts();
-    loadDiscoveredScripts();
-
+    findNativePlugins();
+    findScripts();
+    startAllReady();
     reportBootTimes();
+}
+
+void PluginManager::findNativePlugins()
+{
+    const QDir l_dir(m_plugin_dir);
+    if (!l_dir.exists()) {
+        qCInfo(akashiPlugins).noquote() << "Plugin directory does not exist:" << m_plugin_dir;
+        return;
+    }
+
+#ifdef Q_OS_WIN
+    const QStringList l_filters{QStringLiteral("*.dll")};
+#elif defined(Q_OS_MACOS)
+    const QStringList l_filters{QStringLiteral("*.dylib")};
+#else
+    const QStringList l_filters{QStringLiteral("*.so")};
+#endif
+    const QStringList l_files = l_dir.entryList(l_filters, QDir::Files);
+    for (const QString &l_file : l_files) {
+        const QString l_path = l_dir.absoluteFilePath(l_file);
+        const auto l_info = readNativeInfo(QPluginLoader(l_path), l_path);
+        if (!l_info) {
+            qCWarning(akashiPlugins) << "No plugin id in the metadata of" << l_file;
+            continue;
+        }
+        if (m_plugins.contains(l_info->id)) {
+            qCWarning(akashiPlugins) << "Duplicate plugin id" << l_info->id << "in" << l_file;
+            continue;
+        }
+        addFound(*l_info);
+    }
+}
+
+// Asks every running script host for its plugins. Ids already known are
+// left alone, so this can run again whenever a host starts.
+void PluginManager::findScripts()
+{
+    const QList<ScriptHost *> l_hosts = m_script_hosts.hosts();
+    for (ScriptHost *l_host : l_hosts) {
+        const QList<PluginInfo> l_found = l_host->findPlugins(m_plugin_dir);
+        for (PluginInfo l_info : l_found) {
+            if (!m_plugins.contains(l_info.id)) {
+                l_info.runtime = l_host->runtime();
+                addFound(l_info);
+            }
+        }
+    }
+}
+
+void PluginManager::addFound(const PluginInfo &f_info)
+{
+    if (!m_allowlist.isEmpty() && !m_allowlist.contains(f_info.id)) {
+        qCInfo(akashiPlugins).noquote() << "Plugin" << f_info.id << "not in allowlist, skipping";
+        return;
+    }
+    m_plugins[f_info.id].info = f_info;
+    qCInfo(akashiPlugins).noquote() << "Found" << f_info.id << "v" + f_info.version.toString();
+}
+
+// --- Checks ---
+
+// What is wrong with a declaration, or nothing.
+QString PluginManager::problemWith(const PluginInfo &f_info) const
+{
+    // The id names the plugin's folder and files, and marks what belongs to
+    // it. The server marks its own things with the reserved words, and would
+    // lose them when a plugin of that name stops.
+    static const QRegularExpression s_id(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]*$"));
+    static const QStringList s_reserved = {QStringLiteral("core"), QStringLiteral("config"), QStringLiteral("roles"),
+                                           QStringLiteral("command"), QStringLiteral("baseline")};
+    if (!s_id.match(f_info.id).hasMatch()) {
+        return QStringLiteral("its id may only have letters, digits, dots, dashes and underscores");
+    }
+    if (s_reserved.contains(f_info.id)) {
+        return QStringLiteral("its id is a word the server uses itself");
+    }
+    const QStringList l_features = PluginContext::features();
+    for (const QString &l_feature : f_info.uses) {
+        if (!l_features.contains(l_feature)) {
+            return QStringLiteral("its \"uses\" list has \"%1\", which this server does not know. Known are %2").arg(l_feature, l_features.join(QStringLiteral(", ")));
+        }
+    }
+    for (const auto &[l_id, l_entry] : m_plugins) {
+        if (l_id == f_info.id || !l_entry.isRunning()) {
+            continue;
+        }
+        for (const QString &l_offer : f_info.offers) {
+            if (l_entry.info.provides(l_offer)) {
+                return QStringLiteral("it offers %1, which %2 already provides").arg(l_offer, l_id);
+            }
+        }
+    }
+    return {};
+}
+
+// Whether a native library was built for this server, judged by what it
+// carries in its file - none of its code has run yet.
+QString PluginManager::problemWithInterface(const QJsonObject &f_meta_data, const PluginInfo &f_info) const
+{
+    const QString l_interface = f_meta_data.value(QStringLiteral("IID")).toString();
+    if (l_interface != QLatin1String(AkashiPlugin_iid) && !consumerOf(l_interface)) {
+        const QString l_version = l_interface.section(QLatin1Char('/'), 1);
+        if (l_version != QLatin1String(AKASHI_SDK_VERSION)) {
+            return QStringLiteral("it was built for plugin SDK %1 and this server has %2; rebuild it").arg(l_version, QStringLiteral(AKASHI_SDK_VERSION));
+        }
+        return QStringLiteral("this server has no use for plugins of the kind %1").arg(l_interface);
+    }
+    if (f_info.uses.contains(QStringLiteral("internals"))) {
+        const QString l_headers = f_meta_data.value(QStringLiteral("akashi_headers")).toArray().at(0).toString();
+        if (l_headers != QLatin1String(AKASHI_HEADERS_HASH)) {
+            return QStringLiteral("it uses the server's internals and was built against another version of them; rebuild it");
+        }
+    }
+    return {};
+}
+
+PluginConsumer *PluginManager::consumerOf(const QString &f_interface) const
+{
+    if (m_script_hosts.pluginInterface() == f_interface) {
+        return const_cast<ScriptHostRegistry *>(&m_script_hosts);
+    }
+    const QStringList l_service_ids = m_services->serviceIds();
+    for (const QString &l_id : l_service_ids) {
+        const auto l_consumer = m_services->resolve<PluginConsumer>(l_id);
+        if (l_consumer && l_consumer->pluginInterface() == f_interface) {
+            return l_consumer.get();
+        }
+    }
+    return nullptr;
+}
+
+// The plugin that provides something, a running one if there is any.
+QString PluginManager::providerOf(const QString &f_need) const
+{
+    QString l_found;
+    for (const auto &[l_id, l_entry] : m_plugins) {
+        if (l_entry.info.provides(f_need) && (l_found.isEmpty() || l_entry.isRunning())) {
+            l_found = l_id;
+        }
+    }
+    return l_found;
+}
+
+// The first thing the plugin needs that is not running, or nothing.
+QString PluginManager::unmetNeed(const PluginInfo &f_info) const
+{
+    for (const QString &l_need : f_info.needs) {
+        const auto l_provider = m_plugins.find(providerOf(l_need));
+        if (l_provider != m_plugins.end() && l_provider->second.isRunning()) {
+            continue;
+        }
+        // A host can also be there without a plugin.
+        if (f_info.isScript() && l_need == QStringLiteral("script-host.") + f_info.runtime && m_script_hosts.hostFor(f_info.runtime)) {
+            continue;
+        }
+        return l_need;
+    }
+    return {};
+}
+
+// --- Starting ---
+
+QStringList PluginManager::waitingPlugins() const
+{
+    QStringList l_ids;
+    for (const auto &[l_id, l_entry] : m_plugins) {
+        if (l_entry.info.state == PluginInfo::State::Stopped) {
+            l_ids.append(l_id);
+        }
+    }
+    return l_ids;
+}
+
+// Starts whatever has everything it needs, until nothing moves anymore, and
+// fails what is left with the reason.
+void PluginManager::startAllReady()
+{
+    for (bool l_moved = true; l_moved;) {
+        l_moved = false;
+        const QStringList l_ids = waitingPlugins();
+        for (const QString &l_id : l_ids) {
+            PluginEntry &l_entry = m_plugins.at(l_id);
+            if (!unmetNeed(l_entry.info).isEmpty()) {
+                continue;
+            }
+            l_moved = true;
+            if (l_entry.info.isScript()) {
+                startScript(l_entry);
+                continue;
+            }
+            QString l_error;
+            PluginInfo l_info;
+            QPluginLoader *l_loader = openNative(l_entry.info, l_info, l_error);
+            if (!l_loader) {
+                markFailed(l_entry, l_error);
+                continue;
+            }
+            l_entry.info = l_info;
+            if (startNative(l_entry, l_loader)) {
+                findScripts();
+            }
+        }
+    }
+
+    // What is missing or failed takes down whoever needs it, and no more.
+    for (bool l_moved = true; l_moved;) {
+        l_moved = false;
+        const QStringList l_ids = waitingPlugins();
+        for (const QString &l_id : l_ids) {
+            PluginEntry &l_entry = m_plugins.at(l_id);
+            const QString l_need = unmetNeed(l_entry.info);
+            const QString l_provider = providerOf(l_need);
+            if (l_provider.isEmpty()) {
+                markFailed(l_entry, QStringLiteral("it needs %1, which no plugin here provides").arg(l_need));
+                l_moved = true;
+            }
+            else if (m_plugins.at(l_provider).info.state == PluginInfo::State::Failed) {
+                markFailed(l_entry, QStringLiteral("it needs %1, which failed").arg(l_provider));
+                l_moved = true;
+            }
+        }
+    }
+
+    // Only plugins that wait for each other are left.
+    const QStringList l_ids = waitingPlugins();
+    QHash<QString, QString> l_circles;
+    for (const QString &l_id : l_ids) {
+        l_circles.insert(l_id, circleFrom(l_id));
+    }
+    for (const QString &l_id : l_ids) {
+        markFailed(m_plugins.at(l_id), QStringLiteral("its needs go in a circle: ") + l_circles.value(l_id));
+    }
+}
+
+// Follows the first unmet need of each plugin until one shows up again.
+QString PluginManager::circleFrom(const QString &f_id) const
+{
+    QStringList l_path{f_id};
+    while (true) {
+        const QString l_next = providerOf(unmetNeed(m_plugins.at(l_path.last()).info));
+        const bool l_closed = l_path.contains(l_next);
+        l_path.append(l_next);
+        if (l_closed) {
+            return l_path.join(QStringLiteral(" -> "));
+        }
+    }
+}
+
+bool PluginManager::loadPlugin(const QString &f_id)
+{
+    const auto l_it = m_plugins.find(f_id);
+    if (l_it == m_plugins.end()) {
+        return refuse(f_id, QStringLiteral("there is no plugin with that id"));
+    }
+    PluginEntry &l_entry = l_it->second;
+    if (l_entry.isRunning()) {
+        return refuse(f_id, QStringLiteral("it is already running"));
+    }
+
+    if (l_entry.info.isScript()) {
+        if (!refreshScript(l_entry)) {
+            return false;
+        }
+        const QString l_need = unmetNeed(l_entry.info);
+        if (!l_need.isEmpty()) {
+            return markFailed(l_entry, QStringLiteral("it needs %1, which is not running").arg(l_need));
+        }
+        if (!startScript(l_entry)) {
+            return false;
+        }
+    }
+    else {
+        QString l_error;
+        PluginInfo l_info;
+        QPluginLoader *l_loader = openNative(l_entry.info, l_info, l_error);
+        if (!l_loader) {
+            return markFailed(l_entry, l_error);
+        }
+        l_entry.info = l_info;
+        if (!startNative(l_entry, l_loader)) {
+            return false;
+        }
+        // A script host's plugins show up now and start with /plugin load.
+        findScripts();
+    }
+    Q_EMIT pluginLoaded(f_id);
     return true;
 }
 
-// Asks every registered script host to scan the plugin directory and files
-// the reported manifests as discovered plugins. Safe to run repeatedly;
-// known ids are left alone.
-void PluginManager::discoverFromScriptHosts()
+// Reads a script's header again; its file may have changed. The id stays
+// what it was found under.
+bool PluginManager::refreshScript(PluginEntry &f_entry)
 {
-    const QStringList l_service_ids = m_services->serviceIds();
-    for (const QString &l_service_id : l_service_ids) {
-        if (!l_service_id.startsWith(QStringLiteral("akashi.script-host."))) {
-            continue;
-        }
-        auto l_host = m_services->resolve<IScriptPluginHost>(l_service_id);
-        if (!l_host) {
-            continue;
-        }
-
-        const QList<PluginInfo> l_manifests = l_host->discoverScriptPlugins(m_plugin_dir);
-        for (const PluginInfo &l_manifest : l_manifests) {
-            if (m_plugins.contains(l_manifest.id)) {
-                continue;
-            }
-            if (!m_allowlist.isEmpty() && !m_allowlist.contains(l_manifest.id)) {
-                qCInfo(akashiPlugins).noquote() << "Plugin" << l_manifest.id << "not in allowlist, skipping";
-                continue;
-            }
-
-            PluginEntry l_entry;
-            l_entry.info = l_manifest;
-            if (l_entry.info.runtime.isEmpty()) {
-                l_entry.info.runtime = l_host->runtime();
-            }
-            m_plugins.insert(l_manifest.id, l_entry);
-            qCInfo(akashiPlugins).noquote() << "Discovered" << l_manifest.id << "v" + l_manifest.version.toString() << "(" + l_entry.info.runtime + ")";
-        }
+    const QString l_id = f_entry.info.id;
+    const QString l_runtime = f_entry.info.runtime;
+    ScriptHost *l_host = m_script_hosts.hostFor(l_runtime);
+    if (!l_host) {
+        return markFailed(f_entry, QStringLiteral("no running plugin understands %1 scripts").arg(l_runtime));
     }
+    const QList<PluginInfo> l_found = l_host->findPlugins(m_plugin_dir);
+    const auto l_info = std::find_if(l_found.cbegin(), l_found.cend(), [&l_id](const PluginInfo &f_info) { return f_info.id == l_id; });
+    if (l_info == l_found.cend()) {
+        return markFailed(f_entry, QStringLiteral("its file is gone or has no readable header"));
+    }
+    f_entry.info = *l_info;
+    f_entry.info.runtime = l_runtime;
+    return true;
 }
 
-// Loads discovered script plugins in dependency order: whoever's
-// dependencies are all running loads, until nothing moves anymore.
-void PluginManager::loadDiscoveredScripts()
+bool PluginManager::startScript(PluginEntry &f_entry)
 {
-    bool l_progress = true;
-    while (l_progress) {
-        l_progress = false;
-        const QStringList l_ids = m_plugins.keys();
-        for (const QString &l_id : l_ids) {
-            PluginEntry &l_entry = m_plugins[l_id];
-            if (!l_entry.isScript() || l_entry.info.state != PluginInfo::State::Discovered) {
-                continue;
-            }
-            bool l_ready = true;
-            for (const QString &l_dep : l_entry.info.dependencies) {
-                auto dep_it = m_plugins.constFind(l_dep);
-                if (dep_it == m_plugins.constEnd() || dep_it.value().info.state != PluginInfo::State::Started) {
-                    l_ready = false;
-                    break;
-                }
-            }
-            if (!l_ready) {
-                continue;
-            }
-            if (loadPlugin(l_id)) {
-                l_progress = true;
-            }
-            else {
-                l_entry.info.state = PluginInfo::State::Failed;
-            }
-        }
+    const QString l_problem = problemWith(f_entry.info);
+    if (!l_problem.isEmpty()) {
+        return markFailed(f_entry, l_problem);
+    }
+    ScriptHost *l_host = m_script_hosts.hostFor(f_entry.info.runtime);
+    if (!l_host) {
+        return markFailed(f_entry, QStringLiteral("no running plugin understands %1 scripts").arg(f_entry.info.runtime));
     }
 
-    for (auto it = m_plugins.cbegin(); it != m_plugins.cend(); ++it) {
-        if (it.value().isScript() && it.value().info.state == PluginInfo::State::Discovered) {
-            qCWarning(akashiPlugins) << "Script plugin" << it.key() << "not started: dependencies missing or not running";
-        }
+    QElapsedTimer l_boot_timer;
+    l_boot_timer.start();
+    f_entry.context = std::make_unique<PluginContext>(m_services, f_entry.info);
+    if (!l_host->startPlugin(*f_entry.context, f_entry.info.entry_path)) {
+        removeRegistrations(f_entry.info.id);
+        l_host->stopPlugin(f_entry.info.id);
+        f_entry.context.reset();
+        return markFailed(f_entry, QStringLiteral("its script did not start; the server log has the error"));
     }
+    markStarted(f_entry, l_boot_timer.elapsed());
+    return true;
 }
+
+// Takes a native plugin from an opened library to running. On failure
+// everything it added is gone again.
+bool PluginManager::startNative(PluginEntry &f_entry, QPluginLoader *f_loader)
+{
+    QElapsedTimer l_boot_timer;
+    l_boot_timer.start();
+
+    f_entry.loader = f_loader;
+    f_entry.instance = f_loader->instance();
+    if (!f_entry.instance) {
+        const QString l_error = f_loader->errorString();
+        stopNative(f_entry, false);
+        return markFailed(f_entry, l_error);
+    }
+    f_entry.context = std::make_unique<PluginContext>(m_services, f_entry.info);
+
+    bool l_started = false;
+    if (auto *l_plugin = qobject_cast<Plugin *>(f_entry.instance)) {
+        l_started = l_plugin->start(*f_entry.context);
+    }
+    else {
+        f_entry.consumer = consumerOf(f_loader->metaData().value(QStringLiteral("IID")).toString());
+        l_started = f_entry.consumer && f_entry.consumer->addPlugin(f_entry.instance, *f_entry.context);
+    }
+    if (!l_started) {
+        stopNative(f_entry, false);
+        return markFailed(f_entry, QStringLiteral("it did not start; the server log may say more"));
+    }
+    markStarted(f_entry, l_boot_timer.elapsed());
+    return true;
+}
+
+void PluginManager::markStarted(PluginEntry &f_entry, qint64 f_boot_ms)
+{
+    f_entry.info.boot_ms = f_boot_ms;
+    f_entry.info.state = PluginInfo::State::Started;
+    f_entry.info.error.clear();
+    m_start_order.append(f_entry.info.id);
+    qCInfo(akashiPlugins).noquote() << "Started" << f_entry.info.id << "v" + f_entry.info.version.toString()
+                                    << "in" << f_boot_ms << "ms";
+}
+
+bool PluginManager::markFailed(PluginEntry &f_entry, const QString &f_error)
+{
+    f_entry.info.state = PluginInfo::State::Failed;
+    f_entry.info.error = f_error;
+    m_last_error = f_error;
+    qCWarning(akashiPlugins).noquote() << "Plugin" << f_entry.info.id << "is not running:" << f_error;
+    return false;
+}
+
+// Turns down a request without touching the plugin.
+bool PluginManager::refuse(const QString &f_id, const QString &f_error)
+{
+    m_last_error = f_error;
+    qCWarning(akashiPlugins).noquote() << "Refused for plugin" << f_id + ":" << f_error;
+    return false;
+}
+
+// --- Stopping ---
 
 void PluginManager::shutdownAll()
 {
-    QStringList l_reverse = m_load_order;
-    std::reverse(l_reverse.begin(), l_reverse.end());
-
-    for (const QString &l_id : std::as_const(l_reverse)) {
-        auto it = m_plugins.find(l_id);
-        if (it == m_plugins.end())
-            continue;
-        PluginEntry &l_entry = it.value();
-
-        if (l_entry.isScript()) {
-            if (!l_entry.isActive())
-                continue;
-            // Registrations go first: the applied-rule sweep needs the
-            // plugin's action factories still known, and after the sweep
-            // nothing can call into the interpreter the host closes.
-            cleanupPlugin(l_id);
-            unloadScriptEntry(l_entry);
-            l_entry.info.state = PluginInfo::State::Discovered;
-            qCInfo(akashiPlugins).noquote() << "Unloaded" << l_id;
-            continue;
-        }
-
-        if (!l_entry.instance)
-            continue;
-
-        stopNative(l_entry);
-        l_entry.info.state = PluginInfo::State::Discovered;
-        qCInfo(akashiPlugins).noquote() << "Unloaded" << l_id;
+    while (!m_start_order.isEmpty()) {
+        stopPlugin(m_plugins.at(m_start_order.last()));
     }
-
     m_plugins.clear();
-    m_load_order.clear();
     unloadStopped();
 
     // A library that had to stay in memory keeps its file locked on
@@ -337,132 +494,49 @@ void PluginManager::shutdownAll()
     }
 }
 
-bool PluginManager::loadPlugin(const QString &f_id)
+bool PluginManager::unloadPlugin(const QString &f_id, bool f_cascade)
 {
-    auto it = m_plugins.find(f_id);
-    if (it == m_plugins.end())
-        return false;
-
-    PluginEntry &l_entry = it.value();
-    if (l_entry.isActive())
-        return false;
-
-    // A script plugin's file may have changed since discovery; the host's
-    // fresh manifest decides its dependencies and services. The id stays
-    // what it was discovered under.
-    if (l_entry.isScript()) {
-        auto l_host = m_services->resolve<IScriptPluginHost>(QStringLiteral("akashi.script-host.") + l_entry.info.runtime);
-        if (!l_host) {
-            return false;
-        }
-        const QList<PluginInfo> l_manifests = l_host->discoverScriptPlugins(m_plugin_dir);
-        bool l_found = false;
-        for (const PluginInfo &l_manifest : l_manifests) {
-            if (l_manifest.id != l_entry.info.id) {
-                continue;
-            }
-            l_entry.info.version = l_manifest.version;
-            l_entry.info.entry_path = l_manifest.entry_path;
-            l_entry.info.file_path = l_manifest.file_path;
-            l_entry.info.dependencies = l_manifest.dependencies;
-            l_entry.info.services = l_manifest.services;
-            l_entry.info.about = l_manifest.about;
-            l_found = true;
-            break;
-        }
-        if (!l_found) {
-            qCWarning(akashiPlugins) << "Script plugin" << f_id << "is no longer reported by its host";
-            return false;
-        }
-    }
-    else {
-        PluginInfo l_info;
-        QPluginLoader *l_loader = openUpdate(l_entry.info, l_info);
-        if (!l_loader)
-            return false;
-        l_entry.info = l_info;
-        return startNative(l_entry, l_loader);
+    const auto l_it = m_plugins.find(f_id);
+    if (l_it == m_plugins.end() || !l_it->second.isRunning()) {
+        return refuse(f_id, QStringLiteral("it is not running"));
     }
 
-    if (!validateServices(l_entry.info))
-        return false;
-
-    for (const QString &l_dep : l_entry.info.dependencies) {
-        auto dep_it = m_plugins.find(l_dep);
-        if (dep_it == m_plugins.end() || dep_it.value().info.state != PluginInfo::State::Started)
-            return false;
+    QStringList l_dependents = runningDependentsOf(f_id);
+    if (!l_dependents.isEmpty() && !f_cascade) {
+        return refuse(f_id, QStringLiteral("these need it: ") + l_dependents.join(QStringLiteral(", ")));
     }
-
-    QElapsedTimer l_boot_timer;
-    l_boot_timer.start();
-
-    if (!loadScriptEntry(l_entry))
-        return false;
-    l_entry.info.boot_ms = l_boot_timer.elapsed();
-    l_entry.info.state = PluginInfo::State::Started;
-    if (!m_load_order.contains(f_id))
-        m_load_order.append(f_id);
-    qCInfo(akashiPlugins).noquote() << "Loaded" << f_id << "v" + l_entry.info.version.toString() << "(" + l_entry.info.runtime + ")"
-                                    << "(booted in" << l_entry.info.boot_ms << "ms)";
-    Q_EMIT pluginLoaded(f_id);
+    std::reverse(l_dependents.begin(), l_dependents.end());
+    for (const QString &l_dependent : std::as_const(l_dependents)) {
+        stopPlugin(m_plugins.at(l_dependent));
+    }
+    stopPlugin(l_it->second);
     return true;
 }
 
-// Takes a native plugin from an opened library to running. On failure
-// everything it registered is gone again and the entry reads Failed.
-bool PluginManager::startNative(PluginEntry &f_entry, QPluginLoader *f_loader)
+void PluginManager::stopPlugin(PluginEntry &f_entry)
 {
     const QString l_id = f_entry.info.id;
-    QElapsedTimer l_boot_timer;
-    l_boot_timer.start();
-
-    f_entry.loader = f_loader;
-    f_entry.instance = qobject_cast<IPlugin *>(f_loader->instance());
-    if (!f_entry.instance) {
-        qCWarning(akashiPlugins) << "Plugin" << l_id << "failed to load:" << f_loader->errorString();
-        stopNative(f_entry, false);
-        f_entry.info.state = PluginInfo::State::Failed;
-        return false;
+    if (f_entry.info.isScript()) {
+        // What it added goes first, so nothing can call into the script the
+        // host closes.
+        removeRegistrations(l_id);
+        if (ScriptHost *l_host = m_script_hosts.hostFor(f_entry.info.runtime)) {
+            l_host->stopPlugin(l_id);
+        }
+        f_entry.context.reset();
     }
-
-    if (!f_entry.instance->load(*m_services)) {
-        qCWarning(akashiPlugins) << "Plugin" << l_id << "load() returned false";
-        stopNative(f_entry, false);
-        f_entry.info.state = PluginInfo::State::Failed;
-        return false;
-    }
-    f_entry.info.state = PluginInfo::State::Loaded;
-
-    if (!f_entry.instance->init(*m_services)) {
-        qCWarning(akashiPlugins) << "Plugin" << l_id << "init() returned false";
+    else {
         stopNative(f_entry);
-        f_entry.info.state = PluginInfo::State::Failed;
-        return false;
     }
-    f_entry.info.state = PluginInfo::State::Initialized;
-
-    f_entry.instance->started(*m_services);
-    f_entry.info.boot_ms = l_boot_timer.elapsed();
-    f_entry.info.state = PluginInfo::State::Started;
-
-    if (!m_load_order.contains(l_id))
-        m_load_order.append(l_id);
-
-    qCInfo(akashiPlugins).noquote() << "Loaded" << l_id << "v" + f_entry.info.version.toString()
-                                    << "(booted in" << f_entry.info.boot_ms << "ms)";
-
-    // The plugin may be a script host with plugin files of its own; they
-    // become visible now and load with /plugin load. Comes last: new
-    // entries can move f_entry.
-    discoverFromScriptHosts();
-    Q_EMIT pluginLoaded(l_id);
-    return true;
+    f_entry.info.state = PluginInfo::State::Stopped;
+    m_start_order.removeOne(l_id);
+    qCInfo(akashiPlugins).noquote() << "Stopped" << l_id;
 }
 
-// Ends a native plugin: everything it registered goes, then its object,
-// then - shortly after - its code. Also for a plugin that never got past
-// load(), which may have registered something before it gave up.
-void PluginManager::stopNative(PluginEntry &f_entry, bool f_call_shutdown)
+// Ends a native plugin: everything it added goes, then its object, then -
+// shortly after - its code. Also for a plugin whose start failed, which may
+// have added something before it gave up.
+void PluginManager::stopNative(PluginEntry &f_entry, bool f_call_stop)
 {
     QPluginLoader *l_loader = std::exchange(f_entry.loader, nullptr);
     if (!f_entry.instance) {
@@ -473,19 +547,27 @@ void PluginManager::stopNative(PluginEntry &f_entry, bool f_call_shutdown)
     }
 
     const QString l_id = f_entry.info.id;
-    const void *l_module = moduleOf(l_loader->instance()->metaObject());
-    const QHash<QString, std::weak_ptr<IService>> l_services = m_services->servicesOwnedBy(l_id);
-    if (f_call_shutdown)
-        f_entry.instance->shutdown(*m_services);
-
+    const void *l_module = moduleOf(f_entry.instance->metaObject());
+    const QHash<QString, std::weak_ptr<Service>> l_services = m_services->servicesOwnedBy(l_id);
     const auto l_config = m_services->resolve<ConfigStore>(QStringLiteral("akashi.config"));
     const bool l_owns_format = l_config && l_config->ownsFormat(l_id);
-    cleanupPlugin(l_id);
-    delete std::exchange(f_entry.instance, nullptr);
 
-    QStringList l_leftovers = leftoversOf(l_module, l_services);
-    if (l_owns_format)
+    QStringList l_leftovers;
+    auto *l_plugin = qobject_cast<Plugin *>(f_entry.instance);
+    if (PluginConsumer *l_consumer = std::exchange(f_entry.consumer, nullptr)) {
+        l_leftovers = l_consumer->removePlugin(l_id);
+    }
+    else if (l_plugin && f_call_stop) {
+        l_plugin->stop();
+    }
+    removeRegistrations(l_id);
+    delete std::exchange(f_entry.instance, nullptr);
+    f_entry.context.reset();
+
+    l_leftovers += leftoversOf(l_module, l_services);
+    if (l_owns_format) {
         l_leftovers.append(QStringLiteral("a config file format it registered with Qt"));
+    }
     if (!l_leftovers.isEmpty()) {
         // Destroying the loader without unload() leaves the library alone.
         qCWarning(akashiPlugins).noquote() << "Plugin" << l_id << "stopped, but its code stays in memory until the server restarts. Still in use:" << l_leftovers.join(QStringLiteral(", "));
@@ -496,9 +578,158 @@ void PluginManager::stopNative(PluginEntry &f_entry, bool f_call_shutdown)
     QTimer::singleShot(0, this, &PluginManager::unloadStopped);
 }
 
+void PluginManager::removeRegistrations(const QString &f_id)
+{
+    Q_EMIT pluginAboutToUnload(f_id);
+    m_services->unregisterEverythingOf(f_id);
+    Q_EMIT pluginRegistrationsRemoved(f_id);
+}
+
+// Every running plugin that needs f_id, directly or through another one, in
+// the order they started.
+QStringList PluginManager::runningDependentsOf(const QString &f_id) const
+{
+    QStringList l_providers{f_id};
+    QStringList l_found;
+    // Whoever needs a plugin started after it, so one pass finds them all.
+    for (const QString &l_id : m_start_order) {
+        const QStringList l_needs = m_plugins.at(l_id).info.needs;
+        const bool l_depends = l_id != f_id && std::any_of(l_needs.cbegin(), l_needs.cend(), [&](const QString &f_need) {
+                                   return std::any_of(l_providers.cbegin(), l_providers.cend(), [&](const QString &f_provider) {
+                                       return m_plugins.at(f_provider).info.provides(f_need);
+                                   });
+                               });
+        if (l_depends) {
+            l_found.append(l_id);
+            l_providers.append(l_id);
+        }
+    }
+    return l_found;
+}
+
+// --- Updating ---
+
+bool PluginManager::reloadPlugin(const QString &f_id)
+{
+    const auto l_it = m_plugins.find(f_id);
+    if (l_it == m_plugins.end() || !l_it->second.isRunning()) {
+        return loadPlugin(f_id);
+    }
+    if (!l_it->second.info.isScript()) {
+        return reloadNative(l_it->second);
+    }
+
+    const QStringList l_dependents = runningDependentsOf(f_id);
+    if (!unloadPlugin(f_id, true) || !loadPlugin(f_id)) {
+        return false;
+    }
+    restartPlugins(l_dependents);
+    return true;
+}
+
+bool PluginManager::reloadNative(PluginEntry &f_entry)
+{
+    const PluginInfo l_old_info = f_entry.info;
+    const QString l_id = l_old_info.id;
+    const QString l_old_file = f_entry.loader->fileName();
+    if (l_old_file == l_old_info.file_path) {
+        return refuse(l_id, QStringLiteral("it runs from its installed file; unload it, replace the file, then load it"));
+    }
+
+    QString l_error;
+    PluginInfo l_new_info;
+    QPluginLoader *l_new_loader = openNative(l_old_info, l_new_info, l_error);
+    if (!l_new_loader) {
+        return refuse(l_id, l_error);
+    }
+
+    const QStringList l_dependents = runningDependentsOf(l_id);
+    unloadPlugin(l_id, true);
+
+    f_entry.info = l_new_info;
+    const bool l_updated = startNative(f_entry, l_new_loader);
+    if (!l_updated) {
+        const QString l_new_error = m_last_error;
+        qCWarning(akashiPlugins).noquote() << "Plugin" << l_id << "v" + l_new_info.version.toString()
+                                           << "did not start; going back to v" + l_old_info.version.toString();
+        f_entry.info = l_old_info;
+        // A copy of the old copy: the stopped library is still in memory
+        // for a moment, and its path would hand out that one again.
+        if (!startNative(f_entry, openCopy(l_old_file))) {
+            qCCritical(akashiPlugins) << "Plugin" << l_id << "is off: neither the new nor the old version starts";
+            return false;
+        }
+        m_last_error = l_new_error;
+    }
+    Q_EMIT pluginLoaded(l_id);
+    restartPlugins(l_dependents);
+    return l_updated;
+}
+
+void PluginManager::restartPlugins(const QStringList &f_ids)
+{
+    const QString l_error = m_last_error;
+    for (const QString &l_id : f_ids) {
+        if (!loadPlugin(l_id)) {
+            qCWarning(akashiPlugins) << "Plugin" << l_id << "stopped for an update and did not start again";
+        }
+    }
+    m_last_error = l_error;
+}
+
+// Opens the installed file of a known plugin and checks that it could run
+// right now, without starting it. Returns null and the reason when not.
+QPluginLoader *PluginManager::openNative(const PluginInfo &f_current, PluginInfo &f_out, QString &f_error)
+{
+    std::unique_ptr<QPluginLoader> l_loader(openCopy(f_current.file_path));
+    const auto l_info = readNativeInfo(*l_loader, f_current.file_path);
+    if (!l_info) {
+        f_error = QStringLiteral("%1 is missing or not a plugin. %2").arg(f_current.file_path, l_loader->errorString());
+        return nullptr;
+    }
+    if (l_info->id != f_current.id) {
+        f_error = QStringLiteral("its file now holds the plugin ") + l_info->id;
+        return nullptr;
+    }
+    f_error = problemWithInterface(l_loader->metaData(), *l_info);
+    if (f_error.isEmpty()) {
+        f_error = problemWith(*l_info);
+    }
+    if (!f_error.isEmpty()) {
+        return nullptr;
+    }
+
+    const QString l_need = unmetNeed(*l_info);
+    if (!l_need.isEmpty()) {
+        f_error = QStringLiteral("it needs %1, which is not running").arg(l_need);
+        return nullptr;
+    }
+    // What needs this plugin stops and restarts around an update, so the
+    // plugin cannot need that in turn.
+    const QStringList l_dependents = runningDependentsOf(f_current.id) + QStringList{f_current.id};
+    for (const QString &l_wanted : l_info->needs) {
+        const QString l_provider = providerOf(l_wanted);
+        if (l_dependents.contains(l_provider)) {
+            f_error = QStringLiteral("it needs %1, which needs it in turn").arg(l_provider);
+            return nullptr;
+        }
+    }
+
+    // Loading the code finds missing libraries and symbols while the old
+    // version still runs.
+    if (!l_loader->load()) {
+        f_error = l_loader->errorString();
+        return nullptr;
+    }
+    f_out = *l_info;
+    return l_loader.release();
+}
+
+// --- Files and code ---
+
 // What still points into a stopped plugin's library, as far as that can be
 // told from outside.
-QStringList PluginManager::leftoversOf(const void *f_module, const QHash<QString, std::weak_ptr<IService>> &f_services) const
+QStringList PluginManager::leftoversOf(const void *f_module, const QHash<QString, std::weak_ptr<Service>> &f_services) const
 {
     QStringList l_leftovers;
     for (auto it = f_services.cbegin(); it != f_services.cend(); ++it) {
@@ -582,65 +813,16 @@ QPluginLoader *PluginManager::openCopy(const QString &f_source)
     return l_loader;
 }
 
-// Opens the installed file of a known plugin and checks that it could run
-// right now, without starting it. Returns null and says why when it cannot.
-QPluginLoader *PluginManager::openUpdate(const PluginInfo &f_current, PluginInfo &f_out)
-{
-    std::unique_ptr<QPluginLoader> l_loader(openCopy(f_current.file_path));
-
-    const auto l_info = readNativeManifest(*l_loader, f_current.file_path);
-    if (!l_info) {
-        qCWarning(akashiPlugins) << "Refused" << f_current.file_path << "- it is missing or not a plugin:" << l_loader->errorString();
-        return nullptr;
-    }
-    if (l_info->id != f_current.id) {
-        qCWarning(akashiPlugins) << "Refused" << f_current.file_path << "- it holds plugin" << l_info->id << "instead of" << f_current.id;
-        return nullptr;
-    }
-    const QString l_iid = l_loader->metaData().value(QStringLiteral("IID")).toString();
-    if (l_iid != QLatin1String(AkashiPlugin_iid)) {
-        qCWarning(akashiPlugins) << "Refused" << f_current.id << "- it was built for" << l_iid << "but this server runs" << AkashiPlugin_iid;
-        return nullptr;
-    }
-    if (!validateServices(*l_info))
-        return nullptr;
-
-    // Its own dependents stop and restart around an update, so they cannot
-    // be what it waits for.
-    const QStringList l_dependents = runningDependentsOf(f_current.id);
-    for (const QString &l_dep : l_info->dependencies) {
-        const auto dep_it = m_plugins.constFind(l_dep);
-        if (dep_it == m_plugins.constEnd() || dep_it.value().info.state != PluginInfo::State::Started) {
-            qCWarning(akashiPlugins) << "Refused" << f_current.id << "- it depends on" << l_dep << "which is not running";
-            return nullptr;
-        }
-        if (l_dep == f_current.id || l_dependents.contains(l_dep)) {
-            qCWarning(akashiPlugins) << "Refused" << f_current.id << "- it depends on" << l_dep << "which depends on it";
-            return nullptr;
-        }
-    }
-
-    // Loading the code finds missing libraries and symbols while the old
-    // version still runs.
-    if (!l_loader->load()) {
-        qCWarning(akashiPlugins) << "Refused" << f_current.id << "- it does not load:" << l_loader->errorString();
-        return nullptr;
-    }
-
-    f_out = *l_info;
-    return l_loader.release();
-}
-
 // Logs how long the started plugins took to boot, slowest first, so an
 // operator can see at a glance which plugins weigh on startup.
 void PluginManager::reportBootTimes()
 {
     QList<std::pair<QString, qint64>> l_booted;
     qint64 l_total = 0;
-    for (auto it = m_plugins.constBegin(); it != m_plugins.constEnd(); ++it) {
-        if (it.value().info.state == PluginInfo::State::Started) {
-            l_booted.append({it.key(), it.value().info.boot_ms});
-            l_total += it.value().info.boot_ms;
+    for (const auto &[l_id, l_entry] : m_plugins) {
+        if (l_entry.isRunning()) {
+            l_booted.append({l_id, l_entry.info.boot_ms});
+            l_total += l_entry.info.boot_ms;
         }
     }
     if (l_booted.isEmpty())
@@ -658,456 +840,30 @@ void PluginManager::reportBootTimes()
                                     << l_slowest.join(QStringLiteral(", "));
 }
 
-bool PluginManager::unloadPlugin(const QString &f_id, bool f_cascade)
-{
-    auto it = m_plugins.find(f_id);
-    if (it == m_plugins.end() || !it.value().isActive())
-        return false;
-
-    QStringList l_dependents = dependentsOf(f_id);
-    if (!l_dependents.isEmpty()) {
-        if (!f_cascade)
-            return false;
-
-        for (const QString &l_dep : l_dependents) {
-            if (!unloadPlugin(l_dep, true))
-                return false;
-        }
-    }
-
-    PluginEntry &l_entry = it.value();
-    if (l_entry.isScript()) {
-        // Registrations go first: the applied-rule sweep needs the plugin's
-        // action factories still known, and after the sweep nothing can
-        // call into the interpreter the host closes.
-        cleanupPlugin(f_id);
-        unloadScriptEntry(l_entry);
-        l_entry.info.state = PluginInfo::State::Discovered;
-        m_load_order.removeOne(f_id);
-        qCInfo(akashiPlugins).noquote() << "Unloaded" << f_id;
-        return true;
-    }
-
-    stopNative(l_entry);
-    l_entry.info.state = PluginInfo::State::Discovered;
-    m_load_order.removeOne(f_id);
-
-    qCInfo(akashiPlugins).noquote() << "Unloaded" << f_id;
-    return true;
-}
-
-bool PluginManager::reloadPlugin(const QString &f_id)
-{
-    auto it = m_plugins.find(f_id);
-    if (it == m_plugins.end())
-        return false;
-
-    if (!it.value().isActive())
-        return loadPlugin(f_id);
-    if (!it.value().isScript())
-        return reloadNative(f_id);
-
-    const QStringList l_dependents = runningDependentsOf(f_id);
-    if (!unloadPlugin(f_id, true) || !loadPlugin(f_id))
-        return false;
-    restartPlugins(l_dependents);
-    return true;
-}
-
-bool PluginManager::reloadNative(const QString &f_id)
-{
-    const PluginInfo l_old_info = m_plugins[f_id].info;
-    const QString l_old_file = m_plugins[f_id].loader->fileName();
-    if (l_old_file == l_old_info.file_path) {
-        qCWarning(akashiPlugins) << "Refused to reload" << f_id << "- it runs from its installed file; unload it, replace the file, then load it";
-        return false;
-    }
-
-    PluginInfo l_new_info;
-    QPluginLoader *l_new_loader = openUpdate(l_old_info, l_new_info);
-    if (!l_new_loader)
-        return false;
-
-    const QStringList l_dependents = runningDependentsOf(f_id);
-    if (!unloadPlugin(f_id, true)) {
-        l_new_loader->unload();
-        delete l_new_loader;
-        return false;
-    }
-
-    m_plugins[f_id].info = l_new_info;
-    const bool l_updated = startNative(m_plugins[f_id], l_new_loader);
-    if (!l_updated) {
-        qCWarning(akashiPlugins).noquote() << "Plugin" << f_id << "v" + l_new_info.version.toString()
-                                           << "did not start; going back to v" + l_old_info.version.toString();
-        m_plugins[f_id].info = l_old_info;
-        // A copy of the old copy: the stopped library is still in memory
-        // for a moment, and its path would hand out that one again.
-        if (!startNative(m_plugins[f_id], openCopy(l_old_file))) {
-            qCCritical(akashiPlugins) << "Plugin" << f_id << "is off: neither the new nor the old version starts";
-            return false;
-        }
-    }
-    restartPlugins(l_dependents);
-    return l_updated;
-}
-
-// Every running plugin that needs f_id, directly or through another one,
-// in the order they started.
-QStringList PluginManager::runningDependentsOf(const QString &f_id) const
-{
-    QStringList l_found = dependentsOf(f_id);
-    for (int i = 0; i < l_found.size(); ++i) {
-        const QStringList l_next = dependentsOf(l_found.at(i));
-        for (const QString &l_id : l_next) {
-            if (l_id != f_id && !l_found.contains(l_id))
-                l_found.append(l_id);
-        }
-    }
-
-    QStringList l_ordered;
-    for (const QString &l_id : m_load_order) {
-        if (l_found.contains(l_id))
-            l_ordered.append(l_id);
-    }
-    return l_ordered;
-}
-
-void PluginManager::restartPlugins(const QStringList &f_ids)
-{
-    for (const QString &l_id : f_ids) {
-        if (!loadPlugin(l_id))
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "stopped for an update and did not start again";
-    }
-}
-
 QList<PluginInfo> PluginManager::plugins() const
 {
     QList<PluginInfo> l_result;
-    l_result.reserve(m_plugins.size());
-    for (auto it = m_plugins.cbegin(); it != m_plugins.cend(); ++it)
-        l_result.append(it.value().info);
+    for (const auto &[l_id, l_entry] : m_plugins) {
+        l_result.append(l_entry.info);
+    }
     return l_result;
 }
 
 std::optional<PluginInfo> PluginManager::pluginInfo(const QString &f_id) const
 {
-    auto it = m_plugins.find(f_id);
-    if (it == m_plugins.end())
-        return std::nullopt;
-    return it.value().info;
-}
-
-void PluginManager::registerAbout(const QString &f_plugin_id, const QString &f_text)
-{
-    auto it = m_plugins.find(f_plugin_id);
-    if (it == m_plugins.end() || f_text.isEmpty()) {
-        qCWarning(akashiPlugins) << "Refused about text for" << f_plugin_id << "- no such plugin or empty text";
-        return;
-    }
-    it.value().info.about = f_text;
+    const auto l_it = m_plugins.find(f_id);
+    return l_it == m_plugins.end() ? std::nullopt : std::optional(l_it->second.info);
 }
 
 QMap<QString, QString> PluginManager::abouts() const
 {
     QMap<QString, QString> l_abouts;
-    for (auto it = m_plugins.cbegin(); it != m_plugins.cend(); ++it) {
-        if (it.value().isActive() && !it.value().info.about.isEmpty())
-            l_abouts.insert(it.key(), it.value().info.about);
+    for (const auto &[l_id, l_entry] : m_plugins) {
+        if (l_entry.isRunning() && !l_entry.context->about().isEmpty()) {
+            l_abouts.insert(l_id, l_entry.context->about());
+        }
     }
     return l_abouts;
-}
-
-bool PluginManager::discover(const QStringList &f_allowlist)
-{
-    QDir l_dir(m_plugin_dir);
-    if (!l_dir.exists()) {
-        qCInfo(akashiPlugins).noquote() << "Plugin directory does not exist:" << m_plugin_dir;
-        return true;
-    }
-
-    QStringList l_filters;
-#ifdef Q_OS_WIN
-    l_filters << QStringLiteral("*.dll");
-#elif defined(Q_OS_MACOS)
-    l_filters << QStringLiteral("*.dylib");
-#else
-    l_filters << QStringLiteral("*.so");
-#endif
-
-    const QStringList l_files = l_dir.entryList(l_filters, QDir::Files);
-    for (const QString &l_file : l_files) {
-        const QString l_path = l_dir.absoluteFilePath(l_file);
-        const QPluginLoader l_loader(l_path);
-        const auto l_info = readNativeManifest(l_loader, l_path);
-        if (!l_info) {
-            qCWarning(akashiPlugins) << "No plugin id in the metadata of" << l_file;
-            continue;
-        }
-
-        if (!f_allowlist.isEmpty() && !f_allowlist.contains(l_info->id)) {
-            qCInfo(akashiPlugins).noquote() << "Plugin" << l_info->id << "not in allowlist, skipping";
-            continue;
-        }
-
-        if (m_plugins.contains(l_info->id)) {
-            qCWarning(akashiPlugins) << "Duplicate plugin id" << l_info->id << "in" << l_file;
-            continue;
-        }
-
-        PluginEntry l_entry;
-        l_entry.info = *l_info;
-        m_plugins.insert(l_info->id, l_entry);
-        qCInfo(akashiPlugins).noquote() << "Discovered" << l_info->id << "v" + l_info->version.toString();
-    }
-
-    return true;
-}
-
-std::optional<PluginInfo> PluginManager::parseScriptHeader(const QString &f_file_path)
-{
-    QFile l_file(f_file_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return std::nullopt;
-    }
-    // The declaration header must sit near the top of the file.
-    const QString l_head = QString::fromUtf8(l_file.read(4096));
-    const int l_marker = l_head.indexOf(QStringLiteral("akashi-plugin"));
-    if (l_marker < 0) {
-        // Not a plugin, just a script somebody parked here.
-        return std::nullopt;
-    }
-
-    // The JSON object after the marker, with matched braces so nested
-    // objects survive.
-    const int l_open = l_head.indexOf(QLatin1Char('{'), l_marker);
-    int l_close = -1;
-    int l_depth = 0;
-    for (int i = l_open; l_open >= 0 && i < l_head.size(); i++) {
-        if (l_head[i] == QLatin1Char('{')) {
-            l_depth++;
-        }
-        else if (l_head[i] == QLatin1Char('}')) {
-            if (--l_depth == 0) {
-                l_close = i;
-                break;
-            }
-        }
-    }
-    if (l_close < 0) {
-        qCWarning(akashiPlugins) << "No declaration object after the akashi-plugin marker in" << f_file_path;
-        return std::nullopt;
-    }
-
-    QJsonParseError l_error;
-    const QJsonDocument l_doc = QJsonDocument::fromJson(l_head.mid(l_open, l_close - l_open + 1).toUtf8(), &l_error);
-    if (l_error.error != QJsonParseError::NoError || !l_doc.isObject()) {
-        qCWarning(akashiPlugins) << "Unreadable declaration header in" << f_file_path << ":" << l_error.errorString();
-        return std::nullopt;
-    }
-    const QJsonObject l_md = l_doc.object();
-
-    const QFileInfo l_file_info(f_file_path);
-    QString l_runtime = l_md.value(QStringLiteral("runtime")).toString();
-    if (l_runtime.isEmpty()) {
-        const QString l_suffix = l_file_info.suffix().toLower();
-        l_runtime = l_suffix == QStringLiteral("py")    ? QStringLiteral("python")
-                    : l_suffix == QStringLiteral("lua") ? QStringLiteral("lua")
-                                                        : QString();
-    }
-    if (l_runtime.isEmpty()) {
-        qCWarning(akashiPlugins) << "No runtime for script plugin" << f_file_path;
-        return std::nullopt;
-    }
-
-    // Everything but the marker itself has a sensible default, so the
-    // smallest plugin is one script file with a one-line header.
-    PluginInfo l_info;
-    l_info.id = l_md.value(QStringLiteral("id")).toString();
-    if (l_info.id.isEmpty()) {
-        l_info.id = l_file_info.completeBaseName();
-    }
-    l_info.file_path = f_file_path;
-    l_info.entry_path = f_file_path;
-    l_info.runtime = l_runtime;
-    l_info.version = {1, 0, 0};
-    const QString l_ver_str = l_md.value(QStringLiteral("version")).toString();
-    if (!l_ver_str.isEmpty()) {
-        const QStringList l_parts = l_ver_str.split(QLatin1Char('.'));
-        l_info.version = {l_parts.value(0).toInt(), l_parts.value(1).toInt(), l_parts.value(2).toInt()};
-    }
-
-    const QJsonArray l_deps = l_md.value(QStringLiteral("dependencies")).toArray();
-    for (const auto &l_val : l_deps) {
-        l_info.dependencies.append(l_val.toString());
-    }
-    // The matching host is always a dependency; authors never write it out.
-    const QString l_host_id = QStringLiteral("akashi.") + l_runtime + QStringLiteral("-host");
-    if (!l_info.dependencies.contains(l_host_id)) {
-        l_info.dependencies.prepend(l_host_id);
-    }
-
-    const QJsonArray l_svcs = l_md.value(QStringLiteral("services")).toArray();
-    for (const auto &l_val : l_svcs) {
-        l_info.services.append(l_val.toString());
-    }
-
-    l_info.about = l_md.value(QStringLiteral("about")).toString();
-
-    return l_info;
-}
-
-bool PluginManager::loadScriptEntry(PluginEntry &f_entry)
-{
-    auto l_host = m_services->resolve<IScriptPluginHost>(QStringLiteral("akashi.script-host.") + f_entry.info.runtime);
-    if (!l_host) {
-        qCWarning(akashiPlugins) << "Script plugin" << f_entry.info.id << "has no running host for runtime" << f_entry.info.runtime;
-        return false;
-    }
-    return l_host->loadScriptPlugin(f_entry.info.id, f_entry.info.entry_path);
-}
-
-void PluginManager::unloadScriptEntry(PluginEntry &f_entry)
-{
-    auto l_host = m_services->resolve<IScriptPluginHost>(QStringLiteral("akashi.script-host.") + f_entry.info.runtime);
-    if (l_host) {
-        l_host->unloadScriptPlugin(f_entry.info.id);
-    }
-}
-
-QStringList PluginManager::topologicalSort() const
-{
-    QHash<QString, int> l_in_degree;
-    QHash<QString, QStringList> l_adjacency;
-
-    for (auto it = m_plugins.cbegin(); it != m_plugins.cend(); ++it) {
-        const QString &l_id = it.key();
-        l_in_degree[l_id] = 0;
-        l_adjacency[l_id] = {};
-    }
-
-    for (auto it = m_plugins.cbegin(); it != m_plugins.cend(); ++it) {
-        const QString &l_id = it.key();
-        for (const QString &l_dep : it.value().info.dependencies) {
-            if (!m_plugins.contains(l_dep)) {
-                qCWarning(akashiPlugins) << "Plugin" << l_id << "depends on missing plugin" << l_dep << "- skipping";
-                return {};
-            }
-            l_adjacency[l_dep].append(l_id);
-            l_in_degree[l_id]++;
-        }
-    }
-
-    QStringList l_queue;
-    for (auto it = l_in_degree.cbegin(); it != l_in_degree.cend(); ++it) {
-        if (it.value() == 0)
-            l_queue.append(it.key());
-    }
-    l_queue.sort();
-
-    QStringList l_result;
-    while (!l_queue.isEmpty()) {
-        QString l_current = l_queue.takeFirst();
-        l_result.append(l_current);
-
-        QStringList l_next_candidates;
-        for (const QString &l_neighbor : std::as_const(l_adjacency[l_current])) {
-            l_in_degree[l_neighbor]--;
-            if (l_in_degree[l_neighbor] == 0)
-                l_next_candidates.append(l_neighbor);
-        }
-        l_next_candidates.sort();
-        l_queue.append(l_next_candidates);
-    }
-
-    if (l_result.size() != m_plugins.size()) {
-        qCCritical(akashiPlugins) << "Circular dependency detected among plugins";
-        return {};
-    }
-
-    return l_result;
-}
-
-bool PluginManager::validateServices(const PluginInfo &f_info) const
-{
-    for (const QString &l_svc : f_info.services) {
-        if (!m_services->isAvailable(l_svc)) {
-            qCWarning(akashiPlugins) << "Plugin" << f_info.id << "requires service" << l_svc << "which is not available";
-            return false;
-        }
-    }
-    return true;
-}
-
-void PluginManager::cleanupPlugin(const QString &f_id)
-{
-    // Listeners sweep the plugin's applied rules while the registry still
-    // knows which actions the plugin owned.
-    Q_EMIT pluginAboutToUnload(f_id);
-
-    m_services->unregisterServicesOwnedBy(f_id);
-
-    auto l_commands = m_services->resolve<CommandRegistry>(QStringLiteral("akashi.commands"));
-    if (l_commands)
-        l_commands->unregisterAll(f_id);
-
-    auto l_filters = m_services->resolve<TextFilterRegistry>(QStringLiteral("akashi.textfilters"));
-    if (l_filters)
-        l_filters->unregisterAll(f_id);
-
-    auto l_authenticators = m_services->resolve<AuthenticatorRegistry>(QStringLiteral("akashi.auth"));
-    if (l_authenticators)
-        l_authenticators->unregisterAll(f_id);
-
-    auto l_permissions = m_services->resolve<PermissionRegistry>(QStringLiteral("akashi.permissions"));
-    if (l_permissions) {
-        l_permissions->unregisterAllPermissions(f_id);
-        l_permissions->removeGrantsByOwner(f_id);
-        l_permissions->unregisterAllGrantSources(f_id);
-        l_permissions->unregisterAllSanctionMasks(f_id);
-    }
-
-    auto l_log = m_services->resolve<LogService>(QStringLiteral("akashi.log"));
-    if (l_log)
-        l_log->unregisterAll(f_id);
-
-    auto l_rules = m_services->resolve<RuleRegistry>(QStringLiteral("akashi.rules"));
-    if (l_rules) {
-        l_rules->unregisterActions(f_id);
-        l_rules->unregisterObservers(f_id);
-    }
-
-    auto l_console = m_services->resolve<ConsoleMenu>(QStringLiteral("akashi.console"));
-    if (l_console)
-        l_console->unregisterAll(f_id);
-
-    auto l_scheduler = m_services->resolve<Scheduler>(QStringLiteral("akashi.scheduler"));
-    if (l_scheduler)
-        l_scheduler->cancelAll(f_id);
-
-    auto l_packets = m_services->resolve<PacketService>(QStringLiteral("akashi.packets"));
-    if (l_packets) {
-        l_packets->outboundInterceptors().unregisterAll(f_id);
-        l_packets->handlers().unregisterAll(f_id);
-        l_packets->codecs().unregisterAll(f_id);
-    }
-
-    auto l_config = m_services->resolve<ConfigStore>(QStringLiteral("akashi.config"));
-    if (l_config)
-        l_config->forgetPlugin(f_id);
-
-    Q_EMIT pluginRegistrationsRemoved(f_id);
-}
-
-QStringList PluginManager::dependentsOf(const QString &f_id) const
-{
-    QStringList l_result;
-    for (auto it = m_plugins.cbegin(); it != m_plugins.cend(); ++it) {
-        if (it.value().isActive() && it.value().info.dependencies.contains(f_id))
-            l_result.append(it.key());
-    }
-    l_result.sort();
-    return l_result;
 }
 
 } // namespace akashi

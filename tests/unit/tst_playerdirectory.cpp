@@ -1,9 +1,9 @@
 // AI-generated: written by Claude.
-#include "akashi/service_registry.h"
+#include "akashi/command_context.h"
 #include "core/client_session.h"
-#include "core/command_context.h"
 #include "core/player_directory.h"
 #include "core/player_state.h"
+#include "core/service_registry.h"
 #include "testtools/fake_transport.h"
 
 #include <QHostAddress>

@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "akashi/filesystem_service.h"
+#include "shared/filesystem_service.h"
 
 #include <QTemporaryDir>
 #include <QTest>

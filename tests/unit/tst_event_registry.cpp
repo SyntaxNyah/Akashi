@@ -261,8 +261,8 @@ void tst_EventRegistry::eventIdsMatchTheRuleCatalog()
     // Where the concept maps to a rule event, the strings match.
     QCOMPARE(akashi::PlayerJoinedAreaEvent::id, akashi::AreaEvents::PlayerJoined);
     QCOMPARE(akashi::PlayerLeftAreaEvent::id, akashi::AreaEvents::PlayerLeft);
-    QCOMPARE(akashi::ICMessageEvent::id, akashi::AreaEvents::IcMessageSent);
-    QCOMPARE(akashi::OOCMessageEvent::id, akashi::AreaEvents::OocMessageSent);
+    QCOMPARE(akashi::IcMessageEvent::id, akashi::AreaEvents::IcMessageSent);
+    QCOMPARE(akashi::OocMessageEvent::id, akashi::AreaEvents::OocMessageSent);
     QCOMPARE(akashi::MusicChangedEvent::id, akashi::AreaEvents::MusicChanged);
     QCOMPARE(akashi::EvidencePresentedEvent::id, akashi::AreaEvents::EvidencePresented);
 

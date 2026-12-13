@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
-#include "akashi/service_registry.h"
 #include "core/rule_actions.h"
+#include "core/service_registry.h"
 #include "world/area.h"
 #include "world/evidence_store.h"
 #include "world/floor.h"

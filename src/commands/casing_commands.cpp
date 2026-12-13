@@ -1,15 +1,15 @@
 #include "commands/casing_commands.h"
 
 #include "akashi/area_rule.h"
-#include "akashi/filesystem_service.h"
+#include "akashi/command_context.h"
+#include "akashi/command_spec.h"
 #include "akashi/permissions.h"
 #include "core/client_session.h"
-#include "core/command_context.h"
 #include "core/command_registry.h"
-#include "core/command_spec.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "proto/packet.h"
+#include "shared/filesystem_service.h"
 #include "world/area.h"
 
 namespace akashi::commands {

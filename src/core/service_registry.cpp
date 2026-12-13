@@ -1,13 +1,14 @@
-#include "akashi/service_registry.h"
+#include "core/service_registry.h"
 
 #include "akashi/logging_categories.h"
-#include "akashi/thread_assert.h"
+#include "shared/owned_registry.h"
+#include "shared/thread_assert.h"
 
 #include <QDebug>
 
 namespace akashi {
 
-bool ServiceRegistry::registerService(std::shared_ptr<IService> f_service, const QString &f_owner_id)
+bool ServiceRegistry::registerService(std::shared_ptr<Service> f_service, const QString &f_owner_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     if (!f_service) {
@@ -49,10 +50,22 @@ void ServiceRegistry::unregisterServicesOwnedBy(const QString &f_owner_id)
     }
 }
 
-QHash<QString, std::weak_ptr<IService>> ServiceRegistry::servicesOwnedBy(const QString &f_owner_id) const
+void ServiceRegistry::unregisterEverythingOf(const QString &f_owner_id)
+{
+    unregisterServicesOwnedBy(f_owner_id);
+    // Copied first: a sweep may register or drop services of its own.
+    const QHash<QString, Entry> l_services = m_services;
+    for (const Entry &l_entry : l_services) {
+        if (auto *l_registry = dynamic_cast<OwnedRegistry *>(l_entry.service.get())) {
+            l_registry->unregisterAll(f_owner_id);
+        }
+    }
+}
+
+QHash<QString, std::weak_ptr<Service>> ServiceRegistry::servicesOwnedBy(const QString &f_owner_id) const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
-    QHash<QString, std::weak_ptr<IService>> l_owned;
+    QHash<QString, std::weak_ptr<Service>> l_owned;
     for (auto l_iterator = m_services.constBegin(); l_iterator != m_services.constEnd(); ++l_iterator) {
         if (l_iterator.value().owner == f_owner_id) {
             l_owned.insert(l_iterator.key(), l_iterator.value().service);
@@ -61,7 +74,7 @@ QHash<QString, std::weak_ptr<IService>> ServiceRegistry::servicesOwnedBy(const Q
     return l_owned;
 }
 
-std::shared_ptr<IService> ServiceRegistry::find(const QString &f_service_id, const QString &f_version_range) const
+std::shared_ptr<Service> ServiceRegistry::find(const QString &f_service_id, const QString &f_version_range) const
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     const auto l_iterator = m_services.constFind(f_service_id);
