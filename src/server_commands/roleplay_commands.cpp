@@ -26,10 +26,11 @@ static void diceThrower(CommandContext &f_context, int f_sides, int f_dice, bool
     // The modifier is client-supplied; bound it to the same range as a face so
     // genRand(...) + f_modifier below cannot signed-overflow. The comparison
     // avoids qAbs(), which is itself UB at INT_MIN.
-    if (f_sides < 0 || f_dice < 0 || f_sides > l_max_value || f_dice > f_context.server()->serverSettings()->max_dice() || f_modifier > l_max_value || f_modifier < -l_max_value) {
+    if (f_sides < 1 || f_dice < 1 || f_sides > l_max_value || f_dice > f_context.server()->serverSettings()->max_dice() || f_modifier > l_max_value || f_modifier < -l_max_value) {
         f_context.reply("Dice or side number out of bounds.");
         return;
     }
+    const QString l_modifier_text = (f_modifier > 0 ? "+" : "") + QString::number(f_modifier);
     QStringList l_results;
     for (int i = 1; i <= f_dice; i++) {
         l_results.append(QString::number(CommandContext::genRand(1, f_sides) + f_modifier));
@@ -37,13 +38,13 @@ static void diceThrower(CommandContext &f_context, int f_sides, int f_dice, bool
     QString l_total = l_results.join(" ");
     if (f_private) {
         if (f_modifier)
-            f_context.reply("You rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + "+" + QString::number(f_modifier) + ". Results: " + l_total);
+            f_context.reply("You rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + l_modifier_text + ". Results: " + l_total);
         else
             f_context.reply("You rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + ". Results: " + l_total);
         return;
     }
     if (f_modifier)
-        f_context.replyToArea(f_context.name() + " rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + "+" + QString::number(f_modifier) + ". Results: " + l_total);
+        f_context.replyToArea(f_context.name() + " rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + l_modifier_text + ". Results: " + l_total);
     else
         f_context.replyToArea(f_context.name() + " rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + ". Results: " + l_total);
 }
@@ -79,64 +80,28 @@ static void roll(CommandContext &f_context, bool f_private)
 {
     int l_sides = 6;
     int l_dice = 1;
+    int l_modifier = 0;
 
     if (f_context.argc() >= 1) {
-        QString l_arg = f_context.argument(0);
-        if (l_arg.contains('d')) {
-            QStringList l_arguments = l_arg.split('d');
-
-            bool l_dice_ok;
-            bool l_sides_ok;
-            l_dice = l_arguments[0].toInt(&l_dice_ok);
-            l_sides = l_arguments[1].toInt(&l_sides_ok);
-
-            if (l_arg.contains('+')) {
-                bool l_mod_ok;
-                QStringList l_modifier = l_arguments[1].split('+');
-                if (l_modifier.size() < 2) {
-                    f_context.reply("Invalid dice notation.");
-                    return;
-                }
-                int modifier = l_modifier[1].toInt(&l_mod_ok);
-                l_sides = l_modifier[0].toInt(&l_sides_ok);
-
-                if (l_mod_ok && l_dice_ok && l_sides_ok)
-                    diceThrower(f_context, l_sides, l_dice, f_private, modifier);
-                else
-                    f_context.reply("Invalid dice notation.");
-                return;
-            }
-            else if (l_arg.contains('-')) {
-                bool l_mod_ok;
-                QStringList l_modifier = l_arguments[1].split('-');
-                if (l_modifier.size() < 2) {
-                    f_context.reply("Invalid dice notation.");
-                    return;
-                }
-                int modifier = l_modifier[1].toInt(&l_mod_ok);
-                l_sides = l_modifier[0].toInt(&l_sides_ok);
-
-                if (l_mod_ok && l_dice_ok && l_sides_ok)
-                    diceThrower(f_context, l_sides, l_dice, f_private, -modifier);
-                else
-                    f_context.reply("Invalid dice notation.");
-                return;
-            }
-            else if (l_dice_ok && l_sides_ok) {
-                diceThrower(f_context, l_sides, l_dice, f_private);
-                return;
-            }
-            else {
-                f_context.reply("Invalid dice notation.");
-                return;
-            }
+        // 20, 2d6, d20 or 2d6+1. A number too big to read is out of bounds anyway.
+        static const QRegularExpression l_dice_pattern(QStringLiteral("^(?:(\\d*)d)?(\\d{1,9})([+-]\\d{1,9})?$"));
+        const QRegularExpressionMatch l_match = l_dice_pattern.match(f_context.argument(0));
+        if (!l_match.hasMatch()) {
+            f_context.reply("Invalid dice notation.");
+            return;
         }
-        else
-            l_sides = std::clamp(l_arg.toInt(), 1, f_context.server()->serverSettings()->max_value());
+        l_sides = l_match.captured(2).toInt();
+        if (l_match.hasCaptured(1)) {
+            l_dice = l_match.captured(1).isEmpty() ? 1 : l_match.captured(1).toInt();
+            diceThrower(f_context, l_sides, l_dice, f_private, l_match.captured(3).toInt());
+            return;
+        }
+        l_modifier = l_match.captured(3).toInt();
+        l_sides = std::clamp(l_sides, 1, f_context.server()->serverSettings()->max_value());
     }
     if (f_context.argc() == 2)
         l_dice = std::clamp(f_context.argument(1).toInt(), 1, f_context.server()->serverSettings()->max_dice());
-    diceThrower(f_context, l_sides, l_dice, f_private);
+    diceThrower(f_context, l_sides, l_dice, f_private, l_modifier);
 }
 
 void cmdRoll(CommandContext &f_context)
