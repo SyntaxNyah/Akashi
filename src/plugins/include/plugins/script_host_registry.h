@@ -1,11 +1,7 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
-#include "akashi_core_export.h"
-#include "core/plugin_consumer.h"
+#include "akashi/library_export.h"
+#include "plugins/plugin_consumer.h"
 
 #include <QList>
 #include <QString>
@@ -18,7 +14,7 @@ class ScriptHost;
 
 // The scripting languages the server can run right now. PluginManager owns
 // it and asks the hosts for their plugins.
-class AKASHI_CORE_EXPORT ScriptHostRegistry : public PluginConsumer
+class AKASHI_LIBRARY_EXPORT ScriptHostRegistry : public PluginConsumer
 {
   public:
     ScriptHostRegistry();

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "akashi/commands_export.h"
+#include "akashi/library_export.h"
 
 #include <QString>
 #include <QStringList>
@@ -12,7 +12,7 @@ namespace akashi {
 
 // Somebody using a command. The program derives its own class from this, with
 // whatever its commands need to know about that somebody.
-class COMMANDS_EXPORT CommandCall
+class AKASHI_LIBRARY_EXPORT CommandCall
 {
   public:
     CommandCall(const QString &f_command_name, const QStringList &f_arguments);

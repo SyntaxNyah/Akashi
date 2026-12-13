@@ -42,7 +42,7 @@ class StubLoginPlugin : public QObject, public AuthenticatorPlugin
     Q_INTERFACES(akashi::AuthenticatorPlugin)
 
   public:
-    std::unique_ptr<Authenticator> createAuthenticator(PluginContext &) override
+    std::unique_ptr<Authenticator> createAuthenticator(ServerPluginContext &) override
     {
         auto l_authenticator = std::make_unique<StubAuthenticator>(QStringLiteral("oauth2"));
         l_authenticator->later = later;
@@ -133,7 +133,7 @@ void tst_AuthenticatorRegistry::pluginBringsItsSystem()
     AuthenticatorRegistry l_registry;
     l_registry.registerAuthenticator(std::make_shared<StubAuthenticator>(QStringLiteral("password")), QStringLiteral("core"));
     StubLoginPlugin l_plugin;
-    PluginContext l_context(nullptr, loginPluginInfo());
+    ServerPluginContext l_context(nullptr, loginPluginInfo());
     QVERIFY(l_registry.addPlugin(&l_plugin, l_context));
     QVERIFY(l_registry.setActive(QStringLiteral("oauth2")));
     logIn(l_registry);
@@ -157,7 +157,7 @@ void tst_AuthenticatorRegistry::openLoginsEndWhenThePluginStops()
     std::function<void()> l_late_answer;
     StubLoginPlugin l_plugin;
     l_plugin.later = &l_late_answer;
-    PluginContext l_context(nullptr, loginPluginInfo());
+    ServerPluginContext l_context(nullptr, loginPluginInfo());
     QVERIFY(l_registry.addPlugin(&l_plugin, l_context));
     QVERIFY(l_registry.setActive(QStringLiteral("oauth2")));
     logIn(l_registry);

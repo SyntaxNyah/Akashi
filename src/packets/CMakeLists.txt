@@ -30,5 +30,5 @@ add_library(akashi_packets STATIC
 target_include_directories(akashi_packets PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_link_libraries(akashi_packets PUBLIC akashi_sdk akashi_protocol akashi_shared Qt6::Network)
-target_compile_definitions(akashi_packets PRIVATE akashi_core_EXPORTS)
+target_compile_definitions(akashi_packets PRIVATE akashi_core_EXPORTS AKASHI_EXPORT_LIBRARIES)
 set_target_properties(akashi_packets PROPERTIES POSITION_INDEPENDENT_CODE ON)

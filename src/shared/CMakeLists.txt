@@ -15,9 +15,9 @@ if(NOT TARGET Qt6::Network)
 endif()
 
 add_library(akashi_shared STATIC
+    api/akashi/library_export.h
     include/shared/convert.h
     include/shared/crypto_helper.h
-    include/shared/export.h
     include/shared/files.h
     include/shared/owned_registry.h
     include/shared/random.h
@@ -30,7 +30,9 @@ add_library(akashi_shared STATIC
 )
 add_library(akashi::shared ALIAS akashi_shared)
 
-target_include_directories(akashi_shared PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_include_directories(akashi_shared PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/api>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_compile_features(akashi_shared PUBLIC cxx_std_20)
 target_link_libraries(akashi_shared PUBLIC Qt6::Core Qt6::Network)
 set_target_properties(akashi_shared PROPERTIES POSITION_INDEPENDENT_CODE ON)

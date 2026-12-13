@@ -25,7 +25,7 @@ using ArgumentReader = std::function<ArgumentReading(const QString &f_text, Comm
 
 // The commands of a program. Checks what was typed against what a command
 // asks for, and runs it.
-class COMMANDS_EXPORT CommandRegistry : public OwnedRegistry
+class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
 {
   public:
     CommandRegistry();

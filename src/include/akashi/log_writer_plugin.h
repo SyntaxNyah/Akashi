@@ -1,7 +1,7 @@
 #pragma once
 
 #include "akashi/log_writer.h"
-#include "akashi/plugin_context.h"
+#include "akashi/server_plugin_context.h"
 #include "akashi/sdk_version.h"
 
 #include <QObject>
@@ -28,7 +28,7 @@ class LogWriterPlugin
     // Called on the main thread, and again whenever the logging setting
     // comes back to this plugin's mode. The writer itself is used and
     // destroyed on the log thread. Null means no writer can be made.
-    virtual std::unique_ptr<LogWriter> createLogWriter(PluginContext &f_context) = 0;
+    virtual std::unique_ptr<LogWriter> createLogWriter(ServerPluginContext &f_context) = 0;
 };
 
 } // namespace akashi

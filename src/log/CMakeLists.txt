@@ -22,7 +22,6 @@ endif()
 add_library(akashi_log STATIC
     api/akashi/log_entry.h
     api/akashi/log_writer.h
-    include/log/export.h
     include/log/log.h
     include/log/text_log_writer.h
     log.cpp

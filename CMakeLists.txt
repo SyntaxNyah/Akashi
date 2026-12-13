@@ -86,13 +86,16 @@ set(AKASHI_SOURCES
   src/core/scheduler.cpp
   src/core/include/core/scheduler.h
   src/include/akashi/schedule.h
-  src/core/service.cpp
-  src/core/service_registry.cpp
   src/core/client_session.cpp
   src/core/client_session.h
   src/core/command_context.cpp
   src/include/akashi/command_context.h
   src/core/command_service.cpp
+  src/core/server_plugin_context.cpp
+  src/core/server_plugins.cpp
+  src/core/include/core/server_plugins.h
+  src/include/akashi/server_plugin.h
+  src/include/akashi/server_plugin_context.h
   src/core/include/core/command_service.h
   src/include/akashi/command_shadow.h
   src/core/permission_registry.cpp
@@ -104,14 +107,7 @@ set(AKASHI_SOURCES
   src/core/core_authenticators.cpp
   src/core/core_authenticators.h
   src/include/akashi/authenticator.h
-  src/core/plugin_context.cpp
   src/core/script_functions.cpp
-  src/core/plugin_info.cpp
-  src/core/plugin_manager.cpp
-  src/core/include/core/plugin_consumer.h
-  src/core/script_host_registry.cpp
-  src/core/include/core/script_host_registry.h
-  src/core/include/core/plugin_manager.h
   src/core/text_filter_registry.cpp
   src/core/include/core/text_filter_registry.h
   src/core/medieval_parser.cpp
@@ -153,36 +149,29 @@ set(AKASHI_SOURCES
   src/core/include/core/network_service.h
   src/include/akashi/permissions.h
   src/include/akashi/sanctions.h
-  src/include/akashi/script_host.h
-  src/include/akashi/service.h
   src/include/akashi/text_filter.h
   src/include/akashi/authenticator_plugin.h
   src/include/akashi/log_writer_plugin.h
   src/include/akashi/permission_types.h
-  src/include/akashi/plugin.h
-  src/include/akashi/plugin_context.h
   src/include/akashi/script_functions.h
   src/include/akashi/script_types.h
-  src/include/akashi/plugin_info.h
-  src/include/akashi/plugin_strings.h
-  src/include/akashi/script_host_plugin.h
-  src/include/akashi/sdk_version.h
-  src/core/include/core/service_registry.h
 )
 
 # The SDK headers plus the generated export header.
 add_library(akashi_sdk INTERFACE)
 target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/api>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
     "$<INSTALL_INTERFACE:include>"
 )
 target_link_libraries(akashi_sdk INTERFACE Qt6::Core)
 # The whole project uses Q_EMIT/Q_SIGNALS/Q_SLOTS instead of the lowercase keywords.
-target_compile_definitions(akashi_sdk INTERFACE QT_NO_KEYWORDS AKASHI_CORE_SHARED)
+target_compile_definitions(akashi_sdk INTERFACE QT_NO_KEYWORDS AKASHI_IMPORT_LIBRARIES)
 
 # The shared, protocol, packet and world layers: static libraries folded into the
 # akashi_core library, each with its own public include directory. Each may
@@ -193,9 +182,10 @@ add_subdirectory(src/connection)
 add_subdirectory(src/settings)
 add_subdirectory(src/log)
 add_subdirectory(src/commands)
+add_subdirectory(src/plugins)
 # Packed into akashi_core, so plugins can reach them from there.
-foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_commands)
-  target_compile_definitions(${library} PRIVATE akashi_core_EXPORTS)
+foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_commands akashi_plugins)
+  target_compile_definitions(${library} PRIVATE AKASHI_EXPORT_LIBRARIES)
 endforeach()
 add_subdirectory(src/packets)
 add_subdirectory(src/world)
@@ -203,6 +193,7 @@ add_subdirectory(src/world)
 add_library(akashi_core SHARED ${AKASHI_SOURCES})
 include(GenerateExportHeader)
 generate_export_header(akashi_core BASE_NAME AKASHI_CORE)
+target_compile_definitions(akashi_core PRIVATE AKASHI_EXPORT_LIBRARIES)
 target_include_directories(akashi_core
     PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
@@ -212,6 +203,7 @@ target_include_directories(akashi_core
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
         "$<INSTALL_INTERFACE:include>"
@@ -231,7 +223,8 @@ file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
     src/settings/api/*.h src/settings/include/*.h
     src/log/api/*.h src/log/include/*.h
     src/commands/api/*.h src/commands/include/*.h
-    src/world/include/*.h src/shared/include/*.h)
+    src/plugins/api/*.h src/plugins/include/*.h
+    src/world/include/*.h src/shared/api/*.h src/shared/include/*.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
 set(_akashi_header_hashes "")
 foreach(_header ${_akashi_headers})
@@ -240,7 +233,7 @@ foreach(_header ${_akashi_headers})
 endforeach()
 string(SHA256 AKASHI_HEADERS_HASH "${_akashi_header_hashes}")
 string(SUBSTRING ${AKASHI_HEADERS_HASH} 0 16 AKASHI_HEADERS_HASH)
-set_source_files_properties(src/core/plugin_manager.cpp PROPERTIES
+set_source_files_properties(src/core/server_plugins.cpp PROPERTIES
     COMPILE_DEFINITIONS "AKASHI_HEADERS_HASH=\"${AKASHI_HEADERS_HASH}\"")
 
 # What a plugin builds against: the SDK headers. It links the server library
@@ -268,6 +261,7 @@ target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
     "$<INSTALL_INTERFACE:include/akashi-internals>"
@@ -297,6 +291,7 @@ target_link_libraries(akashi_core
         akashi_settings
         akashi_log
         akashi_commands
+        akashi_plugins
         akashi_packets
         akashi_world
         ${CMAKE_DL_LIBS}
@@ -352,6 +347,9 @@ install(DIRECTORY src/log/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/log/api/ DESTINATION include)
 install(DIRECTORY src/commands/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/commands/api/ DESTINATION include)
+install(DIRECTORY src/plugins/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/plugins/api/ DESTINATION include)
+install(DIRECTORY src/shared/api/ DESTINATION include)
 install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/shared/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/core/include/ DESTINATION include/akashi-internals)

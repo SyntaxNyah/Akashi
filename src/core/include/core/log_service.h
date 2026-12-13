@@ -7,7 +7,7 @@
 #include "akashi/log_event.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "core/plugin_consumer.h"
+#include "plugins/plugin_consumer.h"
 #include "log/log.h"
 
 #include <QHash>
@@ -18,6 +18,7 @@ namespace akashi {
 
 class ConfigStore;
 class LogWriterPlugin;
+class ServerPluginContext;
 
 // The server's log: the templates from text/logtext, and the writers that
 // plugins bring.
@@ -36,7 +37,7 @@ class AKASHI_CORE_EXPORT LogService : public Log, public Service, public PluginC
     // Adds a template the way an operator may write it: with numbers like %1
     // from old config files, and with a warning about names the log does not
     // know.
-    void registerTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id = {});
+    void setTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id = {}) override;
 
     // The server's logging setting. Writers from plugins exist only while it
     // names their mode, so this creates and drops them.
@@ -53,7 +54,7 @@ class AKASHI_CORE_EXPORT LogService : public Log, public Service, public PluginC
     struct WriterPlugin
     {
         LogWriterPlugin *plugin = nullptr;
-        PluginContext *context = nullptr;
+        ServerPluginContext *context = nullptr;
         bool has_writer = false;
     };
 

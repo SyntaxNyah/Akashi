@@ -1,11 +1,11 @@
-#include "core/plugin_manager.h"
+#include "plugins/plugin_manager.h"
 
-#include "akashi/logging_categories.h"
 #include "akashi/plugin.h"
 #include "akashi/script_host.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "settings/config_store.h"
 
+#include <QLoggingCategory>
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
@@ -29,6 +29,8 @@
 #else
 #include <dlfcn.h>
 #endif
+
+Q_LOGGING_CATEGORY(pluginsLibrary, "akashi.plugins")
 
 namespace akashi {
 
@@ -57,16 +59,22 @@ static std::optional<PluginInfo> readNativeInfo(const QPluginLoader &f_loader, c
     return readPluginFields(l_fields, f_file_path);
 }
 
-PluginManager::PluginManager(ServiceRegistry *f_services, const QString &f_plugin_dir,
+PluginManager::PluginManager(ServiceRegistry *f_services, const QString &f_plugin_dir, const PluginSetup &f_setup,
                              QObject *parent) :
     QObject(parent),
     m_services(f_services),
+    m_setup(f_setup),
     m_plugin_dir(f_plugin_dir)
 {}
 
 PluginManager::~PluginManager()
 {
     shutdownAll();
+}
+
+std::unique_ptr<PluginContext> PluginManager::makeContext(const PluginInfo &f_info) const
+{
+    return m_setup.make_context ? m_setup.make_context(m_services, f_info) : std::make_unique<PluginContext>(m_services, f_info);
 }
 
 QString PluginManager::serviceId() const { return QStringLiteral("akashi.plugins"); }
@@ -89,7 +97,7 @@ void PluginManager::findNativePlugins()
 {
     const QDir l_dir(m_plugin_dir);
     if (!l_dir.exists()) {
-        qCInfo(akashiPlugins).noquote() << "Plugin directory does not exist:" << m_plugin_dir;
+        qCInfo(pluginsLibrary).noquote() << "Plugin directory does not exist:" << m_plugin_dir;
         return;
     }
 
@@ -105,11 +113,11 @@ void PluginManager::findNativePlugins()
         const QString l_path = l_dir.absoluteFilePath(l_file);
         const auto l_info = readNativeInfo(QPluginLoader(l_path), l_path);
         if (!l_info) {
-            qCWarning(akashiPlugins) << "No plugin id in the metadata of" << l_file;
+            qCWarning(pluginsLibrary) << "No plugin id in the metadata of" << l_file;
             continue;
         }
         if (m_plugins.contains(l_info->id)) {
-            qCWarning(akashiPlugins) << "Duplicate plugin id" << l_info->id << "in" << l_file;
+            qCWarning(pluginsLibrary) << "Duplicate plugin id" << l_info->id << "in" << l_file;
             continue;
         }
         addFound(*l_info);
@@ -135,11 +143,11 @@ void PluginManager::findScripts()
 void PluginManager::addFound(const PluginInfo &f_info)
 {
     if (!m_allowlist.isEmpty() && !m_allowlist.contains(f_info.id)) {
-        qCInfo(akashiPlugins).noquote() << "Plugin" << f_info.id << "not in allowlist, skipping";
+        qCInfo(pluginsLibrary).noquote() << "Plugin" << f_info.id << "not in allowlist, skipping";
         return;
     }
     m_plugins[f_info.id].info = f_info;
-    qCInfo(akashiPlugins).noquote() << "Found" << f_info.id << "v" + f_info.version.toString();
+    qCInfo(pluginsLibrary).noquote() << "Found" << f_info.id << "v" + f_info.version.toString();
 }
 
 // --- Checks ---
@@ -148,21 +156,17 @@ void PluginManager::addFound(const PluginInfo &f_info)
 QString PluginManager::problemWith(const PluginInfo &f_info) const
 {
     // The id names the plugin's folder and files, and marks what belongs to
-    // it. The server marks its own things with the reserved words, and would
-    // lose them when a plugin of that name stops.
+    // it.
     static const QRegularExpression s_id(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]*$"));
-    static const QStringList s_reserved = {QStringLiteral("core"), QStringLiteral("config"), QStringLiteral("roles"),
-                                           QStringLiteral("command"), QStringLiteral("baseline")};
     if (!s_id.match(f_info.id).hasMatch()) {
         return QStringLiteral("its id may only have letters, digits, dots, dashes and underscores");
     }
-    if (s_reserved.contains(f_info.id)) {
-        return QStringLiteral("its id is a word the server uses itself");
+    if (m_setup.reserved_ids.contains(f_info.id)) {
+        return QStringLiteral("its id is a word the program uses itself");
     }
-    const QStringList l_features = PluginContext::features();
     for (const QString &l_feature : f_info.uses) {
-        if (!l_features.contains(l_feature)) {
-            return QStringLiteral("its \"uses\" list has \"%1\", which this server does not know. Known are %2").arg(l_feature, l_features.join(QStringLiteral(", ")));
+        if (!m_setup.features.contains(l_feature)) {
+            return QStringLiteral("its \"uses\" list has \"%1\", which this program does not know. Known are %2").arg(l_feature, m_setup.features.join(QStringLiteral(", ")));
         }
     }
     for (const auto &[l_id, l_entry] : m_plugins) {
@@ -178,7 +182,7 @@ QString PluginManager::problemWith(const PluginInfo &f_info) const
     return {};
 }
 
-// Whether a native library was built for this server, judged by what it
+// Whether a native library was built for this program, judged by what it
 // carries in its file - none of its code has run yet.
 QString PluginManager::problemWithInterface(const QJsonObject &f_meta_data, const PluginInfo &f_info) const
 {
@@ -186,14 +190,14 @@ QString PluginManager::problemWithInterface(const QJsonObject &f_meta_data, cons
     if (l_interface != QLatin1String(AkashiPlugin_iid) && !consumerOf(l_interface)) {
         const QString l_version = l_interface.section(QLatin1Char('/'), 1);
         if (l_version != QLatin1String(AKASHI_SDK_VERSION)) {
-            return QStringLiteral("it was built for plugin SDK %1 and this server has %2; rebuild it").arg(l_version, QStringLiteral(AKASHI_SDK_VERSION));
+            return QStringLiteral("it was built for plugin SDK %1 and this program has %2; rebuild it").arg(l_version, QStringLiteral(AKASHI_SDK_VERSION));
         }
-        return QStringLiteral("this server has no use for plugins of the kind %1").arg(l_interface);
+        return QStringLiteral("this program has no use for plugins of the kind %1").arg(l_interface);
     }
     if (f_info.uses.contains(QStringLiteral("internals"))) {
         const QString l_headers = f_meta_data.value(QStringLiteral("akashi_headers")).toArray().at(0).toString();
-        if (l_headers != QLatin1String(AKASHI_HEADERS_HASH)) {
-            return QStringLiteral("it uses the server's internals and was built against another version of them; rebuild it");
+        if (l_headers != m_setup.headers_hash) {
+            return QStringLiteral("it uses the program's internals and was built against another version of them; rebuild it");
         }
     }
     return {};
@@ -405,12 +409,12 @@ bool PluginManager::startScript(PluginEntry &f_entry)
 
     QElapsedTimer l_boot_timer;
     l_boot_timer.start();
-    f_entry.context = std::make_unique<PluginContext>(m_services, f_entry.info);
+    f_entry.context = makeContext(f_entry.info);
     if (!l_host->startPlugin(*f_entry.context, f_entry.info.entry_path)) {
         removeRegistrations(f_entry.info.id);
         l_host->stopPlugin(f_entry.info.id);
         f_entry.context.reset();
-        return markFailed(f_entry, QStringLiteral("its script did not start; the server log has the error"));
+        return markFailed(f_entry, QStringLiteral("its script did not start; the log has the error"));
     }
     markStarted(f_entry, l_boot_timer.elapsed());
     return true;
@@ -430,7 +434,7 @@ bool PluginManager::startNative(PluginEntry &f_entry, QPluginLoader *f_loader)
         stopNative(f_entry, false);
         return markFailed(f_entry, l_error);
     }
-    f_entry.context = std::make_unique<PluginContext>(m_services, f_entry.info);
+    f_entry.context = makeContext(f_entry.info);
 
     bool l_started = false;
     if (auto *l_plugin = qobject_cast<Plugin *>(f_entry.instance)) {
@@ -442,7 +446,7 @@ bool PluginManager::startNative(PluginEntry &f_entry, QPluginLoader *f_loader)
     }
     if (!l_started) {
         stopNative(f_entry, false);
-        return markFailed(f_entry, QStringLiteral("it did not start; the server log may say more"));
+        return markFailed(f_entry, QStringLiteral("it did not start; the log may say more"));
     }
     markStarted(f_entry, l_boot_timer.elapsed());
     return true;
@@ -454,7 +458,7 @@ void PluginManager::markStarted(PluginEntry &f_entry, qint64 f_boot_ms)
     f_entry.info.state = PluginInfo::State::Started;
     f_entry.info.error.clear();
     m_start_order.append(f_entry.info.id);
-    qCInfo(akashiPlugins).noquote() << "Started" << f_entry.info.id << "v" + f_entry.info.version.toString()
+    qCInfo(pluginsLibrary).noquote() << "Started" << f_entry.info.id << "v" + f_entry.info.version.toString()
                                     << "in" << f_boot_ms << "ms";
 }
 
@@ -463,7 +467,7 @@ bool PluginManager::markFailed(PluginEntry &f_entry, const QString &f_error)
     f_entry.info.state = PluginInfo::State::Failed;
     f_entry.info.error = f_error;
     m_last_error = f_error;
-    qCWarning(akashiPlugins).noquote() << "Plugin" << f_entry.info.id << "is not running:" << f_error;
+    qCWarning(pluginsLibrary).noquote() << "Plugin" << f_entry.info.id << "is not running:" << f_error;
     return false;
 }
 
@@ -471,7 +475,7 @@ bool PluginManager::markFailed(PluginEntry &f_entry, const QString &f_error)
 bool PluginManager::refuse(const QString &f_id, const QString &f_error)
 {
     m_last_error = f_error;
-    qCWarning(akashiPlugins).noquote() << "Refused for plugin" << f_id + ":" << f_error;
+    qCWarning(pluginsLibrary).noquote() << "Refused for plugin" << f_id + ":" << f_error;
     return false;
 }
 
@@ -530,7 +534,7 @@ void PluginManager::stopPlugin(PluginEntry &f_entry)
     }
     f_entry.info.state = PluginInfo::State::Stopped;
     m_start_order.removeOne(l_id);
-    qCInfo(akashiPlugins).noquote() << "Stopped" << l_id;
+    qCInfo(pluginsLibrary).noquote() << "Stopped" << l_id;
 }
 
 // Ends a native plugin: everything it added goes, then its object, then -
@@ -570,7 +574,7 @@ void PluginManager::stopNative(PluginEntry &f_entry, bool f_call_stop)
     }
     if (!l_leftovers.isEmpty()) {
         // Destroying the loader without unload() leaves the library alone.
-        qCWarning(akashiPlugins).noquote() << "Plugin" << l_id << "stopped, but its code stays in memory until the server restarts. Still in use:" << l_leftovers.join(QStringLiteral(", "));
+        qCWarning(pluginsLibrary).noquote() << "Plugin" << l_id << "stopped, but its code stays in memory until the program restarts. Still in use:" << l_leftovers.join(QStringLiteral(", "));
         delete l_loader;
         return;
     }
@@ -649,13 +653,13 @@ bool PluginManager::reloadNative(PluginEntry &f_entry)
     const bool l_updated = startNative(f_entry, l_new_loader);
     if (!l_updated) {
         const QString l_new_error = m_last_error;
-        qCWarning(akashiPlugins).noquote() << "Plugin" << l_id << "v" + l_new_info.version.toString()
+        qCWarning(pluginsLibrary).noquote() << "Plugin" << l_id << "v" + l_new_info.version.toString()
                                            << "did not start; going back to v" + l_old_info.version.toString();
         f_entry.info = l_old_info;
         // A copy of the old copy: the stopped library is still in memory
         // for a moment, and its path would hand out that one again.
         if (!startNative(f_entry, openCopy(l_old_file))) {
-            qCCritical(akashiPlugins) << "Plugin" << l_id << "is off: neither the new nor the old version starts";
+            qCCritical(pluginsLibrary) << "Plugin" << l_id << "is off: neither the new nor the old version starts";
             return false;
         }
         m_last_error = l_new_error;
@@ -670,7 +674,7 @@ void PluginManager::restartPlugins(const QStringList &f_ids)
     const QString l_error = m_last_error;
     for (const QString &l_id : f_ids) {
         if (!loadPlugin(l_id)) {
-            qCWarning(akashiPlugins) << "Plugin" << l_id << "stopped for an update and did not start again";
+            qCWarning(pluginsLibrary) << "Plugin" << l_id << "stopped for an update and did not start again";
         }
     }
     m_last_error = l_error;
@@ -751,7 +755,7 @@ void PluginManager::unloadStopped()
     const QList<QPluginLoader *> l_stopped = std::exchange(m_stopped, {});
     for (QPluginLoader *l_loader : l_stopped) {
         if (l_loader->isLoaded() && !l_loader->unload())
-            qCWarning(akashiPlugins).noquote() << "A stopped plugin could not be unloaded:" << l_loader->errorString();
+            qCWarning(pluginsLibrary).noquote() << "A stopped plugin could not be unloaded:" << l_loader->errorString();
         delete l_loader;
     }
 }
@@ -777,7 +781,7 @@ void PluginManager::prepareRunDirectory()
 
     const QString l_path = l_base.absoluteFilePath(QUuid::createUuid().toString(QUuid::Id128));
     if (!QDir().mkpath(l_path)) {
-        qCWarning(akashiPlugins) << "Cannot create" << l_path << "- plugins run from their installed files, so each has to be unloaded before its file is replaced";
+        qCWarning(pluginsLibrary) << "Cannot create" << l_path << "- plugins run from their installed files, so each has to be unloaded before its file is replaced";
         return;
     }
     m_run_dir = l_path;
@@ -801,7 +805,7 @@ QPluginLoader *PluginManager::openCopy(const QString &f_source)
         if (QDir().mkpath(l_dir) && QFile::copy(f_source, l_copy))
             l_path = l_copy;
         else
-            qCWarning(akashiPlugins) << "Cannot copy" << f_source << "to" << l_copy << "- using the installed file";
+            qCWarning(pluginsLibrary) << "Cannot copy" << f_source << "to" << l_copy << "- using the installed file";
     }
 
     // By default Qt keeps plugin libraries in memory even after unload().
@@ -835,7 +839,7 @@ void PluginManager::reportBootTimes()
     for (int i = 0; i < l_booted.size() && i < 3; ++i)
         l_slowest.append(l_booted[i].first + QStringLiteral(" ") + QString::number(l_booted[i].second) + QStringLiteral(" ms"));
 
-    qCInfo(akashiPlugins).noquote() << "Booted" << l_booted.size() << "plugins in" << l_total << "ms; slowest:"
+    qCInfo(pluginsLibrary).noquote() << "Booted" << l_booted.size() << "plugins in" << l_total << "ms; slowest:"
                                     << l_slowest.join(QStringLiteral(", "));
 }
 

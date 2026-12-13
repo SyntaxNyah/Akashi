@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "akashi/plugin_context.h"
+#include "akashi/server_plugin_context.h"
 #include "akashi/sanctions.h"
 #include "akashi/script_functions.h"
 #include "core/client_session.h"
@@ -7,7 +7,7 @@
 #include "core/exit_code.h"
 #include "core/player_directory.h"
 #include "core/server_context.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "testtools/fake_connection.h"
 #include "world/rule_registry.h"
@@ -66,7 +66,7 @@ class tst_ScriptFunctions : public QObject
     QTemporaryDir m_dir;
     QString m_old_dir;
     std::unique_ptr<ServerContext> m_server;
-    std::unique_ptr<PluginContext> m_context;
+    std::unique_ptr<ServerPluginContext> m_context;
     std::unique_ptr<CommandContext> m_command;
     ClientSession *m_invoker = nullptr;
     ClientSession *m_target = nullptr;
@@ -120,7 +120,7 @@ void tst_ScriptFunctions::init()
     PluginInfo l_info;
     l_info.id = QStringLiteral("test.script");
     l_info.uses = {QStringLiteral("commands"), QStringLiteral("rules"), QStringLiteral("text-filters")};
-    m_context = std::make_unique<PluginContext>(m_server->services(), l_info);
+    m_context = std::make_unique<ServerPluginContext>(m_server->services(), l_info);
     m_invoker->setAuthenticated(false);
     runAs(m_invoker, m_target);
 }

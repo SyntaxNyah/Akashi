@@ -6,7 +6,7 @@
 namespace akashi {
 
 // Base class for a settings file. Setting members register themselves with it.
-class SETTINGS_EXPORT Settings
+class AKASHI_LIBRARY_EXPORT Settings
 {
   public:
     Settings(ConfigStore *f_store, const QString &f_file);

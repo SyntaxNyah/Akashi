@@ -7,7 +7,7 @@
 #include "akashi/authenticator.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "core/plugin_consumer.h"
+#include "plugins/plugin_consumer.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>

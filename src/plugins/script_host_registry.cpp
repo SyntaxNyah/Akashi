@@ -1,9 +1,11 @@
-#include "core/script_host_registry.h"
+#include "plugins/script_host_registry.h"
 
-#include "akashi/logging_categories.h"
 #include "akashi/script_host_plugin.h"
 
+#include <QLoggingCategory>
 #include <utility>
+
+Q_DECLARE_LOGGING_CATEGORY(pluginsLibrary)
 
 namespace akashi {
 
@@ -16,7 +18,7 @@ bool ScriptHostRegistry::addHost(std::shared_ptr<ScriptHost> f_host, const QStri
         return false;
     }
     if (hostFor(f_host->runtime())) {
-        qCWarning(akashiPlugins) << "Refused script host from" << f_owner_id << "- another one already runs" << f_host->runtime();
+        qCWarning(pluginsLibrary) << "Refused script host from" << f_owner_id << "- another one already runs" << f_host->runtime();
         return false;
     }
     m_entries.append({std::move(f_host), f_owner_id});

@@ -137,7 +137,7 @@ QString AuthenticatorRegistry::pluginInterface() const
 bool AuthenticatorRegistry::addPlugin(QObject *f_plugin, PluginContext &f_context)
 {
     auto *l_plugin = qobject_cast<AuthenticatorPlugin *>(f_plugin);
-    return l_plugin && registerAuthenticator(l_plugin->createAuthenticator(f_context), f_context.pluginId());
+    return l_plugin && registerAuthenticator(l_plugin->createAuthenticator(static_cast<ServerPluginContext &>(f_context)), f_context.pluginId());
 }
 
 QStringList AuthenticatorRegistry::removePlugin(const QString &f_plugin_id)

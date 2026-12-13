@@ -51,7 +51,7 @@ class TestWriterPlugin : public QObject, public akashi::LogWriterPlugin
 
   public:
     QString loggingMode() const override { return QStringLiteral("sql"); }
-    std::unique_ptr<akashi::LogWriter> createLogWriter(akashi::PluginContext &) override
+    std::unique_ptr<akashi::LogWriter> createLogWriter(akashi::ServerPluginContext &) override
     {
         return std::make_unique<CountedWriter>(&alive);
     }
@@ -181,7 +181,7 @@ void tst_LogService::legacyPositionalMigration()
 
     // A shape no default template has, so the assertion can only pass
     // through the migrated registration.
-    l_service.registerTemplate(akashi::log_type::Kick,
+    l_service.setTemplate(akashi::log_type::Kick,
                                QStringLiteral("K|%2|%3|%4"));
 
     akashi::LogEvent l_event;
@@ -210,13 +210,13 @@ void tst_LogService::positionalLineagePickedByFieldCount()
 
     // The 1.x logtext.ini layout tops out at %6: char and ooc come before
     // ipid and area, and %6 is the message.
-    l_service.registerTemplate(akashi::log_type::IC,
+    l_service.setTemplate(akashi::log_type::IC,
                                QStringLiteral("[%1][%5][IC][%2(%3)][%4]%6"));
     QString l_old = l_service.format(l_event);
     QVERIFY(l_old.contains(QStringLiteral("[Basement][IC][Phoenix(Nick)][abcd1234]Objection!")));
 
     // The later sample layout uses %7 and carries the client id.
-    l_service.registerTemplate(akashi::log_type::IC,
+    l_service.setTemplate(akashi::log_type::IC,
                                QStringLiteral("[%1][%2][IC]{%3}[%4]%5(%6): %7"));
     QString l_new = l_service.format(l_event);
     QVERIFY(l_new.contains(QStringLiteral("[Basement][IC]{abcd1234}[3]Phoenix(Nick): Objection!")));
@@ -233,7 +233,7 @@ void tst_LogService::forkDialectWarnsAndStaysLiteral()
                          QRegularExpression(QStringLiteral("unknown placeholder <time>")));
     QTest::ignoreMessage(QtWarningMsg,
                          QRegularExpression(QStringLiteral("unknown placeholder <passed>")));
-    l_service.registerTemplate(akashi::log_type::Login,
+    l_service.setTemplate(akashi::log_type::Login,
                                QStringLiteral("[<time>][LOGIN]: <passed> {message}"));
 
     akashi::LogEvent l_event;
@@ -261,7 +261,7 @@ void tst_LogService::loginTemplateRendersTheOutcome()
 
     // The legacy positional login maps %2 to the outcome, as its own
     // documentation always said.
-    l_service.registerTemplate(akashi::log_type::Login,
+    l_service.setTemplate(akashi::log_type::Login,
                                QStringLiteral("[%1][LOGIN][%2][%3][%4(%5)]"));
     l_event.success = false;
     QVERIFY(l_service.format(l_event).contains(QStringLiteral("[LOGIN][FAILED]")));
@@ -273,7 +273,7 @@ void tst_LogService::unknownPlaceholderWarnsAndStaysLiteral()
 
     QTest::ignoreMessage(QtWarningMsg,
                          QRegularExpression(QStringLiteral("unknown placeholder \\{char\\}")));
-    l_service.registerTemplate(akashi::log_type::IC,
+    l_service.setTemplate(akashi::log_type::IC,
                                QStringLiteral("[{char}] {message}"));
 
     akashi::LogEvent l_event;
@@ -539,7 +539,7 @@ void tst_LogService::customTemplate()
 {
     akashi::LogService l_service(nullptr);
 
-    l_service.registerTemplate(QStringLiteral("custom_plugin"),
+    l_service.setTemplate(QStringLiteral("custom_plugin"),
                                QStringLiteral("{char_name} did {message} in {area}"));
 
     akashi::LogEvent l_event;
@@ -559,7 +559,7 @@ void tst_LogService::pluginWritesOnlyInItsMode()
     TestWriterPlugin l_plugin;
     akashi::PluginInfo l_info;
     l_info.id = QStringLiteral("test.writer");
-    akashi::PluginContext l_context(nullptr, l_info);
+    akashi::ServerPluginContext l_context(nullptr, l_info);
 
     // It runs in any mode, but only makes a writer in its own.
     l_service.setLoggingMode(QStringLiteral("modcall"));

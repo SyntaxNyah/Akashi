@@ -1,13 +1,10 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
+#include "akashi/plugin_context.h"
 #include "akashi/plugin_info.h"
 #include "akashi/service.h"
-#include "akashi_core_export.h"
-#include "core/script_host_registry.h"
+#include "akashi/library_export.h"
+#include "plugins/script_host_registry.h"
 
 #include <QHash>
 #include <QList>
@@ -16,6 +13,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -27,8 +25,23 @@ class QPluginLoader;
 namespace akashi {
 
 class PluginConsumer;
-class PluginContext;
 class ServiceRegistry;
+
+// What a program tells the PluginManager about itself.
+struct PluginSetup
+{
+    // The names a plugin's "uses" list can hold.
+    QStringList features = PluginContext::features();
+
+    // Ids no plugin may have, because the program marks its own things with them.
+    QStringList reserved_ids = {};
+
+    // Names the state of the headers behind the feature "internals".
+    QString headers_hash = {};
+
+    // Makes the context each plugin gets; a PluginContext when left out.
+    std::function<std::unique_ptr<PluginContext>(ServiceRegistry *f_services, const PluginInfo &f_info)> make_context = {};
+};
 
 // Finds, starts, stops and updates plugins, native ones and scripts alike.
 //
@@ -36,13 +49,13 @@ class ServiceRegistry;
 // takes only those down with it that need it. A plugin of type Plugin is
 // started by the manager itself; every other kind goes to the part of the
 // server that takes it, see PluginConsumer.
-class AKASHI_CORE_EXPORT PluginManager : public QObject, public Service
+class AKASHI_LIBRARY_EXPORT PluginManager : public QObject, public Service
 {
     Q_OBJECT
 
   public:
-    explicit PluginManager(ServiceRegistry *f_services, const QString &f_plugin_dir,
-                           QObject *parent = nullptr);
+    PluginManager(ServiceRegistry *f_services, const QString &f_plugin_dir, const PluginSetup &f_setup = {},
+                  QObject *parent = nullptr);
     ~PluginManager() override;
 
     QString serviceId() const override;
@@ -138,7 +151,10 @@ class AKASHI_CORE_EXPORT PluginManager : public QObject, public Service
     QStringList leftoversOf(const void *f_module, const QHash<QString, std::weak_ptr<Service>> &f_services) const;
     void unloadStopped();
 
+    std::unique_ptr<PluginContext> makeContext(const PluginInfo &f_info) const;
+
     ServiceRegistry *m_services;
+    PluginSetup m_setup;
     ScriptHostRegistry m_script_hosts;
     QString m_plugin_dir;
     QStringList m_allowlist;

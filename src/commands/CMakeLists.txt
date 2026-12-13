@@ -23,7 +23,6 @@ add_library(akashi_commands STATIC
     api/akashi/argument.h
     api/akashi/command_call.h
     api/akashi/command_spec.h
-    api/akashi/commands_export.h
     include/commands/command_registry.h
     argument.cpp
     command_call.cpp

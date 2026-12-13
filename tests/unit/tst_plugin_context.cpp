@@ -1,11 +1,11 @@
 // AI-generated: written by Claude.
-#include "akashi/plugin.h"
+#include "akashi/server_plugin.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
 #include "core/scheduler.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "world/rule_registry.h"
 
@@ -19,13 +19,13 @@ namespace unittests {
 
 using namespace akashi;
 
-class MinimalPlugin : public QObject, public Plugin
+class MinimalPlugin : public QObject, public ServerPlugin
 {
     Q_OBJECT
-    Q_INTERFACES(akashi::Plugin)
+    Q_INTERFACES(akashi::ServerPlugin)
 
   public:
-    bool start(PluginContext &) override { return true; }
+    bool start(ServerPluginContext &) override { return true; }
 };
 
 class NamedService : public Service
@@ -51,7 +51,7 @@ struct ContextRig
         services.registerService(scheduler);
     }
 
-    std::unique_ptr<PluginContext> context() { return std::make_unique<PluginContext>(&services, info); }
+    std::unique_ptr<ServerPluginContext> context() { return std::make_unique<ServerPluginContext>(&services, info); }
 
     QTemporaryDir dir;
     PluginInfo info;
@@ -111,8 +111,8 @@ void tst_PluginContext::cleanupTestCase()
 void tst_PluginContext::interfaceCarriesTheSdkVersion()
 {
     MinimalPlugin l_plugin;
-    QVERIFY(qobject_cast<Plugin *>(static_cast<QObject *>(&l_plugin)));
-    QCOMPARE(QString::fromLatin1(AkashiPlugin_iid), QStringLiteral("org.akashi.Plugin/") + QStringLiteral(AKASHI_SDK_VERSION));
+    QVERIFY(qobject_cast<ServerPlugin *>(static_cast<QObject *>(&l_plugin)));
+    QCOMPARE(QString::fromLatin1(AkashiServerPlugin_iid), QStringLiteral("org.akashi.ServerPlugin/") + QStringLiteral(AKASHI_SDK_VERSION));
 }
 
 void tst_PluginContext::nothingWorksWithoutUses()

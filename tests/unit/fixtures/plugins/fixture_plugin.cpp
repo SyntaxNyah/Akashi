@@ -2,8 +2,8 @@
 // One source, built several times by the test CMake file with a different
 // manifest and behaviour each, so the plugin manager tests can swap one
 // real library for another.
-#include "akashi/plugin.h"
-#include "core/service_registry.h"
+#include "akashi/server_plugin.h"
+#include "plugins/service_registry.h"
 #include "packets/packet_service.h"
 #include "settings/config_store.h"
 
@@ -31,17 +31,17 @@ class FixtureService : public akashi::Service
 #ifdef FIXTURE_OLD_SDK
 #define FIXTURE_IID "org.akashi.Plugin/1"
 #else
-#define FIXTURE_IID AkashiPlugin_iid
+#define FIXTURE_IID AkashiServerPlugin_iid
 #endif
 
-class FixturePlugin : public QObject, public akashi::Plugin
+class FixturePlugin : public QObject, public akashi::ServerPlugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID FIXTURE_IID FILE "fixture_plugin.json")
-    Q_INTERFACES(akashi::Plugin)
+    Q_INTERFACES(akashi::ServerPlugin)
 
   public:
-    bool start(akashi::PluginContext &f_context) override
+    bool start(akashi::ServerPluginContext &f_context) override
     {
         // The description comes from the compiled code, not the manifest,
         // so a test can tell which build is really running. The counter

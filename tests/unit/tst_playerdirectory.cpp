@@ -3,7 +3,7 @@
 #include "core/client_session.h"
 #include "core/player_directory.h"
 #include "core/player_state.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "testtools/fake_connection.h"
 
 #include <QHostAddress>

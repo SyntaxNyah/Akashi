@@ -1,13 +1,13 @@
 #pragma once
 
-#include "akashi_core_export.h"
+#include "akashi/library_export.h"
 
 #include <QString>
 
 namespace akashi {
 
 // A service version, compared against a range like ">=1.2.0,<2.0.0" or "^1.2.0".
-struct AKASHI_CORE_EXPORT ServiceVersion
+struct AKASHI_LIBRARY_EXPORT ServiceVersion
 {
     int major = 1;
     int minor = 0;
@@ -22,7 +22,7 @@ struct AKASHI_CORE_EXPORT ServiceVersion
 };
 
 // The base class every service derives from, giving it an identity and a version.
-class AKASHI_CORE_EXPORT Service
+class AKASHI_LIBRARY_EXPORT Service
 {
   public:
     virtual ~Service() = default;

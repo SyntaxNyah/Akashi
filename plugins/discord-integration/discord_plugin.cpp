@@ -4,7 +4,7 @@
 
 #include <functional>
 
-bool DiscordPlugin::start(akashi::PluginContext &f_context)
+bool DiscordPlugin::start(akashi::ServerPluginContext &f_context)
 {
     m_context = &f_context;
     f_context.declareSettings({

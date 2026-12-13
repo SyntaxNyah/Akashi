@@ -2,7 +2,7 @@
 
 #include "akashi/log_entry.h"
 #include "akashi/log_writer.h"
-#include "log/export.h"
+#include "akashi/library_export.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>
@@ -21,7 +21,7 @@ namespace akashi {
 // Takes entries, remembers the latest of every group, and hands them to the
 // writers on a thread of its own, so a slow disk never holds up the program.
 // Unless a function says otherwise it belongs to the thread the log lives in.
-class LOG_EXPORT Log : public QObject, public OwnedRegistry
+class AKASHI_LIBRARY_EXPORT Log : public QObject, public OwnedRegistry
 {
     Q_OBJECT
 
@@ -43,7 +43,7 @@ class LOG_EXPORT Log : public QObject, public OwnedRegistry
     // a line. Empty when the type has no template. From any thread.
     QString format(const LogEntry &f_entry) const;
 
-    void setTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id = {});
+    virtual void setTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id = {});
     bool hasTemplate(const QString &f_type) const;
 
     // False when there is a writer with this id already.

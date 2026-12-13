@@ -1,10 +1,11 @@
 // AI-generated: written by Claude.
-#include "akashi/plugin_context.h"
+#include "akashi/server_plugin_context.h"
 #include "akashi/script_host.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
-#include "core/plugin_manager.h"
-#include "core/service_registry.h"
+#include "core/server_plugins.h"
+#include "plugins/plugin_manager.h"
+#include "plugins/service_registry.h"
 #include "packets/packet_service.h"
 
 #include <QCoreApplication>
@@ -56,7 +57,8 @@ struct NativeRig
     {
         commands = std::make_shared<akashi::CommandService>();
         services.registerService(commands);
-        manager = std::make_unique<akashi::PluginManager>(&services, dir.path());
+        services.registerService(std::make_shared<akashi::ServerPluginStarter>());
+        manager = std::make_unique<akashi::PluginManager>(&services, dir.path(), akashi::serverPluginSetup());
     }
 
     QString path(const QString &f_name) const
@@ -125,7 +127,7 @@ struct ScriptRig
 {
     explicit ScriptRig(const QList<akashi::PluginInfo> &f_found) :
         host(std::make_shared<StubScriptHost>()),
-        manager(&services, dir.path())
+        manager(&services, dir.path(), akashi::serverPluginSetup())
     {
         host->found = f_found;
         manager.scriptHosts().addHost(host, QStringLiteral("test"));

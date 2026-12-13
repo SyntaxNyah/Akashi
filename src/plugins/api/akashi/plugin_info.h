@@ -1,7 +1,7 @@
 #pragma once
 
 #include "akashi/service.h"
-#include "akashi_core_export.h"
+#include "akashi/library_export.h"
 
 #include <QJsonObject>
 #include <QList>
@@ -61,18 +61,18 @@ struct PluginInfo
 
 // Reads the fields plugin.json and script headers share: id, version, about,
 // uses, needs and offers. Fields nobody reads are named in the log.
-AKASHI_CORE_EXPORT PluginInfo readPluginFields(const QJsonObject &f_fields, const QString &f_file_path);
+AKASHI_LIBRARY_EXPORT PluginInfo readPluginFields(const QJsonObject &f_fields, const QString &f_file_path);
 
 // Reads the header of a script plugin: the JSON object after the
 // "akashi-plugin" marker near the top of the file. Every field has a
 // default - the id is the file name, the version 1.0.0, the runtime follows
 // from the file extension - and the script host is added to the needs.
 // Returns nothing without a marker or with an unreadable object.
-AKASHI_CORE_EXPORT std::optional<PluginInfo> readScriptHeader(const QString &f_file_path);
+AKASHI_LIBRARY_EXPORT std::optional<PluginInfo> readScriptHeader(const QString &f_file_path);
 
 // What a script host with one file per plugin returns from findPlugins():
 // the files in the runtime's own folder, <plugin dir>/<runtime>, that fit
 // the pattern and have a header. Creates the folder when it is missing.
-AKASHI_CORE_EXPORT QList<PluginInfo> findScriptPlugins(const QString &f_plugin_dir, const QString &f_runtime, const QString &f_pattern);
+AKASHI_LIBRARY_EXPORT QList<PluginInfo> findScriptPlugins(const QString &f_plugin_dir, const QString &f_runtime, const QString &f_pattern);
 
 } // namespace akashi

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "akashi/settings_export.h"
+#include "akashi/library_export.h"
 
 #include <QObject>
 
@@ -10,7 +10,7 @@ namespace akashi {
 // Subscribers connect to changed() and read the new value through the
 // Setting<T> they already hold. One notifier per setting, created lazily
 // by Setting<T>::notifier() and owned by the ConfigStore.
-class SETTINGS_EXPORT SettingNotifier : public QObject
+class AKASHI_LIBRARY_EXPORT SettingNotifier : public QObject
 {
     Q_OBJECT
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "akashi/config_entry.h"
-#include "akashi/settings_export.h"
+#include "akashi/library_export.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>
@@ -15,7 +15,7 @@ namespace akashi {
 class SettingNotifier;
 
 // Owns the configuration files. Plugins get their own file through declarePlugin().
-class SETTINGS_EXPORT ConfigStore : public QObject, public OwnedRegistry
+class AKASHI_LIBRARY_EXPORT ConfigStore : public QObject, public OwnedRegistry
 {
     Q_OBJECT
 

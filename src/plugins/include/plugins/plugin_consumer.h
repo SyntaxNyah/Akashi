@@ -1,9 +1,5 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
 #include <QString>
 #include <QStringList>
 
@@ -27,6 +23,7 @@ class PluginConsumer
     // Gets what the plugin provides. The plugin object and its context stay
     // valid until removePlugin() has returned. False means the plugin cannot
     // run.
+    // The context is the kind the program gives every plugin; see PluginSetup.
     virtual bool addPlugin(QObject *f_plugin, PluginContext &f_context) = 0;
 
     // Lets go of everything from the plugin. Returns what somebody still

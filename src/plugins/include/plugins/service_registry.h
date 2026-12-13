@@ -1,11 +1,7 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
 #include "akashi/service.h"
-#include "akashi_core_export.h"
+#include "akashi/library_export.h"
 
 #include <QHash>
 #include <QObject>
@@ -17,7 +13,7 @@ namespace akashi {
 
 // Holds the services the core and plugins provide, so anyone can find them by id.
 // Ownership is tracked so a plugin's services are removed together when it unloads.
-class AKASHI_CORE_EXPORT ServiceRegistry : public QObject
+class AKASHI_LIBRARY_EXPORT ServiceRegistry : public QObject
 {
     Q_OBJECT
 

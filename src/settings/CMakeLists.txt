@@ -21,7 +21,6 @@ endif()
 
 add_library(akashi_settings STATIC
     api/akashi/config_entry.h
-    api/akashi/settings_export.h
     include/settings/config_store.h
     include/settings/json_settings.h
     include/settings/setting_notifier.h

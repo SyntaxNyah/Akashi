@@ -1,6 +1,6 @@
 #pragma once
 
-#include "akashi/plugin.h"
+#include "akashi/server_plugin.h"
 #include "modbot_rules.h"
 
 #include <memory>
@@ -12,17 +12,17 @@ class Worker;
 // The automated moderator: a fast pre-echo screen on the main loop, deep
 // analysis on its own worker thread behind a bounded queue, and verdicts
 // that act as the server itself: no role or permission limits it.
-class ModbotPlugin : public QObject, public akashi::Plugin
+class ModbotPlugin : public QObject, public akashi::ServerPlugin
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID AkashiPlugin_iid FILE "plugin.json")
-    Q_INTERFACES(akashi::Plugin)
+    Q_PLUGIN_METADATA(IID AkashiServerPlugin_iid FILE "plugin.json")
+    Q_INTERFACES(akashi::ServerPlugin)
 
   public:
     ModbotPlugin();
     ~ModbotPlugin() override;
 
-    bool start(akashi::PluginContext &f_context) override;
+    bool start(akashi::ServerPluginContext &f_context) override;
     void stop() override;
 
   private Q_SLOTS:
@@ -48,6 +48,6 @@ class ModbotPlugin : public QObject, public akashi::Plugin
     bool m_notify_moderators = true;
     bool m_exempt_authenticated = true;
 
-    akashi::PluginContext *m_context = nullptr;
+    akashi::ServerPluginContext *m_context = nullptr;
     std::unique_ptr<akashi::modbot::Worker> m_worker;
 };

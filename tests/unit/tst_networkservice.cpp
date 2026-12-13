@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
 #include "core/network_service.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 
 #include <QNetworkAccessManager>
 #include <QTest>

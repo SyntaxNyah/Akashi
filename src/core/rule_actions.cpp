@@ -4,7 +4,7 @@
 #include "akashi/permissions.h"
 #include "core/client_session.h"
 #include "core/server_context.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "packets/text_utils.h"
 #include "protocol/ao2/chat.h"

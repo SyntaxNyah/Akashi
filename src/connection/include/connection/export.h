@@ -2,11 +2,11 @@
 
 #include <QtGlobal>
 
-// Empty for a program that links this library directly. The server packs the
-// library into akashi_core, and then its plugins import it from there.
-#if defined(akashi_core_EXPORTS)
+// The same switches as akashi/library_export.h, kept here so this library
+// needs nothing but Qt.
+#if defined(AKASHI_EXPORT_LIBRARIES)
 #define CONNECTION_EXPORT Q_DECL_EXPORT
-#elif defined(AKASHI_CORE_SHARED)
+#elif defined(AKASHI_IMPORT_LIBRARIES)
 #define CONNECTION_EXPORT Q_DECL_IMPORT
 #else
 #define CONNECTION_EXPORT

@@ -19,7 +19,7 @@ static const QString s_name = QStringLiteral("modbot");
 ModbotPlugin::ModbotPlugin() = default;
 ModbotPlugin::~ModbotPlugin() = default;
 
-bool ModbotPlugin::start(akashi::PluginContext &f_context)
+bool ModbotPlugin::start(akashi::ServerPluginContext &f_context)
 {
     m_context = &f_context;
     f_context.declareSettings({

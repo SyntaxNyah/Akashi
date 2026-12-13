@@ -4,7 +4,7 @@
 #include "core/database_service.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 
 #include <QSignalSpy>
 #include <QTest>

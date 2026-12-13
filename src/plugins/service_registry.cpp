@@ -1,10 +1,12 @@
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 
-#include "akashi/logging_categories.h"
 #include "shared/owned_registry.h"
 #include "shared/thread_assert.h"
 
+#include <QLoggingCategory>
 #include <QDebug>
+
+Q_DECLARE_LOGGING_CATEGORY(pluginsLibrary)
 
 namespace akashi {
 
@@ -16,7 +18,7 @@ bool ServiceRegistry::registerService(std::shared_ptr<Service> f_service, const 
     }
     const QString l_id = f_service->serviceId();
     if (m_services.contains(l_id)) {
-        qCWarning(akashiServer) << "Service already registered:" << l_id;
+        qCWarning(pluginsLibrary) << "Service already registered:" << l_id;
         return false;
     }
     m_services.insert(l_id, Entry{f_service, f_owner_id});

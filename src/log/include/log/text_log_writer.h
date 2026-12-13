@@ -1,7 +1,7 @@
 #pragma once
 
 #include "akashi/log_writer.h"
-#include "log/export.h"
+#include "akashi/library_export.h"
 
 #include <QList>
 #include <QString>
@@ -14,7 +14,7 @@ class Log;
 
 // Writes the log as text files, one for each day. Old files move to the
 // folder "archive" during maintenance.
-class LOG_EXPORT TextLogWriter : public LogWriter
+class AKASHI_LIBRARY_EXPORT TextLogWriter : public LogWriter
 {
   public:
     enum class Mode

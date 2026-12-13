@@ -1,4 +1,4 @@
-#include "akashi/plugin_context.h"
+#include "akashi/server_plugin_context.h"
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
@@ -11,10 +11,9 @@
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "packets/packet_service.h"
-#include "settings/config_store.h"
 #include "shared/convert.h"
 #include "shared/files.h"
 #include "world/area.h"
@@ -30,18 +29,18 @@
 
 namespace akashi {
 
-PluginContext::PluginContext(ServiceRegistry *f_services, const PluginInfo &f_info) :
-    m_services(f_services),
-    m_info(f_info),
-    m_about(f_info.about)
+ServerPluginContext::ServerPluginContext(ServiceRegistry *f_services, const PluginInfo &f_info) :
+    PluginContext(f_services, f_info)
 {}
 
-PluginContext::~PluginContext() = default;
+ServerPluginContext::~ServerPluginContext() = default;
 
-QString PluginContext::pluginId() const { return m_info.id; }
-ServiceVersion PluginContext::pluginVersion() const { return m_info.version; }
+bool ServerPluginContext::log(const LogEvent &f_event)
+{
+    return PluginContext::log(LogEntry(f_event));
+}
 
-QStringList PluginContext::features()
+QStringList ServerPluginContext::features()
 {
     return {
         QStringLiteral("all-databases"),
@@ -62,126 +61,19 @@ QStringList PluginContext::features()
     };
 }
 
-bool PluginContext::uses(const QString &f_feature) const
-{
-    return m_info.uses.contains(f_feature);
-}
-
-bool PluginContext::allows(const QString &f_feature, const QString &f_action) const
-{
-    if (uses(f_feature)) {
-        return true;
-    }
-    qCWarning(akashiPlugins).noquote() << QStringLiteral("Refused plugin %1 to %2: add \"%3\" to its \"uses\" list if that is intended").arg(m_info.id, f_action, f_feature);
-    return false;
-}
-
 template <typename T>
-std::shared_ptr<T> PluginContext::server(const char *f_service_id) const
+std::shared_ptr<T> ServerPluginContext::server(const char *f_service_id) const
 {
-    return m_services->resolve<T>(QString::fromLatin1(f_service_id));
+    return serviceRegistry()->resolve<T>(QString::fromLatin1(f_service_id));
 }
 
-void PluginContext::setAbout(const QString &f_text) { m_about = f_text; }
-QString PluginContext::about() const { return m_about; }
-
-QString PluginContext::settingsFile() const
-{
-    return QStringLiteral("plugins/") + m_info.id;
-}
-
-bool PluginContext::declareSettings(const QList<ConfigEntry> &f_entries, const QString &f_format)
-{
-    const auto l_config = server<ConfigStore>("akashi.config");
-    if (!l_config) {
-        return false;
-    }
-    for (const ConfigEntry &l_entry : f_entries) {
-        m_settings.removeIf([&l_entry](const ConfigEntry &f_known) { return f_known.key() == l_entry.key(); });
-        m_settings.append(l_entry);
-    }
-    return l_config->declarePlugin(m_info.id, m_settings, f_format);
-}
-
-QVariant PluginContext::setting(const QString &f_key) const
-{
-    const auto l_config = server<ConfigStore>("akashi.config");
-    if (!l_config) {
-        return {};
-    }
-    for (const ConfigEntry &l_entry : m_settings) {
-        if (l_entry.key() == f_key) {
-            return l_config->value(settingsFile(), f_key);
-        }
-    }
-    return l_config->settings(settingsFile())->value(f_key);
-}
-
-bool PluginContext::setSetting(const QString &f_key, const QVariant &f_value)
-{
-    const auto l_config = server<ConfigStore>("akashi.config");
-    if (!l_config) {
-        return false;
-    }
-    QVariant l_value = f_value;
-    for (const ConfigEntry &l_entry : std::as_const(m_settings)) {
-        if (l_entry.key() != f_key || l_value.typeId() == l_entry.typeId()) {
-            continue;
-        }
-        const std::optional<QVariant> l_converted = convertValue(f_value, l_entry.typeId());
-        if (!l_converted) {
-            qCWarning(akashiPlugins) << "Plugin" << m_info.id << "wrote" << f_value << "to its setting" << f_key << "which holds another type; kept the old value";
-            return false;
-        }
-        l_value = *l_converted;
-    }
-    l_config->setValue(settingsFile(), f_key, l_value);
-    l_config->settings(settingsFile())->sync();
-    return true;
-}
-
-// Everything a plugin reads or writes stays in here.
-static QString pluginFolder(const QString &f_plugin_id)
-{
-    return QFileInfo("data/plugins/" + f_plugin_id).absoluteFilePath();
-}
-
-QString PluginContext::dataFolder()
-{
-    const QString l_folder = pluginFolder(m_info.id);
-    QDir().mkpath(l_folder);
-    return l_folder;
-}
-
-QByteArray PluginContext::readFile(const QString &f_path) const
-{
-    const std::optional<QString> l_path = pathInside(pluginFolder(m_info.id), f_path);
-    if (!l_path) {
-        return {};
-    }
-    QFile l_file(*l_path);
-    return l_file.open(QIODevice::ReadOnly) ? l_file.readAll() : QByteArray();
-}
-
-bool PluginContext::writeFile(const QString &f_path, const QByteArray &f_data)
-{
-    const std::optional<QString> l_path = pathInside(pluginFolder(m_info.id), f_path);
-    return l_path && !akashi::writeFile(*l_path, f_data);
-}
-
-bool PluginContext::fileExists(const QString &f_path) const
-{
-    const std::optional<QString> l_path = pathInside(pluginFolder(m_info.id), f_path);
-    return l_path && QFileInfo::exists(*l_path);
-}
-
-QSqlDatabase PluginContext::database()
+QSqlDatabase ServerPluginContext::database()
 {
     const auto l_databases = server<DatabaseService>("akashi.database");
-    return l_databases ? l_databases->pluginDatabase(m_info.id) : QSqlDatabase();
+    return l_databases ? l_databases->pluginDatabase(pluginId()) : QSqlDatabase();
 }
 
-bool PluginContext::migrateDatabase(int f_to_version, const std::function<bool(QSqlDatabase &)> &f_migration)
+bool ServerPluginContext::migrateDatabase(int f_to_version, const std::function<bool(QSqlDatabase &)> &f_migration)
 {
     const QSqlDatabase l_database = database();
     if (!l_database.isOpen() || !f_migration) {
@@ -191,64 +83,16 @@ bool PluginContext::migrateDatabase(int f_to_version, const std::function<bool(Q
            DatabaseService::applyMigration(l_database, f_to_version, f_migration);
 }
 
-bool PluginContext::offerService(std::shared_ptr<Service> f_service)
-{
-    if (!f_service) {
-        return false;
-    }
-    if (!m_info.offers.contains(f_service->serviceId())) {
-        qCWarning(akashiPlugins) << "Refused plugin" << m_info.id << "to share the service" << f_service->serviceId() << "- add it to its \"offers\" list";
-        return false;
-    }
-    return m_services->registerService(std::move(f_service), m_info.id);
-}
-
-std::shared_ptr<Service> PluginContext::findService(const QString &f_service_id) const
-{
-    if (!m_info.needs.contains(f_service_id)) {
-        qCWarning(akashiPlugins) << "Refused plugin" << m_info.id << "the service" << f_service_id << "- add it to its \"needs\" list";
-        return nullptr;
-    }
-    return m_services->resolve<Service>(f_service_id);
-}
-
-bool PluginContext::addCommand(const CommandSpec &f_spec, CommandHandler f_handler)
-{
-    if (!allows(QStringLiteral("commands"), QStringLiteral("add the command /") + f_spec.name)) {
-        return false;
-    }
-    const auto l_commands = server<CommandService>("akashi.commands");
-    return l_commands && l_commands->registerCommand(f_spec, std::move(f_handler), m_info.id);
-}
-
-bool PluginContext::addCommand(const CommandSpec &f_spec)
-{
-    if (!allows(QStringLiteral("commands"), QStringLiteral("add the command /") + f_spec.name)) {
-        return false;
-    }
-    const auto l_commands = server<CommandService>("akashi.commands");
-    return l_commands && l_commands->registerCommand(f_spec, m_info.id);
-}
-
-bool PluginContext::addCommandVariant(const QString &f_command, const CommandVariant &f_variant)
-{
-    if (!allows(QStringLiteral("commands"), QStringLiteral("extend the command /") + f_command)) {
-        return false;
-    }
-    const auto l_commands = server<CommandService>("akashi.commands");
-    return l_commands && l_commands->registerVariant(f_command, f_variant, m_info.id);
-}
-
-bool PluginContext::addCommandShadow(const QString &f_command, int f_priority, CommandShadowFn f_shadow)
+bool ServerPluginContext::addCommandShadow(const QString &f_command, int f_priority, CommandShadowFn f_shadow)
 {
     if (!allows(QStringLiteral("commands"), QStringLiteral("run in front of the command /") + f_command)) {
         return false;
     }
     const auto l_commands = server<CommandService>("akashi.commands");
-    return l_commands && l_commands->shadowCommand(f_command, f_priority, std::move(f_shadow), m_info.id);
+    return l_commands && l_commands->shadowCommand(f_command, f_priority, std::move(f_shadow), pluginId());
 }
 
-bool PluginContext::addTextFilter(const QString &f_id, int f_order, TextFilterFn f_filter, bool f_always_active,
+bool ServerPluginContext::addTextFilter(const QString &f_id, int f_order, TextFilterFn f_filter, bool f_always_active,
                                   const QSet<TextChannel> &f_channels)
 {
     if (!f_filter) {
@@ -260,7 +104,7 @@ bool PluginContext::addTextFilter(const QString &f_id, int f_order, TextFilterFn
         f_always_active, f_channels);
 }
 
-bool PluginContext::addTextFilter(const QString &f_id, int f_order, ContextTextFilterFn f_filter, bool f_always_active,
+bool ServerPluginContext::addTextFilter(const QString &f_id, int f_order, ContextTextFilterFn f_filter, bool f_always_active,
                                   const QSet<TextChannel> &f_channels)
 {
     if (!allows(QStringLiteral("text-filters"), QStringLiteral("add the text filter ") + f_id)) {
@@ -270,30 +114,30 @@ bool PluginContext::addTextFilter(const QString &f_id, int f_order, ContextTextF
     if (!l_filters || !f_filter || f_id.isEmpty() || l_filters->hasFilter(f_id)) {
         return false;
     }
-    l_filters->registerFilter(f_id, f_order, std::move(f_filter), f_always_active, m_info.id, f_channels);
+    l_filters->registerFilter(f_id, f_order, std::move(f_filter), f_always_active, pluginId(), f_channels);
     return true;
 }
 
-bool PluginContext::addPermission(const PermissionInfo &f_permission)
+bool ServerPluginContext::addPermission(const PermissionInfo &f_permission)
 {
     if (!allows(QStringLiteral("permissions"), QStringLiteral("add the permission ") + f_permission.id) || f_permission.id.isEmpty()) {
         return false;
     }
     const auto l_permissions = server<PermissionRegistry>("akashi.permissions");
-    return l_permissions && l_permissions->registerPermission(f_permission, m_info.id);
+    return l_permissions && l_permissions->registerPermission(f_permission, pluginId());
 }
 
-bool PluginContext::addGrantSource(const QString &f_id, const QString &f_because, GrantSource f_source,
+bool ServerPluginContext::addGrantSource(const QString &f_id, const QString &f_because, GrantSource f_source,
                                    const QSet<QString> &f_permissions)
 {
     if (!allows(QStringLiteral("permissions"), QStringLiteral("grant permissions through ") + f_id)) {
         return false;
     }
     const auto l_permissions = server<PermissionRegistry>("akashi.permissions");
-    return l_permissions && l_permissions->registerGrantSource(f_id, f_because, std::move(f_source), m_info.id, f_permissions);
+    return l_permissions && l_permissions->registerGrantSource(f_id, f_because, std::move(f_source), pluginId(), f_permissions);
 }
 
-std::optional<Grant> PluginContext::makeGrant(const QString &f_permission, const Audience &f_audience) const
+std::optional<Grant> ServerPluginContext::makeGrant(const QString &f_permission, const Audience &f_audience) const
 {
     const QString l_permission = f_permission.toLower();
     const bool l_is_person = f_audience.kind == AudienceKind::Person && !f_audience.person_key.isEmpty();
@@ -305,11 +149,11 @@ std::optional<Grant> PluginContext::makeGrant(const QString &f_permission, const
     l_grant.permission = l_permission;
     l_grant.audience = f_audience;
     l_grant.scope = GrantScope::Server;
-    l_grant.owner = m_info.id;
+    l_grant.owner = pluginId();
     return l_grant;
 }
 
-bool PluginContext::addGrant(const QString &f_permission, const Audience &f_audience)
+bool ServerPluginContext::addGrant(const QString &f_permission, const Audience &f_audience)
 {
     if (!allows(QStringLiteral("permissions"), QStringLiteral("grant ") + f_permission)) {
         return false;
@@ -319,7 +163,7 @@ bool PluginContext::addGrant(const QString &f_permission, const Audience &f_audi
     return l_permissions && l_grant && l_permissions->addGrant(*l_grant);
 }
 
-bool PluginContext::removeGrant(const QString &f_permission, const Audience &f_audience)
+bool ServerPluginContext::removeGrant(const QString &f_permission, const Audience &f_audience)
 {
     if (!allows(QStringLiteral("permissions"), QStringLiteral("take back ") + f_permission)) {
         return false;
@@ -329,16 +173,16 @@ bool PluginContext::removeGrant(const QString &f_permission, const Audience &f_a
     return l_permissions && l_grant && l_permissions->removeGrant(*l_grant);
 }
 
-bool PluginContext::addSanctionMask(const QString &f_sanction_id, const QString &f_permission_id)
+bool ServerPluginContext::addSanctionMask(const QString &f_sanction_id, const QString &f_permission_id)
 {
     if (!allows(QStringLiteral("permissions"), QStringLiteral("tie a permission to the sanction ") + f_sanction_id)) {
         return false;
     }
     const auto l_permissions = server<PermissionRegistry>("akashi.permissions");
-    return l_permissions && l_permissions->registerSanctionMask(f_sanction_id, f_permission_id, m_info.id);
+    return l_permissions && l_permissions->registerSanctionMask(f_sanction_id, f_permission_id, pluginId());
 }
 
-bool PluginContext::addObserver(const QString &f_event, int f_order, ObserverFunction f_function)
+bool ServerPluginContext::addObserver(const QString &f_event, int f_order, ObserverFunction f_function)
 {
     if (!allows(QStringLiteral("rules"), QStringLiteral("listen to ") + f_event)) {
         return false;
@@ -347,11 +191,11 @@ bool PluginContext::addObserver(const QString &f_event, int f_order, ObserverFun
     if (!l_rules || !f_function) {
         return false;
     }
-    l_rules->registerObserver(f_event, f_order, std::move(f_function), m_info.id);
+    l_rules->registerObserver(f_event, f_order, std::move(f_function), pluginId());
     return true;
 }
 
-bool PluginContext::addBeforeAction(const QString &f_name, BeforeActionFactory f_factory)
+bool ServerPluginContext::addBeforeAction(const QString &f_name, BeforeActionFactory f_factory)
 {
     if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule action ") + f_name)) {
         return false;
@@ -360,11 +204,11 @@ bool PluginContext::addBeforeAction(const QString &f_name, BeforeActionFactory f
     if (!l_rules || !f_factory || f_name.isEmpty() || l_rules->hasAction(f_name)) {
         return false;
     }
-    l_rules->registerBeforeAction(f_name, std::move(f_factory), m_info.id);
+    l_rules->registerBeforeAction(f_name, std::move(f_factory), pluginId());
     return true;
 }
 
-bool PluginContext::addAfterAction(const QString &f_name, AfterActionFactory f_factory)
+bool ServerPluginContext::addAfterAction(const QString &f_name, AfterActionFactory f_factory)
 {
     if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule action ") + f_name)) {
         return false;
@@ -373,11 +217,11 @@ bool PluginContext::addAfterAction(const QString &f_name, AfterActionFactory f_f
     if (!l_rules || !f_factory || f_name.isEmpty() || l_rules->hasAction(f_name)) {
         return false;
     }
-    l_rules->registerAfterAction(f_name, std::move(f_factory), m_info.id);
+    l_rules->registerAfterAction(f_name, std::move(f_factory), pluginId());
     return true;
 }
 
-bool PluginContext::addTransformAction(const QString &f_name, TransformActionFactory f_factory)
+bool ServerPluginContext::addTransformAction(const QString &f_name, TransformActionFactory f_factory)
 {
     if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule action ") + f_name)) {
         return false;
@@ -386,11 +230,11 @@ bool PluginContext::addTransformAction(const QString &f_name, TransformActionFac
     if (!l_rules || !f_factory || f_name.isEmpty() || l_rules->hasAction(f_name)) {
         return false;
     }
-    l_rules->registerTransformAction(f_name, std::move(f_factory), m_info.id);
+    l_rules->registerTransformAction(f_name, std::move(f_factory), pluginId());
     return true;
 }
 
-bool PluginContext::publishEvent(const QString &f_event, const QVariantMap &f_payload)
+bool ServerPluginContext::publishEvent(const QString &f_event, const QVariantMap &f_payload)
 {
     if (!allows(QStringLiteral("rules"), QStringLiteral("publish ") + f_event)) {
         return false;
@@ -406,50 +250,50 @@ bool PluginContext::publishEvent(const QString &f_event, const QVariantMap &f_pa
 }
 
 // Jobs carry the plugin id, so two plugins may pick the same name.
-static QString jobId(const PluginInfo &f_info, const QString &f_id)
+static QString jobId(const QString &f_plugin_id, const QString &f_id)
 {
-    return f_info.id + QLatin1Char(':') + f_id;
+    return f_plugin_id + QLatin1Char(':') + f_id;
 }
 
-bool PluginContext::addJob(const QString &f_id, const Schedule &f_schedule, std::function<void()> f_action,
+bool ServerPluginContext::addJob(const QString &f_id, const Schedule &f_schedule, std::function<void()> f_action,
                            const std::function<bool()> &f_postpone)
 {
     if (!allows(QStringLiteral("scheduler"), QStringLiteral("schedule ") + f_id)) {
         return false;
     }
     const auto l_scheduler = server<Scheduler>("akashi.scheduler");
-    return l_scheduler && !f_id.isEmpty() && l_scheduler->schedule(jobId(m_info, f_id), f_schedule, std::move(f_action), m_info.id, f_postpone);
+    return l_scheduler && !f_id.isEmpty() && l_scheduler->schedule(jobId(pluginId(), f_id), f_schedule, std::move(f_action), pluginId(), f_postpone);
 }
 
-void PluginContext::removeJob(const QString &f_id)
+void ServerPluginContext::removeJob(const QString &f_id)
 {
     if (!allows(QStringLiteral("scheduler"), QStringLiteral("cancel ") + f_id)) {
         return;
     }
     if (const auto l_scheduler = server<Scheduler>("akashi.scheduler")) {
-        l_scheduler->cancel(jobId(m_info, f_id));
+        l_scheduler->cancel(jobId(pluginId(), f_id));
     }
 }
 
-std::optional<QDateTime> PluginContext::nextRunAt(const QString &f_id) const
+std::optional<QDateTime> ServerPluginContext::nextRunAt(const QString &f_id) const
 {
     if (!allows(QStringLiteral("scheduler"), QStringLiteral("look up ") + f_id)) {
         return std::nullopt;
     }
     const auto l_scheduler = server<Scheduler>("akashi.scheduler");
-    return l_scheduler ? l_scheduler->nextRunAt(jobId(m_info, f_id)) : std::nullopt;
+    return l_scheduler ? l_scheduler->nextRunAt(jobId(pluginId(), f_id)) : std::nullopt;
 }
 
-bool PluginContext::addConsoleAction(const QString &f_title, std::function<void()> f_action)
+bool ServerPluginContext::addConsoleAction(const QString &f_title, std::function<void()> f_action)
 {
     if (!allows(QStringLiteral("console"), QStringLiteral("add the console task ") + f_title)) {
         return false;
     }
     const auto l_console = server<ConsoleMenu>("akashi.console");
-    return l_console && l_console->registerAction(f_title, std::move(f_action), m_info.id);
+    return l_console && l_console->registerAction(f_title, std::move(f_action), pluginId());
 }
 
-void PluginContext::printToConsole(const QString &f_text)
+void ServerPluginContext::printToConsole(const QString &f_text)
 {
     if (!allows(QStringLiteral("console"), QStringLiteral("print to the console"))) {
         return;
@@ -461,7 +305,7 @@ void PluginContext::printToConsole(const QString &f_text)
     qCInfo(akashiConsole).noquote() << f_text;
 }
 
-bool PluginContext::addPacketInterceptor(const QString &f_header, int f_order, PacketInterceptorFn f_interceptor)
+bool ServerPluginContext::addPacketInterceptor(const QString &f_header, int f_order, PacketInterceptorFn f_interceptor)
 {
     if (!allows(QStringLiteral("packets"), QStringLiteral("change outgoing packets"))) {
         return false;
@@ -482,51 +326,10 @@ bool PluginContext::addPacketInterceptor(const QString &f_header, int f_order, P
             f_packet.setFields(l_fields);
             return PacketInterceptors::Verdict::Pass;
         },
-        m_info.id);
+        pluginId());
 }
 
-bool PluginContext::log(const LogEvent &f_event)
-{
-    if (!allows(QStringLiteral("log"), QStringLiteral("write to the server log"))) {
-        return false;
-    }
-    const auto l_log = server<LogService>("akashi.log");
-    if (!l_log) {
-        return false;
-    }
-    l_log->log(f_event);
-    return true;
-}
-
-bool PluginContext::addLogTemplate(const QString &f_type, const QString &f_template)
-{
-    if (!allows(QStringLiteral("log"), QStringLiteral("add the log template ") + f_type)) {
-        return false;
-    }
-    const auto l_log = server<LogService>("akashi.log");
-    if (!l_log || l_log->hasTemplate(f_type)) {
-        return false;
-    }
-    l_log->registerTemplate(f_type, f_template, m_info.id);
-    return true;
-}
-
-QStringList PluginContext::recentLog(const QString &f_area, int f_count) const
-{
-    if (!allows(QStringLiteral("log"), QStringLiteral("read the server log"))) {
-        return {};
-    }
-    QStringList l_lines;
-    if (const auto l_log = server<LogService>("akashi.log")) {
-        const QList<LogEntry> l_events = l_log->recent(f_area, f_count);
-        for (const LogEntry &l_event : l_events) {
-            l_lines.append(l_log->format(l_event));
-        }
-    }
-    return l_lines;
-}
-
-QList<TargetPlayer> PluginContext::players() const
+QList<TargetPlayer> ServerPluginContext::players() const
 {
     QList<TargetPlayer> l_players;
     if (!allows(QStringLiteral("players"), QStringLiteral("look at the players"))) {
@@ -541,7 +344,7 @@ QList<TargetPlayer> PluginContext::players() const
     return l_players;
 }
 
-std::optional<TargetPlayer> PluginContext::player(int f_client_id) const
+std::optional<TargetPlayer> ServerPluginContext::player(int f_client_id) const
 {
     if (!allows(QStringLiteral("players"), QStringLiteral("look at the players"))) {
         return std::nullopt;
@@ -551,7 +354,7 @@ std::optional<TargetPlayer> PluginContext::player(int f_client_id) const
     return l_client ? std::optional<TargetPlayer>(TargetPlayer(l_client)) : std::nullopt;
 }
 
-int PluginContext::areaCount() const
+int ServerPluginContext::areaCount() const
 {
     if (!allows(QStringLiteral("world"), QStringLiteral("count the areas"))) {
         return 0;
@@ -560,7 +363,7 @@ int PluginContext::areaCount() const
     return l_world ? l_world->areaCount() : 0;
 }
 
-int PluginContext::floorCount() const
+int ServerPluginContext::floorCount() const
 {
     if (!allows(QStringLiteral("world"), QStringLiteral("count the floors"))) {
         return 0;
@@ -569,7 +372,7 @@ int PluginContext::floorCount() const
     return l_world ? l_world->floorCount() : 0;
 }
 
-QVariant PluginContext::areaProperty(int f_area_id, const QString &f_name) const
+QVariant ServerPluginContext::areaProperty(int f_area_id, const QString &f_name) const
 {
     if (!allows(QStringLiteral("world"), QStringLiteral("read an area's ") + f_name)) {
         return {};
@@ -579,7 +382,7 @@ QVariant PluginContext::areaProperty(int f_area_id, const QString &f_name) const
     return l_area ? l_area->property(f_name.toUtf8().constData()) : QVariant();
 }
 
-bool PluginContext::setAreaProperty(int f_area_id, const QString &f_name, const QVariant &f_value)
+bool ServerPluginContext::setAreaProperty(int f_area_id, const QString &f_name, const QVariant &f_value)
 {
     if (!allows(QStringLiteral("world"), QStringLiteral("change an area's ") + f_name)) {
         return false;
@@ -606,7 +409,7 @@ bool PluginContext::setAreaProperty(int f_area_id, const QString &f_name, const 
     return l_property.write(l_area, f_value);
 }
 
-QString PluginContext::floorName(int f_floor_id) const
+QString ServerPluginContext::floorName(int f_floor_id) const
 {
     if (!allows(QStringLiteral("world"), QStringLiteral("read a floor's name"))) {
         return {};
@@ -616,7 +419,7 @@ QString PluginContext::floorName(int f_floor_id) const
     return l_floor ? l_floor->name : QString();
 }
 
-ModerationService *PluginContext::moderation() const
+ModerationService *ServerPluginContext::moderation() const
 {
     if (!allows(QStringLiteral("moderation"), QStringLiteral("moderate"))) {
         return nullptr;
@@ -624,7 +427,7 @@ ModerationService *PluginContext::moderation() const
     return server<ModerationService>("akashi.moderation").get();
 }
 
-bool PluginContext::postToDiscord(const DiscordMessage &f_message)
+bool ServerPluginContext::postToDiscord(const DiscordMessage &f_message)
 {
     if (!allows(QStringLiteral("discord"), QStringLiteral("post to Discord"))) {
         return false;
@@ -637,7 +440,7 @@ bool PluginContext::postToDiscord(const DiscordMessage &f_message)
     return true;
 }
 
-bool PluginContext::postToDiscord(const DiscordMultipartMessage &f_message)
+bool ServerPluginContext::postToDiscord(const DiscordMultipartMessage &f_message)
 {
     if (!allows(QStringLiteral("discord"), QStringLiteral("post to Discord"))) {
         return false;
@@ -650,7 +453,7 @@ bool PluginContext::postToDiscord(const DiscordMultipartMessage &f_message)
     return true;
 }
 
-QNetworkAccessManager *PluginContext::networkManager() const
+QNetworkAccessManager *ServerPluginContext::networkManager() const
 {
     if (!allows(QStringLiteral("network"), QStringLiteral("use the network"))) {
         return nullptr;
@@ -659,7 +462,7 @@ QNetworkAccessManager *PluginContext::networkManager() const
     return l_network ? l_network->networkManager() : nullptr;
 }
 
-QSqlDatabase PluginContext::readDatabase(const QString &f_source)
+QSqlDatabase ServerPluginContext::readDatabase(const QString &f_source)
 {
     if (!allows(QStringLiteral("all-databases"), QStringLiteral("read the database ") + f_source)) {
         return {};
@@ -668,9 +471,9 @@ QSqlDatabase PluginContext::readDatabase(const QString &f_source)
     return l_databases ? l_databases->reader(f_source) : QSqlDatabase();
 }
 
-ServiceRegistry *PluginContext::internals() const
+ServiceRegistry *ServerPluginContext::internals() const
 {
-    return allows(QStringLiteral("internals"), QStringLiteral("use the server's internals")) ? m_services : nullptr;
+    return allows(QStringLiteral("internals"), QStringLiteral("use the server's internals")) ? serviceRegistry() : nullptr;
 }
 
 } // namespace akashi

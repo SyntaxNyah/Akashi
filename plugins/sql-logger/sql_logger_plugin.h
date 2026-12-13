@@ -12,5 +12,5 @@ class SqlLoggerPlugin : public QObject, public akashi::LogWriterPlugin
 
   public:
     QString loggingMode() const override;
-    std::unique_ptr<akashi::LogWriter> createLogWriter(akashi::PluginContext &f_context) override;
+    std::unique_ptr<akashi::LogWriter> createLogWriter(akashi::ServerPluginContext &f_context) override;
 };

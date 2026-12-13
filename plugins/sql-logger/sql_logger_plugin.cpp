@@ -7,7 +7,7 @@ QString SqlLoggerPlugin::loggingMode() const
     return QStringLiteral("sql");
 }
 
-std::unique_ptr<akashi::LogWriter> SqlLoggerPlugin::createLogWriter(akashi::PluginContext &f_context)
+std::unique_ptr<akashi::LogWriter> SqlLoggerPlugin::createLogWriter(akashi::ServerPluginContext &f_context)
 {
     // The server creates the file and includes it in maintenance and
     // backups. The writer opens its own connection to it: it runs on the log

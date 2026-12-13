@@ -202,7 +202,7 @@ bool LogService::addPlugin(QObject *f_plugin, PluginContext &f_context)
     if (!l_plugin) {
         return false;
     }
-    WriterPlugin l_entry{l_plugin, &f_context, false};
+    WriterPlugin l_entry{l_plugin, static_cast<ServerPluginContext *>(&f_context), false};
     if (!applyLoggingMode(l_entry)) {
         return false;
     }
@@ -229,11 +229,11 @@ QStringList LogService::removePlugin(const QString &f_plugin_id)
     return l_still_used;
 }
 
-void LogService::registerTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id)
+void LogService::setTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id)
 {
     const QString l_template = isPositionalTemplate(f_template) ? migratePositionalTemplate(f_type, f_template) : f_template;
     warnUnknownPlaceholders(f_type, l_template);
-    setTemplate(f_type, l_template, f_owner_id);
+    Log::setTemplate(f_type, l_template, f_owner_id);
 }
 
 void LogService::reloadTemplates()
@@ -241,7 +241,7 @@ void LogService::reloadTemplates()
     QSettings *l_settings = m_config_store ? m_config_store->settings(QStringLiteral("text/logtext")) : nullptr;
     for (auto l_it = defaultTemplates().constBegin(); l_it != defaultTemplates().constEnd(); ++l_it) {
         const QString l_own = l_settings ? l_settings->value(QStringLiteral("LogConfiguration/") + l_it.key()).toString() : QString();
-        registerTemplate(l_it.key(), l_own.isEmpty() ? l_it.value() : l_own);
+        setTemplate(l_it.key(), l_own.isEmpty() ? l_it.value() : l_own);
     }
 }
 

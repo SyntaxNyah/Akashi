@@ -1,6 +1,6 @@
 #pragma once
 
-#include "akashi/commands_export.h"
+#include "akashi/library_export.h"
 
 #include <QString>
 #include <QStringList>
@@ -15,7 +15,7 @@ namespace akashi {
 // written for them:
 //
 //   .arguments = {Argument::number("sides").between(1, 100).defaultsTo(6)}
-struct COMMANDS_EXPORT Argument
+struct AKASHI_LIBRARY_EXPORT Argument
 {
     enum class Kind
     {

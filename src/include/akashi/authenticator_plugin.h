@@ -1,7 +1,7 @@
 #pragma once
 
 #include "akashi/authenticator.h"
-#include "akashi/plugin_context.h"
+#include "akashi/server_plugin_context.h"
 #include "akashi/sdk_version.h"
 
 #include <QObject>
@@ -20,7 +20,7 @@ class AuthenticatorPlugin
 
     // The context stays valid as long as the Authenticator lives. Null means
     // the plugin cannot run.
-    virtual std::unique_ptr<Authenticator> createAuthenticator(PluginContext &f_context) = 0;
+    virtual std::unique_ptr<Authenticator> createAuthenticator(ServerPluginContext &f_context) = 0;
 };
 
 } // namespace akashi

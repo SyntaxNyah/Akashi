@@ -3,8 +3,8 @@
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
 #include "core/command_service.h"
-#include "core/plugin_manager.h"
-#include "core/service_registry.h"
+#include "plugins/plugin_manager.h"
+#include "plugins/service_registry.h"
 
 namespace akashi::commands {
 

@@ -8,13 +8,13 @@
 
 namespace akashi {
 
-// A plugin that adds behaviour: commands, filters, jobs, reactions to what
-// happens. A plugin that provides one thing the server asks for has its own
-// interface instead: AuthenticatorPlugin, LogWriterPlugin, ScriptHostPlugin.
+// A plugin that gets along with what every program has; see PluginContext. It
+// can be built for each program that uses this library. A program can have
+// kinds of its own, like the server's ServerPlugin, which gets to see more.
 //
 // The id and version come from plugin.json alone.
 //
-// Akashi really unloads a plugin's code when the plugin stops, so nothing
+// The program really unloads a plugin's code when the plugin stops, so nothing
 // may point into it afterwards. Everything added through the context is
 // removed for the plugin. What is left to the plugin, in stop() or its
 // destructor at the latest:
@@ -26,7 +26,7 @@ namespace akashi {
 //   no queued signals that carry them. Post a lambda instead.
 // - Leave the ""_s and ""_ba literals alone; see plugin_strings.h.
 //
-// Leftovers the server can detect keep the library in memory and are named
+// Leftovers that can be detected keep the library in memory and are named
 // in the log.
 class Plugin
 {

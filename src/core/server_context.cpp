@@ -38,12 +38,13 @@
 #include "core/moderation_service.h"
 #include "core/network_service.h"
 #include "core/permission_registry.h"
-#include "core/plugin_manager.h"
+#include "core/server_plugins.h"
+#include "plugins/plugin_manager.h"
 #include "core/rule_actions.h"
 #include "core/scheduler.h"
 #include "core/server_publisher.h"
 #include "core/server_settings.h"
-#include "core/service_registry.h"
+#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "log/text_log_writer.h"
 #include "packets/area_music.h"
@@ -238,7 +239,8 @@ ExitCode ServerContext::start()
     setStage(Stage::ContentLoaded);
 
     const QString l_plugin_dir = QDir(m_config_store->rootPath()).absoluteFilePath(QStringLiteral("../plugins"));
-    m_plugin_manager = new akashi::PluginManager(m_services, l_plugin_dir, this);
+    m_plugin_manager = new akashi::PluginManager(m_services, l_plugin_dir, akashi::serverPluginSetup(), this);
+    m_services->registerService(std::make_shared<akashi::ServerPluginStarter>());
     m_services->registerService(std::shared_ptr<akashi::PluginManager>(m_plugin_manager, [](auto *) {}));
     // Applied rules hold functions built by plugin code; the server drops
     // them before the plugin object is deleted.

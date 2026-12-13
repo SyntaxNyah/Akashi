@@ -4,7 +4,7 @@
 #include "akashi/command_context.h"
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "akashi/plugin_context.h"
+#include "akashi/server_plugin_context.h"
 #include "akashi/sanctions.h"
 #include "core/server_context.h"
 
@@ -17,7 +17,7 @@
 #include <vector>
 
 // The C functions of script_functions.h. Each one only translates between C
-// and PluginContext or CommandContext, which hold all the checks.
+// and ServerPluginContext or CommandContext, which hold all the checks.
 
 struct AkashiFilterResult
 {
@@ -35,11 +35,12 @@ struct AkashiPacketResult
 };
 
 using akashi::CommandContext;
-using akashi::PluginContext;
+using akashi::ServerPluginContext;
 
-static PluginContext *pluginOf(AkashiPlugin *f_plugin)
+static ServerPluginContext *pluginOf(AkashiPlugin *f_plugin)
 {
-    return reinterpret_cast<PluginContext *>(f_plugin);
+    // Scripts of this server always run with its own kind of context.
+    return static_cast<ServerPluginContext *>(reinterpret_cast<akashi::PluginContext *>(f_plugin));
 }
 
 static CommandContext *commandOf(AkashiCommandContext *f_context)

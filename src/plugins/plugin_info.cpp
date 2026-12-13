@@ -1,12 +1,14 @@
 #include "akashi/plugin_info.h"
 
-#include "akashi/logging_categories.h"
 
+#include <QLoggingCategory>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+
+Q_DECLARE_LOGGING_CATEGORY(pluginsLibrary)
 
 namespace akashi {
 
@@ -34,7 +36,7 @@ PluginInfo readPluginFields(const QJsonObject &f_fields, const QString &f_file_p
     const QStringList l_fields = f_fields.keys();
     for (const QString &l_field : l_fields) {
         if (!s_known.contains(l_field)) {
-            qCWarning(akashiPlugins).noquote() << f_file_path << "has a field nobody reads:" << l_field << "- known are" << s_known.join(QStringLiteral(", "));
+            qCWarning(pluginsLibrary).noquote() << f_file_path << "has a field nobody reads:" << l_field << "- known are" << s_known.join(QStringLiteral(", "));
         }
     }
 
@@ -84,14 +86,14 @@ std::optional<PluginInfo> readScriptHeader(const QString &f_file_path)
         }
     }
     if (l_close < 0) {
-        qCWarning(akashiPlugins) << "No declaration object after the akashi-plugin marker in" << f_file_path;
+        qCWarning(pluginsLibrary) << "No declaration object after the akashi-plugin marker in" << f_file_path;
         return std::nullopt;
     }
 
     QJsonParseError l_error;
     const QJsonDocument l_doc = QJsonDocument::fromJson(l_head.mid(l_open, l_close - l_open + 1).toUtf8(), &l_error);
     if (l_error.error != QJsonParseError::NoError || !l_doc.isObject()) {
-        qCWarning(akashiPlugins) << "Unreadable declaration header in" << f_file_path << ":" << l_error.errorString();
+        qCWarning(pluginsLibrary) << "Unreadable declaration header in" << f_file_path << ":" << l_error.errorString();
         return std::nullopt;
     }
     const QJsonObject l_md = l_doc.object();
@@ -105,7 +107,7 @@ std::optional<PluginInfo> readScriptHeader(const QString &f_file_path)
                                                         : QString();
     }
     if (l_runtime.isEmpty()) {
-        qCWarning(akashiPlugins) << "No runtime for script plugin" << f_file_path;
+        qCWarning(pluginsLibrary) << "No runtime for script plugin" << f_file_path;
         return std::nullopt;
     }
 

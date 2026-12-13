@@ -1,11 +1,11 @@
 #pragma once
 
-#include "akashi/settings_export.h"
+#include "akashi/library_export.h"
 
 #include <QSettings>
 
 // QSettings support for JSON config files.
-class SETTINGS_EXPORT JsonSettings
+class AKASHI_LIBRARY_EXPORT JsonSettings
 {
   public:
     // The QSettings format for JSON files, registered on first use.
