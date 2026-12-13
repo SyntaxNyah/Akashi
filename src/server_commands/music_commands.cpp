@@ -7,7 +7,7 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/server_context.h"
+#include "core/server_parts.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
 #include "world/jukebox.h"
@@ -21,17 +21,17 @@ void cmdPlay(CommandContext &f_context)
         f_context.identity().session()->closeSocket();
         return;
     }
-    replyWith(f_context, f_context.server()->musicActions()->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
+    replyWith(f_context, f_context.parts().music_actions->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
 }
 
 void cmdPlayAmbience(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->musicActions()->playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
+    replyWith(f_context, f_context.parts().music_actions->playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
 }
 
 void cmdCurrentMusic(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
     if (!l_area->currentMusic().isEmpty() && !l_area->currentMusic().contains("~stop.mp3"))
         f_context.reply("The current song is " + l_area->currentMusic() + " played by " + l_area->musicPlayerBy());
     else
@@ -50,18 +50,12 @@ void cmdUnblockDj(CommandContext &f_context)
 
 void cmdToggleMusic(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleMusic();
-    QString l_state = l_area->isMusicAllowed() ? "allowed." : "disallowed.";
-    f_context.reply("Music in this area is now " + l_state);
+    toggleSetting(f_context, "music_allowed", "Music in this area is now ", "allowed.", "disallowed.");
 }
 
 void cmdToggleJukebox(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleJukebox();
-    QString l_state = l_area->isJukeboxEnabled() ? "enabled." : "disabled.";
-    f_context.replyToArea("The jukebox in this area has been " + l_state);
+    toggleSetting(f_context, "jukebox_enabled");
 }
 
 void cmdAddMusic(CommandContext &f_context)
@@ -84,19 +78,19 @@ void cmdAddMusic(CommandContext &f_context)
             l_song_duration = 0;
     }
 
-    akashi::Jukebox *l_jukebox = f_context.server()->areaById(f_context.areaId())->jukebox();
+    akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     f_context.reply(l_jukebox->addSong({l_song_name, l_true_name, l_song_duration}));
 }
 
 void cmdAddMusicCategory(CommandContext &f_context)
 {
-    akashi::Jukebox *l_jukebox = f_context.server()->areaById(f_context.areaId())->jukebox();
+    akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     f_context.reply(l_jukebox->addCategory(f_context.arguments().join(" ")));
 }
 
 void cmdRemoveCustomMusic(CommandContext &f_context)
 {
-    akashi::Jukebox *l_jukebox = f_context.server()->areaById(f_context.areaId())->jukebox();
+    akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     bool l_success = l_jukebox->removeSong(f_context.arguments().join(" "));
     QString l_message = l_success ? "succeeded." : "failed.";
     f_context.reply("The removal of the entry has " + l_message);
@@ -104,14 +98,14 @@ void cmdRemoveCustomMusic(CommandContext &f_context)
 
 void cmdToggleCustomMusic(CommandContext &f_context)
 {
-    akashi::Jukebox *l_jukebox = f_context.server()->areaById(f_context.areaId())->jukebox();
+    akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     l_jukebox->resetToFloor();
     f_context.reply("Custom music list has been reset to the floor defaults.");
 }
 
 void cmdClearCustomMusic(CommandContext &f_context)
 {
-    f_context.server()->areaById(f_context.areaId())->jukebox()->resetToFloor();
+    f_context.area()->jukebox()->resetToFloor();
     f_context.reply("Custom songs have been cleared.");
 }
 
@@ -122,7 +116,7 @@ void cmdJukeboxSkip(CommandContext &f_context)
         l_name = f_context.characterName();
     }
 
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
 
     if (l_area->isJukeboxEnabled()) {
         if (l_area->jukebox()->skip()) {

@@ -62,6 +62,10 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     QStringList floorNames() const;
 
     // The floor-wide music catalog every jukebox layers its customs on.
+    // The timer that everybody on the server sees.
+    Countdown &timer() { return m_timer; }
+    const Countdown &timer() const { return m_timer; }
+
     Floor &defaultFloor() { return m_default_floor; }
     const Floor &defaultFloor() const { return m_default_floor; }
 
@@ -126,6 +130,7 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     QStringList m_area_names;
     QVector<Floor> m_floors;
     Floor m_default_floor;
+    Countdown m_timer;
 };
 
 } // namespace akashi

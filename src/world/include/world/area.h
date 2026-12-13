@@ -8,6 +8,7 @@
 #include "akashi/grants.h"
 #include "akashi_core_export.h"
 #include "world/area_settings.h"
+#include "world/countdown.h"
 #include "world/evidence_store.h"
 #include "world/floodguard.h"
 #include "world/testimony_recorder.h"
@@ -19,10 +20,10 @@
 #include <QString>
 #include <QVector>
 
+#include <array>
 #include <optional>
 
 class QSettings;
-class QTimer;
 
 namespace akashi {
 
@@ -82,6 +83,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
         // Stays a QMap: the notecard reveal prints these in iteration order, so
         // the listing is deterministically alphabetical by owner.
         QMap<QString, QString> notecards;
+        std::array<Countdown, 4> timers;
 
         QList<int> owners;
         QList<int> invited;
@@ -250,7 +252,9 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     // --- Timers and the IC floodguard ---
 
-    QList<QTimer *> timers() const { return m_timers; }
+    const std::array<Countdown, 4> &timers() const { return m_state.timers; }
+    // The first is number 1. Null when there is none with that number.
+    Countdown *timer(int f_number) { return f_number >= 1 && f_number <= int(m_state.timers.size()) ? &m_state.timers[f_number - 1] : nullptr; }
     bool isMessageAllowed() const { return m_floodguard.isMessageAllowed(); }
     void startMessageFloodguard(int f_duration) { m_floodguard.start(f_duration); }
 
@@ -281,34 +285,27 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     // --- Owner-tunable settings ---
 
+    const AreaSettings &settings() const { return m_state.settings; }
+    // One of areaSwitches(). It is up to the caller to start or stop the
+    // jukebox.
+    void setSwitch(bool AreaSettings::*f_switch, bool f_is_on) { m_state.settings.*f_switch = f_is_on; }
+
     bool isProtected() const { return m_state.settings.protected_area; }
     bool isBlankpostingAllowed() const { return m_state.settings.blankposting_allowed; }
-    void toggleBlankposting() { m_state.settings.blankposting_allowed = !m_state.settings.blankposting_allowed; }
     bool isIniswapAllowed() const { return m_state.settings.iniswap_allowed; }
-    void toggleIniswap() { m_state.settings.iniswap_allowed = !m_state.settings.iniswap_allowed; }
     bool isBgLocked() const { return m_state.settings.background_locked; }
-    void toggleBgLock() { m_state.settings.background_locked = !m_state.settings.background_locked; }
     bool isShownameAllowed() const { return m_state.settings.shownames_allowed; }
     bool ignoreBgList() const { return m_state.settings.ignore_background_list; }
-    void toggleIgnoreBgList() { m_state.settings.ignore_background_list = !m_state.settings.ignore_background_list; }
     bool isMusicAllowed() const { return m_state.settings.music_allowed; }
-    void toggleMusic() { m_state.settings.music_allowed = !m_state.settings.music_allowed; }
     bool forceImmediate() const { return m_state.settings.force_immediate; }
-    void toggleImmediate() { m_state.settings.force_immediate = !m_state.settings.force_immediate; }
     bool isWtceAllowed() const { return m_state.settings.wtce_allowed; }
-    void toggleWtceAllowed() { m_state.settings.wtce_allowed = !m_state.settings.wtce_allowed; }
     bool isShoutAllowed() const { return m_state.settings.shouts_allowed; }
-    void toggleShoutAllowed() { m_state.settings.shouts_allowed = !m_state.settings.shouts_allowed; }
     bool isMedievalMode() const { return m_state.settings.medieval_mode; }
-    void toggleMedievalMode() { m_state.settings.medieval_mode = !m_state.settings.medieval_mode; }
     bool isJukeboxEnabled() const { return m_state.settings.jukebox_enabled; }
-    void toggleJukebox();
     bool isPlayEnabled() const { return m_state.settings.play_command_enabled; }
     QString areaMessage() const;
     void changeAreaMessage(const QString &f_new_message) { m_state.settings.area_message = f_new_message; }
-    void clearAreaMessage() { m_state.settings.area_message.clear(); }
     bool sendAreaMessageOnJoin() const { return m_state.settings.send_area_message_on_join; }
-    void toggleAreaMessageJoin() { m_state.settings.send_area_message_on_join = !m_state.settings.send_area_message_on_join; }
 
     // --- Property adapters ---
     // Plain void setters and string views of the enum settings, so the
@@ -383,7 +380,6 @@ class AKASHI_CORE_EXPORT Area : public QObject
     State m_state;
     Jukebox *m_jukebox = nullptr;
 
-    QList<QTimer *> m_timers;
     Floodguard m_floodguard;
 
     QVector<BeforeRuleEntry> m_before_rules;

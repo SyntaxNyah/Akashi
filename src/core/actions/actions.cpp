@@ -246,6 +246,7 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
     }
     if (!l_refusal) {
         f_run.log = l_action.m_log;
+        f_run.afterwards = l_action.m_afterwards;
         m_waiting[l_waiting] = f_run;
         return {true, l_action.m_answer};
     }
@@ -422,6 +423,9 @@ void Actions::tell(Run f_run) const
     if (isThere(f_run.area)) {
         // Areas are numbered by their place, which may have moved by now.
         f_run.info.area_id = f_run.area->id();
+        if (f_run.afterwards) {
+            f_run.afterwards();
+        }
         for (const Receiver &l_receiver : std::as_const(f_run.receivers)) {
             if (!l_receiver.identity || (f_run.only_area && !isInvolved(f_run, *l_receiver.identity))) {
                 continue;

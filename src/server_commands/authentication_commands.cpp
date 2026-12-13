@@ -1,10 +1,11 @@
 #include "server_commands/authentication_commands.h"
 
 #include "akashi/command_context.h"
+#include "core/authenticator_registry.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/permission_registry.h"
-#include "core/server_context.h"
+#include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "shared/crypto_helper.h"
 
@@ -76,9 +77,9 @@ void cmdLogin(CommandContext &f_context)
         return;
     }
 
-    const QString l_system_id = f_context.server()->activeAuthSystemId();
+    const QString l_system_id = f_context.parts().authenticators->activeId();
     if (l_system_id == QStringLiteral("password")) {
-        if (f_context.server()->serverSettings()->modpass().isEmpty()) {
+        if (f_context.parts().settings->modpass().isEmpty()) {
             f_context.reply("No modpass is set. Please set a modpass before logging in.");
             return;
         }
@@ -99,14 +100,14 @@ void cmdLogin(CommandContext &f_context)
 
 void cmdAddUser(CommandContext &f_context)
 {
-    if (!checkPasswordRequirements(f_context.server()->serverSettings(), f_context.argument(0), f_context.argument(1))) {
+    if (!checkPasswordRequirements(f_context.parts().settings, f_context.argument(0), f_context.argument(1))) {
         f_context.reply("Password does not meet server requirements.");
         return;
     }
 
     QByteArray l_salt = CryptoHelper::randbytes(16);
 
-    if (f_context.server()->databaseManager()->createUser(f_context.argument(0), l_salt, f_context.argument(1), AclRolesHandler::NONE_ID))
+    if (f_context.parts().database->createUser(f_context.argument(0), l_salt, f_context.argument(1), AclRolesHandler::NONE_ID))
         f_context.reply("Created user " + f_context.argument(0) + ".\nUse /setperms to modify their permissions.");
     else
         f_context.reply("Unable to create user " + f_context.argument(0) + ".\nDoes a user with that name already exist?");
@@ -114,7 +115,7 @@ void cmdAddUser(CommandContext &f_context)
 
 void cmdRemoveUser(CommandContext &f_context)
 {
-    if (f_context.server()->databaseManager()->deleteUser(f_context.argument(0)))
+    if (f_context.parts().database->deleteUser(f_context.argument(0)))
         f_context.reply("Successfully removed user " + f_context.argument(0) + ".");
     else
         f_context.reply("Unable to remove user " + f_context.argument(0) + ".\nDoes it exist?");
@@ -142,27 +143,27 @@ static void replyRolePermissions(CommandContext &f_context, const QString &f_hea
 
 void cmdListPermsSelf(CommandContext &f_context)
 {
-    const AclRole l_role = f_context.server()->aclRolesHandler()->roleById(f_context.aclRoleId());
+    const AclRole l_role = f_context.parts().roles->roleById(f_context.aclRoleId());
     replyRolePermissions(f_context, "You have been given the following permissions:", l_role);
 }
 
 void cmdListPermsUser(CommandContext &f_context)
 {
     const QString l_username = f_context.argument(0);
-    const QString l_acl_id = f_context.server()->databaseManager()->acl(l_username);
+    const QString l_acl_id = f_context.parts().database->acl(l_username);
     if (l_acl_id.isEmpty()) {
         f_context.reply(l_username + " wasn't found!");
         return;
     }
 
-    const AclRole l_role = f_context.server()->aclRolesHandler()->roleById(l_acl_id);
+    const AclRole l_role = f_context.parts().roles->roleById(l_acl_id);
     replyRolePermissions(f_context, "User " + l_username + " has the following permissions:", l_role);
 }
 
 void cmdSetPerms(CommandContext &f_context)
 {
     const QString l_target_acl = f_context.argument(1);
-    if (!f_context.server()->aclRolesHandler()->roleExists(l_target_acl)) {
+    if (!f_context.parts().roles->roleExists(l_target_acl)) {
         f_context.reply("That role doesn't exist!");
         return;
     }
@@ -179,7 +180,7 @@ void cmdSetPerms(CommandContext &f_context)
         return;
     }
 
-    if (f_context.server()->databaseManager()->updateACL(l_target_username, l_target_acl))
+    if (f_context.parts().database->updateACL(l_target_username, l_target_acl))
         f_context.reply("Successfully applied role " + l_target_acl + " to user " + l_target_username);
     else
         f_context.reply(l_target_username + " wasn't found!");
@@ -193,7 +194,7 @@ void cmdRemovePerms(CommandContext &f_context)
         return;
     }
 
-    if (f_context.server()->databaseManager()->updateACL(l_username, AclRolesHandler::NONE_ID))
+    if (f_context.parts().database->updateACL(l_username, AclRolesHandler::NONE_ID))
         f_context.reply("Successfully applied role " + AclRolesHandler::NONE_ID + " to user " + l_username);
     else
         f_context.reply(l_username + " wasn't found!");
@@ -201,7 +202,7 @@ void cmdRemovePerms(CommandContext &f_context)
 
 void cmdListUsers(CommandContext &f_context)
 {
-    QStringList l_users = f_context.server()->databaseManager()->users();
+    QStringList l_users = f_context.parts().database->users();
     f_context.reply("All users:\n" + l_users.join("\n"));
 }
 
@@ -221,12 +222,12 @@ void cmdLogout(CommandContext &f_context)
 
 static void changePassword(CommandContext &f_context, const QString &f_username, const QString &f_password)
 {
-    if (!checkPasswordRequirements(f_context.server()->serverSettings(), f_username, f_password)) {
+    if (!checkPasswordRequirements(f_context.parts().settings, f_username, f_password)) {
         f_context.reply("Password does not meet server requirements.");
         return;
     }
 
-    if (f_context.server()->databaseManager()->updatePassword(f_username, f_password))
+    if (f_context.parts().database->updatePassword(f_username, f_password))
         f_context.reply("Successfully changed password.");
     else
         f_context.reply("There was an error changing the password. Please check that the user exists.");

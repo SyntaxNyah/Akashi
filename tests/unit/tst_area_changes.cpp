@@ -6,6 +6,9 @@
 #include "core/actions/judge_actions.h"
 #include "core/actions/movement_actions.h"
 #include "core/actions/music_actions.h"
+#include "core/actions/notecard_actions.h"
+#include "core/actions/testimony_actions.h"
+#include "core/actions/timer_actions.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -21,6 +24,7 @@
 #include "testtools/fake_connection.h"
 #include "world/area.h"
 #include "world/floor.h"
+#include "world/jukebox.h"
 #include "world/rule_registry.h"
 #include "world/world.h"
 
@@ -59,6 +63,9 @@ struct Rig
     akashi::AreaActions controls{actions, players, settings};
     akashi::JudgeActions judge{actions, players};
     akashi::MusicActions music{actions, world};
+    akashi::NotecardActions notecards{actions, settings};
+    akashi::TestimonyActions testimony{actions, settings};
+    akashi::TimerActions timers{actions, world};
     akashi::MovementActions movement{actions, players, world, characters, broadcaster, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
@@ -178,6 +185,14 @@ class tst_AreaChanges : public QObject
     void everyIdentityStandsForItself();
     void leavingTakesAllIdentitiesAlong();
     void eventsSayWhoItWas();
+    void onlyTheInvitedPlayerIsTold();
+    void settingsAreSwitches();
+    void theJukeboxStopsOnlyWhenItWorked();
+    void timersRunDownOnce();
+    void theTimerOfTheServerReachesEverybody();
+    void notecardsStaySecret();
+    void aTestimonyFromStartToEnd();
+    void everyIdentityOfSomebodyIsAway();
 };
 
 void tst_AreaChanges::everyIdentityStandsForItself()
@@ -467,6 +482,169 @@ void tst_AreaChanges::pluginsCanDoAllOfIt()
     QVERIFY(l_rig.area().judgelog().at(1).endsWith(": Clerk updated the penalties"));
     QVERIFY(l_rig.received(0).contains(l_rig.notice("Clerk changed status to RECESS")));
     QVERIFY(!l_rig.actions.perform(l_server, 0, "change_lock", {{"state", "ajar"}}).is_done);
+}
+
+void tst_AreaChanges::onlyTheInvitedPlayerIsTold()
+{
+    Rig l_rig;
+    QVERIFY(l_rig.controls.changeInvitation(l_rig.actor(), 0, {2, true}).is_done);
+    QVERIFY(l_rig.area().invited().contains(2));
+    QVERIFY(l_rig.received(0).isEmpty());
+    // Cleo stands in the other area.
+    QCOMPARE(l_rig.received(2), QStringList{l_rig.notice("You were invited and given access to " + l_rig.area().name())});
+    QCOMPARE(l_rig.controls.changeInvitation(l_rig.actor(), 0, {2, true}).text, QString("That ID is already on the invite list."));
+    QVERIFY(l_rig.controls.changeInvitation(l_rig.actor(), 0, {2, false}).is_done);
+    QVERIFY(l_rig.area().invited().isEmpty());
+    QVERIFY(!l_rig.controls.changeInvitation(l_rig.actor(), 0, {9, true}).is_done);
+}
+
+void tst_AreaChanges::settingsAreSwitches()
+{
+    Rig l_rig;
+    for (auto l_switch = akashi::areaSwitches().begin(); l_switch != akashi::areaSwitches().end(); ++l_switch) {
+        const bool l_before = l_rig.area().settings().*l_switch.value();
+        QVERIFY(!l_rig.controls.changeSetting(l_rig.actor(), 0, {l_switch.key(), l_before}).is_done);
+        QVERIFY(l_rig.controls.changeSetting(l_rig.actor(), 0, {l_switch.key(), !l_before}).is_done);
+        QCOMPARE(l_rig.area().settings().*l_switch.value(), !l_before);
+    }
+    l_rig.received(1);
+    QVERIFY(l_rig.controls.changeSetting(l_rig.actor(), 0, {"background_locked", false}).is_done);
+    QCOMPARE(l_rig.received(1), QStringList{l_rig.notice("Anna's character unlocked the background.")});
+    QVERIFY(!l_rig.controls.changeSetting(l_rig.actor(), 0, {"protected_area", true}).is_done);
+    QCOMPARE(l_rig.controls.changeMessage(l_rig.actor(), 0, {"Welcome"}).text, QString("Updated this area's message."));
+    QCOMPARE(l_rig.area().areaMessage(), QString("Welcome"));
+}
+
+void tst_AreaChanges::theJukeboxStopsOnlyWhenItWorked()
+{
+    Rig l_rig;
+    akashi::Jukebox &l_jukebox = *l_rig.area().jukebox();
+    QVERIFY(l_rig.controls.changeSetting(l_rig.actor(), 0, {"jukebox_enabled", true}).is_done);
+    for (const QString &l_name : {"One", "Two", "Three"}) {
+        l_jukebox.request(0, {l_name, l_name + ".mp3", 60});
+    }
+    QVERIFY(l_jukebox.pendingCount() > 0);
+
+    bool l_fails = true;
+    l_rig.actions.addView(
+        "change_area_setting", 0, [&](const ActionInfo &, int, QVariantMap &) -> bool { return l_fails ? throw std::runtime_error("broken") : true; }, "test");
+    QVERIFY(!l_rig.controls.changeSetting(l_rig.actor(), 0, {"jukebox_enabled", false}).is_done);
+    QVERIFY(l_rig.area().isJukeboxEnabled());
+    QVERIFY(l_jukebox.pendingCount() > 0);
+    l_fails = false;
+    QVERIFY(l_rig.controls.changeSetting(l_rig.actor(), 0, {"jukebox_enabled", false}).is_done);
+    QCOMPARE(l_jukebox.pendingCount(), 0);
+}
+
+void tst_AreaChanges::timersRunDownOnce()
+{
+    using Step = akashi::TimerChange::Step;
+    Rig l_rig;
+    const auto l_change = [&](const akashi::TimerChange &f_change) { return l_rig.timers.change(l_rig.actor(), 0, f_change); };
+    // Without a time there is nothing to start.
+    QVERIFY(!l_change({1, Step::Start}).is_done);
+    QVERIFY(!l_change({5, Step::Set, 1000}).is_done);
+    QCOMPARE(l_change({1, Step::Set, 300000}).text, QString("Set timer 1 to 00:05:00."));
+    QCOMPARE(l_rig.received(1).first(), QString("TI:1|2"));
+    QVERIFY(l_rig.received(2).isEmpty());
+
+    QTest::qWait(30);
+    QVERIFY(l_change({1, Step::Pause}).is_done);
+    const qint64 l_left = l_rig.area().timer(1)->remaining();
+    QVERIFY(l_left < 300000);
+    QTest::qWait(30);
+    QCOMPARE(l_rig.area().timer(1)->remaining(), l_left);
+    // A second pause changes nothing.
+    QVERIFY(l_change({1, Step::Pause}).is_done);
+    QCOMPARE(l_rig.area().timer(1)->remaining(), l_left);
+    QVERIFY(l_change({1, Step::Start}).is_done);
+    QVERIFY(l_rig.area().timer(1)->isRunning());
+    QVERIFY(l_change({1, Step::Hide}).is_done);
+    QVERIFY(!l_rig.area().timer(1)->isRunning());
+
+    QVERIFY(l_change({2, Step::Set, 20}).is_done);
+    QTRY_VERIFY(!l_rig.area().timer(2)->isRunning());
+    QTest::qWait(30);
+    QVERIFY(!l_rig.area().timer(2)->isRunning());
+}
+
+void tst_AreaChanges::theTimerOfTheServerReachesEverybody()
+{
+    using Step = akashi::TimerChange::Step;
+    Rig l_rig;
+    l_rig.clients[0]->markJoined();
+    l_rig.clients[2]->markJoined();
+    QVERIFY(l_rig.timers.change(l_rig.actor(), 0, {0, Step::Set, 60000}).is_done);
+    QVERIFY(l_rig.world.timer().isRunning());
+    QVERIFY(l_rig.received(2).contains("TI:0|2"));
+    // Bob has not joined yet, and gets it when he does.
+    QVERIFY(l_rig.received(1).isEmpty());
+
+    // A plugin cannot get at it through a timer of the area.
+    l_rig.actions.addChange("change_timer", 0, [](const ActionInfo &, QVariantMap &f_values) { f_values["timer"] = 0; }, "test");
+    QVERIFY(!l_rig.timers.change(l_rig.actor(), 0, {1, Step::Hide}).is_done);
+    QVERIFY(l_rig.world.timer().isRunning());
+}
+
+void tst_AreaChanges::notecardsStaySecret()
+{
+    Rig l_rig;
+    QVERIFY(!l_rig.notecards.reveal(l_rig.actor(), 0).is_done);
+    QVERIFY(l_rig.notecards.write(l_rig.actor(), 0, {"It was Bob"}).is_done);
+    QCOMPARE(l_rig.received(1), QStringList{l_rig.notice("Anna's character wrote a note card.")});
+    QVERIFY(l_rig.notecards.write(l_rig.actor(1), 0, {"It was Anna"}).is_done);
+    QVERIFY(l_rig.notecards.write(l_rig.actor(1), 0, {}).is_done);
+    l_rig.received(1);
+    QVERIFY(l_rig.notecards.reveal(l_rig.actor(), 0).is_done);
+    QCOMPARE(l_rig.received(1), QStringList{l_rig.notice("Note cards have been revealed.\nAnna's character: It was Bob\n")});
+    QVERIFY(!l_rig.notecards.reveal(l_rig.actor(), 0).is_done);
+}
+
+void tst_AreaChanges::aTestimonyFromStartToEnd()
+{
+    using State = akashi::TestimonyRecorder::State;
+    Rig l_rig;
+    akashi::TestimonyRecorder &l_recorder = *l_rig.area().testimonyRecorder();
+    const auto l_change = [&](State f_state) { return l_rig.testimony.changeState(l_rig.actor(), 0, {f_state}); };
+    QVERIFY(!l_change(State::Playback).is_done);
+    QVERIFY(l_change(State::Recording).is_done);
+    QVERIFY(!l_change(State::Recording).is_done);
+    for (const QString &l_text : {"Title", "One", "Two"}) {
+        QStringList l_fields(15);
+        l_fields[4] = l_text;
+        l_recorder.record(akashi::Statement(l_fields));
+    }
+    QVERIFY(l_change(State::Stopped).is_done);
+    QCOMPARE(l_rig.received(1), QStringList{"RT:testimony1|1"});
+    QVERIFY(l_change(State::Playback).is_done);
+    QCOMPARE(l_rig.received(1).first(), QString("RT:testimony2|0"));
+
+    // The title and the only statement stay.
+    QVERIFY(!l_rig.testimony.removeStatement(l_rig.actor(), 0, {0}).is_done);
+    QVERIFY(!l_rig.testimony.removeStatement(l_rig.actor(), 0, {3}).is_done);
+    QVERIFY(l_rig.testimony.removeStatement(l_rig.actor(), 0, {1}).is_done);
+    QCOMPARE(l_recorder.statementAt(1)->message(), QString("Two"));
+    QVERIFY(!l_rig.testimony.removeStatement(l_rig.actor(), 0, {1}).is_done);
+
+    // What cannot be loaded leaves the testimony alone.
+    QVERIFY(!l_rig.testimony.load(l_rig.actor(), 0, {"../secret"}).is_done);
+    QCOMPARE(l_recorder.statementCount(), 2);
+}
+
+void tst_AreaChanges::everyIdentityOfSomebodyIsAway()
+{
+    Rig l_rig;
+    akashi::ClientIdentity &l_first = *l_rig.clients[0]->active_identity;
+    akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
+    l_first.setShowname("Anna");
+    l_second.setShowname("Judge");
+    l_rig.clients[0]->setAfk(true);
+    l_rig.clients[0]->setAfk(true);
+    QCOMPARE(l_first.showname(), QString("Anna [AFK]"));
+    QCOMPARE(l_second.showname(), QString("Judge [AFK]"));
+    l_rig.clients[0]->setAfk(false);
+    QCOMPARE(l_first.showname(), QString("Anna"));
+    QCOMPARE(l_second.showname(), QString("Judge"));
 }
 
 }

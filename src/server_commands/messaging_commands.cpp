@@ -7,11 +7,13 @@
 #include "core/actions/character_actions.h"
 #include "core/actions/ooc_chat_actions.h"
 #include "core/broadcaster.h"
+#include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
-#include "core/server_context.h"
+#include "core/player_directory.h"
+#include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
 #include "protocol/ao2/chat.h"
@@ -19,6 +21,7 @@
 #include "server_commands/moderation_commands.h"
 #include "shared/random.h"
 #include "world/area.h"
+#include "world/world.h"
 
 #include <optional>
 #include <utility>
@@ -28,7 +31,7 @@ namespace akashi::commands {
 static void say(CommandContext &f_context, const OocMessage &f_message, int f_area_id)
 {
     const Actor l_actor = f_context.identity().actor();
-    const Outcome l_outcome = f_context.server()->oocChatActions()->say(l_actor, f_area_id, f_message);
+    const Outcome l_outcome = f_context.parts().ooc_chat_actions->say(l_actor, f_area_id, f_message);
     if (!l_outcome.text.isEmpty()) {
         f_context.reply(l_outcome.text);
     }
@@ -55,7 +58,7 @@ void cmdForcePos(CommandContext &f_context)
         return;
     }
     else if (ok) {
-        ClientIdentity *l_target_client = f_context.server()->identityById(l_target_id);
+        ClientIdentity *l_target_client = f_context.parts().players->identityById(l_target_id);
         if (l_target_client != nullptr)
             l_targets.append(l_target_client);
         else {
@@ -64,7 +67,7 @@ void cmdForcePos(CommandContext &f_context)
         }
     }
     else if (f_context.argument(1) == "*") {
-        const QList<ClientIdentity *> l_identities = f_context.server()->identities();
+        const QList<ClientIdentity *> l_identities = f_context.parts().players->identities();
         for (ClientIdentity *l_identity : l_identities) {
             if (l_identity->areaId() == f_context.areaId())
                 l_targets.append(l_identity);
@@ -91,12 +94,12 @@ void cmdNeed(CommandContext &f_context)
 
 static Outcome changeCharacter(CommandContext &f_context, const ClientIdentity &f_identity, const CharacterChange &f_change)
 {
-    return f_context.server()->characterActions()->change(f_identity.actor(), f_identity.areaId(), f_change);
+    return f_context.parts().character_actions->change(f_identity.actor(), f_identity.areaId(), f_change);
 }
 
 void cmdSwitch(CommandContext &f_context)
 {
-    int l_selected_char_id = f_context.server()->characterId(f_context.arguments().join(" "));
+    int l_selected_char_id = f_context.parts().characters->idOf(f_context.arguments().join(" "));
     if (l_selected_char_id == -1) {
         f_context.reply("That does not look like a valid character.");
         return;
@@ -109,14 +112,14 @@ void cmdSwitch(CommandContext &f_context)
 
 void cmdRandomChar(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
 
     // Collect the free characters in one pass. The old retry loop drew random
     // ids until one was free, which never terminated once every character was
     // taken - one command could hang the whole single-threaded server.
     const QList<int> l_taken = l_area->charactersTaken();
     QList<int> l_free;
-    const int l_count = f_context.server()->characterCount();
+    const int l_count = f_context.parts().characters->count();
     for (int i = 0; i < l_count; i++) {
         if (!l_taken.contains(i)) {
             l_free.append(i);
@@ -227,10 +230,7 @@ void cmdUnmedieval(CommandContext &f_context)
 
 void cmdMedievalMode(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.area();
-    l_area->toggleMedievalMode();
-    const QString l_state = l_area->isMedievalMode() ? "enabled." : "disabled.";
-    f_context.replyToArea("Hear ye, hear ye! Medieval Mode is now " + l_state);
+    toggleSetting(f_context, "medieval_mode");
 }
 
 void cmdMutePM(CommandContext &f_context)
@@ -251,10 +251,8 @@ void cmdToggleAdverts(CommandContext &f_context)
 
 void cmdAfk(CommandContext &f_context)
 {
-    ClientIdentity &l_self = f_context.identity();
-    l_self.session()->setAfk(true);
+    f_context.identity().session()->setAfk(true);
     f_context.reply("You are now AFK.");
-    l_self.setShowname(l_self.showname() + " [AFK]");
 }
 
 void cmdCharCurse(CommandContext &f_context)
@@ -285,7 +283,7 @@ void cmdCharCurse(CommandContext &f_context)
         l_argv.removeFirst();
         l_char_names = l_argv.join(" ").split(",");
         for (const QString &l_char_name : std::as_const(l_char_names)) {
-            if (f_context.server()->characterId(l_char_name) == -1) {
+            if (f_context.parts().characters->idOf(l_char_name) == -1) {
                 f_context.reply("Could not find character: " + l_char_name);
                 return;
             }
@@ -294,11 +292,11 @@ void cmdCharCurse(CommandContext &f_context)
 
     // The name list travels as the stored payload, so the curse comes
     // back with its list on reconnect.
-    const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
+    const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("moderator");
     akashi::ClientSession *l_issuer = f_context.identity().session();
-    const QList<akashi::ClientSession *> l_affected = f_context.server()->moderation()->applySanction(
+    const QList<akashi::ClientSession *> l_affected = f_context.parts().moderation->applySanction(
         l_target->ipid(), l_target->hwid(), sanction::charcurse, l_moderator, std::nullopt, l_char_names.join(","),
         l_issuer == l_target ? nullptr : l_issuer);
 
@@ -306,8 +304,8 @@ void cmdCharCurse(CommandContext &f_context)
     // window caught outside the list goes back to the select screen.
     for (akashi::ClientSession *l_session : l_affected) {
         for (ClientIdentity *l_identity : std::as_const(l_session->identities)) {
-            f_context.server()->broadcaster()->takenCharacters(*l_identity->area());
-            if (!l_session->charCurseList().contains(f_context.server()->characterId(l_identity->character()))) {
+            f_context.parts().broadcaster->takenCharacters(*l_identity->area());
+            if (!l_session->charCurseList().contains(f_context.parts().characters->idOf(l_identity->character()))) {
                 changeCharacter(f_context, *l_identity, {-1, true});
             }
         }
@@ -328,10 +326,10 @@ void cmdUnCharCurse(CommandContext &f_context)
         f_context.reply("That player is not charcursed!");
         return;
     }
-    const QList<akashi::ClientSession *> l_affected = f_context.server()->moderation()->removeSanction(l_target->ipid(), sanction::charcurse);
+    const QList<akashi::ClientSession *> l_affected = f_context.parts().moderation->removeSanction(l_target->ipid(), sanction::charcurse);
     for (akashi::ClientSession *l_session : l_affected) {
         for (const ClientIdentity *l_identity : std::as_const(l_session->identities)) {
-            f_context.server()->broadcaster()->takenCharacters(*l_identity->area());
+            f_context.parts().broadcaster->takenCharacters(*l_identity->area());
         }
     }
     f_context.reply("Uncharcursed player.");
@@ -359,7 +357,7 @@ void cmdA(CommandContext &f_context)
         f_context.reply("This does not look like a valid AreaID.");
         return;
     }
-    if (l_area_id < 0 || l_area_id >= f_context.server()->areaCount()) {
+    if (l_area_id < 0 || l_area_id >= f_context.parts().world->areaCount()) {
         f_context.reply("This does not look like a valid AreaID.");
         return;
     }

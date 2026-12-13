@@ -495,7 +495,7 @@ QStringList ClientSession::musicList() const
 
 akashi::TimerSnapshot ClientSession::globalTimer() const
 {
-    return akashi::TimerSnapshot{m_parts.timer->isActive(), QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(m_parts.timer->remainingTime()))};
+    return akashi::TimerSnapshot{m_parts.world->timer().isRunning(), int(m_parts.world->timer().remaining())};
 }
 
 void ClientSession::announceCharsTaken()

@@ -50,6 +50,37 @@ struct AKASHI_CORE_EXPORT DocumentChange
     QString document; // empty clears it
 };
 
+struct AKASHI_CORE_EXPORT InvitationChange
+{
+    Q_GADGET
+    Q_PROPERTY(int player MEMBER player)
+    Q_PROPERTY(bool invited MEMBER invited)
+
+  public:
+    int player = -1;
+    bool invited = true;
+};
+
+struct AKASHI_CORE_EXPORT AreaSettingChange
+{
+    Q_GADGET
+    Q_PROPERTY(QString setting MEMBER setting)
+    Q_PROPERTY(bool on MEMBER on)
+
+  public:
+    QString setting; // one of areaSwitches()
+    bool on = false;
+};
+
+struct AKASHI_CORE_EXPORT AreaMessageChange
+{
+    Q_GADGET
+    Q_PROPERTY(QString message MEMBER message)
+
+  public:
+    QString message; // empty clears it
+};
+
 // Who runs an area, who gets in, and what it says about itself. Each of these
 // is a command with a permission of its own, so nothing is asked here.
 class AKASHI_CORE_EXPORT AreaActions
@@ -63,6 +94,13 @@ class AKASHI_CORE_EXPORT AreaActions
     Outcome changeOwner(const Actor &f_actor, int f_area_id, OwnerChange f_owner);
     Outcome changeStatus(const Actor &f_actor, int f_area_id, StatusChange f_status);
     Outcome changeDocument(const Actor &f_actor, int f_area_id, DocumentChange f_document);
+    // Only the player is told.
+    Outcome changeInvitation(const Actor &f_actor, int f_area_id, InvitationChange f_invitation);
+    // The area is told of some of them, the others are only seen by whoever
+    // runs into them.
+    Outcome changeSetting(const Actor &f_actor, int f_area_id, AreaSettingChange f_setting);
+    // What players read when they come in.
+    Outcome changeMessage(const Actor &f_actor, int f_area_id, AreaMessageChange f_message);
 
   private:
     Actions &m_actions;

@@ -20,6 +20,7 @@ class ServerContext;
 namespace akashi {
 class Area;
 class ServiceRegistry;
+struct ServerParts;
 }
 
 namespace akashi {
@@ -123,6 +124,9 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
     static int genRand(int f_min, int f_max);
 
     akashi::ServiceRegistry *services() const;
+    // The parts of the server, like the players and the world.
+    const ServerParts &parts() const;
+    // Only for what concerns the whole server, like reloading its files.
     ServerContext *server() const;
 
   private:

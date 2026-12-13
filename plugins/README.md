@@ -106,6 +106,15 @@ a native plugin can join a step or start an action itself:
 | `change_owner` | `owner` (the number of a player), `added`: false takes the CM away |
 | `change_status` | `status` |
 | `change_document` | `document`, empty clears it |
+| `change_invitation` | `player` (the number of a player), `invited`: false takes it back |
+| `change_area_setting` | `setting`, `on`. The settings are `background_locked`, `blankposting_allowed`, `force_immediate`, `ignore_background_list`, `iniswap_allowed`, `jukebox_enabled`, `medieval_mode`, `music_allowed`, `send_area_message_on_join`, `shouts_allowed` and `wtce_allowed` |
+| `change_area_message` | `message`, empty clears it |
+| `change_timer` | `timer` (1 to 4, or 0 for the one of the whole server), `step` (`set`, `start`, `pause` or `hide`), `milliseconds` (only for `set`, which also starts it) |
+| `change_testimony` | `state`: `recording`, `add`, `update`, `playback` or `stopped` |
+| `remove_statement` | `statement`, 1 for the first after the title |
+| `load_testimony` | `name` of a saved testimony |
+| `write_notecard` | `text`, empty takes the card away |
+| `reveal_notecards` | Filled in by the server: `cards` |
 | `change_area` | `area`. Filled in by the server: `from_area`, `from_floor`, `character_taken` (somebody has the character there, so it is lost) |
 | `change_character` | `character_id` (the place in the character list, -1 gives it back), `shows_selection` (back to the character list afterwards). Filled in by the server: `character` (the name), `from_character_id` |
 | `show_splash` | `splash`, `variant` (which verdict) |

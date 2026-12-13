@@ -4,7 +4,6 @@
 
 #include <QHash>
 #include <QSettings>
-#include <QTimer>
 
 #include <algorithm>
 #include <utility>
@@ -60,9 +59,6 @@ Area::Area(const QString &f_settings_group, int f_id, int f_floor_id, int f_x,
 
 void Area::setupComponents()
 {
-    for (int i = 0; i < 4; ++i) {
-        m_timers.append(new QTimer(this));
-    }
     m_jukebox = new Jukebox(this);
 }
 
@@ -297,17 +293,6 @@ QStringList Area::takeNotecards()
 QString Area::areaMessage() const
 {
     return m_state.settings.area_message.isEmpty() ? QStringLiteral("No area message set.") : m_state.settings.area_message;
-}
-
-void Area::toggleJukebox()
-{
-    m_state.settings.jukebox_enabled = !m_state.settings.jukebox_enabled;
-    if (m_state.settings.jukebox_enabled) {
-        m_jukebox->start();
-    }
-    else {
-        m_jukebox->stop();
-    }
 }
 
 } // namespace akashi

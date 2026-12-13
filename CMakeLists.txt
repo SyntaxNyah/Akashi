@@ -67,8 +67,16 @@ set(AKASHI_SOURCES
   src/core/actions/judge_actions.h
   src/core/actions/movement_actions.cpp
   src/core/actions/movement_actions.h
+  src/core/actions/notecard_actions.cpp
+  src/core/actions/notecard_actions.h
   src/core/actions/ooc_chat_actions.cpp
   src/core/actions/ooc_chat_actions.h
+  src/core/actions/testimony_actions.cpp
+  src/core/actions/testimony_actions.h
+  src/core/actions/timer_actions.cpp
+  src/core/actions/timer_actions.h
+  src/core/text_data.cpp
+  src/core/text_data.h
   src/core/broadcaster.cpp
   src/core/broadcaster.h
   src/core/character_list.cpp

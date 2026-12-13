@@ -5,84 +5,58 @@
 #include "akashi/permissions.h"
 #include "core/actions/area_actions.h"
 #include "core/actions/evidence_actions.h"
+#include "core/actions/testimony_actions.h"
 #include "core/client_identity.h"
 #include "core/command_service.h"
-#include "core/server_context.h"
-#include "core/server_settings.h"
-#include "protocol/ao2/judge.h"
-#include "protocol/ao2/names.h"
-#include "protocol/packet.h"
+#include "core/server_parts.h"
 #include "server_commands/moderation_commands.h"
-#include "shared/files.h"
 #include "world/area.h"
-
-#include <QDir>
-#include <QFile>
-#include <QHash>
-#include <QTextStream>
 
 namespace akashi::commands {
 
 void cmdDoc(CommandContext &f_context)
 {
     if (f_context.argc() == 0) {
-        f_context.reply("Document: " + f_context.server()->areaById(f_context.areaId())->document());
+        f_context.reply("Document: " + f_context.area()->document());
         return;
     }
-    replyWith(f_context, f_context.server()->areaActions()->changeDocument(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
+    replyWith(f_context, f_context.parts().area_actions->changeDocument(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdClearDoc(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaActions()->changeDocument(f_context.identity().actor(), f_context.areaId(), {}));
+    replyWith(f_context, f_context.parts().area_actions->changeDocument(f_context.identity().actor(), f_context.areaId(), {}));
 }
 
 void cmdEvidenceMod(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->evidenceActions()->changeAccess(f_context.identity().actor(), f_context.areaId(), {f_context.text("mod")}));
+    replyWith(f_context, f_context.parts().evidence_actions->changeAccess(f_context.identity().actor(), f_context.areaId(), {f_context.text("mod")}));
 }
 
 void cmdEvidenceSwap(CommandContext &f_context)
 {
     const akashi::EvidenceSwap l_swap{{f_context.number("id1"), f_context.number("id2")}};
-    replyWith(f_context, f_context.server()->evidenceActions()->swap(f_context.identity().actor(), f_context.areaId(), l_swap));
+    replyWith(f_context, f_context.parts().evidence_actions->swap(f_context.identity().actor(), f_context.areaId(), l_swap));
+}
+
+static void changeTestimony(CommandContext &f_context, TestimonyRecorder::State f_state)
+{
+    replyWith(f_context, f_context.parts().testimony_actions->changeState(f_context.identity().actor(), f_context.areaId(), {f_state}));
 }
 
 void cmdTestify(CommandContext &f_context)
 {
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    if (l_recorder->state() == akashi::TestimonyRecorder::State::Recording) {
-        f_context.reply("Testimony recording is already in progress. Please stop it with /pause before starting a new one.");
-    }
-    else {
-        l_recorder->clear();
-        l_recorder->setState(akashi::TestimonyRecorder::State::Recording);
-        f_context.reply("Started testimony recording. The next IC message will be a title. Use /pause to stop recording.");
-    }
+    changeTestimony(f_context, TestimonyRecorder::State::Recording);
 }
 
 void cmdExamine(CommandContext &f_context)
 {
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    if (l_recorder->statementCount() - 1 > 0) {
-        if (l_recorder->state() == akashi::TestimonyRecorder::State::Playback) {
-            f_context.reply("An examination is already running. Use /testimony to view the testimony.");
-        }
-        else {
-            l_recorder->restart();
-            f_context.server()->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony2"), .variant = QStringLiteral("0")}.write(), f_context.areaId());
-            f_context.server()->broadcast(akashi::Packet(ao2::HEADER_MS, l_recorder->statementAt(0)->playbackFields()), f_context.areaId());
-            return;
-        }
-    }
-    else {
-        f_context.reply("Unable to start replay without prior testimony. Use /testify to start or load a testimony with the command: /loadtestimony.");
-    }
+    changeTestimony(f_context, TestimonyRecorder::State::Playback);
 }
 
 void cmdTestimony(CommandContext &f_context)
 {
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
+    akashi::TestimonyRecorder *l_recorder = f_context.area()->testimonyRecorder();
     if (l_recorder->statementCount() - 1 < 1) {
         f_context.reply("Unable to display empty testimony.");
         return;
@@ -97,130 +71,34 @@ void cmdTestimony(CommandContext &f_context)
 
 void cmdDelete(CommandContext &f_context)
 {
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    const int l_c_statement = l_recorder->statementIndex();
-    if (l_recorder->statementCount() - 1 == 0) {
-        f_context.reply("Unable to delete statement. No statements saved in this area.");
-    }
-    if (l_c_statement > 0 && l_recorder->statementCount() > 2) {
-        l_recorder->remove(l_c_statement);
-        f_context.reply("The statement with id " + QString::number(l_c_statement) + " has been deleted from the testimony.");
-    }
+    const int l_statement = f_context.area()->testimonyRecorder()->statementIndex();
+    replyWith(f_context, f_context.parts().testimony_actions->removeStatement(f_context.identity().actor(), f_context.areaId(), {l_statement}));
 }
 
 void cmdUpdate(CommandContext &f_context)
 {
-    f_context.server()->areaById(f_context.areaId())->testimonyRecorder()->setState(akashi::TestimonyRecorder::State::Update);
-    f_context.reply("The next IC-Message will replace the currently selected testimony line.");
+    changeTestimony(f_context, TestimonyRecorder::State::Update);
 }
 
 void cmdPause(CommandContext &f_context)
 {
-    f_context.server()->areaById(f_context.areaId())->testimonyRecorder()->setState(akashi::TestimonyRecorder::State::Stopped);
-    f_context.server()->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("1")}.write(), f_context.areaId());
-    f_context.reply("Testimony has been stopped. Use /examine to begin cross-examination.");
+    changeTestimony(f_context, TestimonyRecorder::State::Stopped);
 }
 
 void cmdAdd(CommandContext &f_context)
 {
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    // The title does not count.
-    if (l_recorder->statementCount() - 1 < f_context.server()->serverSettings()->maximum_statements()) {
-        l_recorder->setState(akashi::TestimonyRecorder::State::Add);
-        f_context.reply("The next IC-Message will be inserted into the testimony.");
-    }
-    else {
-        f_context.reply("Unable to add anymore statements. Please remove any unused ones.");
-    }
+    changeTestimony(f_context, TestimonyRecorder::State::Add);
 }
 
-static const QString TESTIMONY_FOLDER = QStringLiteral("storage/testimony");
-
-static QString testimonyPath(const QString &f_name)
-{
-    return TESTIMONY_FOLDER + "/" + f_name + ".txt";
-}
-
+// /permitsaving lets a player do this.
 void cmdSaveTestimony(CommandContext &f_context)
 {
-    // The permission is the spec's save_testimony requirement; /permitsaving
-    // hands that permission to a person as a grant, so no session flag
-    // and no inline check exist anymore.
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    if (l_recorder->statementCount() - 1 <= 0) {
-        f_context.reply("Can't save an empty testimony.");
-        return;
-    }
-
-    const std::optional<QString> l_testimony_name = sanitizedFileName(f_context.argument(0));
-    if (!l_testimony_name) {
-        f_context.reply("Invalid testimony name. Use only letters, numbers, dashes and underscores.");
-        return;
-    }
-    const QString l_path = testimonyPath(*l_testimony_name);
-    if (QFile::exists(l_path)) {
-        f_context.reply("Unable to save testimony. Testimony name already exists.");
-        return;
-    }
-
-    QByteArray l_data;
-    for (int i = 0; i < l_recorder->statementCount(); i++) {
-        l_data += l_recorder->statementAt(i)->toSavedLine().toUtf8() + "\n";
-    }
-    if (auto l_error = writeFile(l_path, l_data)) {
-        f_context.reply("Unable to save testimony: " + *l_error);
-        return;
-    }
-    f_context.reply("Testimony saved. To load it use /loadtestimony " + *l_testimony_name);
+    replyWith(f_context, TestimonyActions::save(*f_context.area(), f_context.argument(0)));
 }
 
 void cmdLoadTestimony(CommandContext &f_context)
 {
-    if (!QDir(TESTIMONY_FOLDER).exists()) {
-        f_context.reply("Unable to load testimonies. Testimony storage not found.");
-        return;
-    }
-
-    const std::optional<QString> l_testimony_name = sanitizedFileName(f_context.argument(0));
-    if (!l_testimony_name) {
-        f_context.reply("Invalid testimony name. Use only letters, numbers, dashes and underscores.");
-        return;
-    }
-    const QString l_path = testimonyPath(*l_testimony_name);
-    QFile l_file(l_path);
-    if (!l_file.exists()) {
-        f_context.reply("Unable to load testimony. Testimony name not found.");
-        return;
-    }
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        f_context.reply("Unable to load testimony. Permission denied.");
-        return;
-    }
-
-    akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    l_recorder->clear();
-    int l_line_number = 0;
-    QTextStream l_in(&l_file);
-    while (!l_in.atEnd()) {
-        const QString l_line = l_in.readLine();
-        ++l_line_number;
-        if (l_line.isEmpty()) {
-            continue;
-        }
-        if (l_recorder->statementCount() > f_context.server()->serverSettings()->maximum_statements()) {
-            f_context.reply("Testimony too large to be loaded.");
-            l_recorder->clear();
-            return;
-        }
-        const std::optional<akashi::Statement> l_statement = akashi::Statement::fromSavedLine(l_line);
-        if (!l_statement) {
-            f_context.reply("Unable to load testimony. Line " + QString::number(l_line_number) + " is not a statement.");
-            l_recorder->clear();
-            return;
-        }
-        l_recorder->insert(l_recorder->statementCount(), *l_statement);
-    }
-    f_context.reply("Testimony loaded successfully. Use /examine to start playback.");
+    replyWith(f_context, f_context.parts().testimony_actions->load(f_context.identity().actor(), f_context.areaId(), {f_context.argument(0)}));
 }
 
 void registerCasingCommands(CommandService &f_registry)

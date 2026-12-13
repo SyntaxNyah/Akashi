@@ -63,6 +63,8 @@ void liftSanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_tar
 akashi::ClientSession *targetSession(akashi::CommandContext &f_context, int f_argument_index = 0);
 // Tells them why an action was not done, or what it answered.
 void replyWith(CommandContext &f_context, const Outcome &f_outcome);
+// Turns one of areaSwitches() on or off. Without an answer the area is told.
+void toggleSetting(CommandContext &f_context, const QString &f_setting, const QString &f_answer = {}, const QString &f_on = {}, const QString &f_off = {});
 
 // A whole sanction command and its opposite. The moderator is told that it was
 // done, or that it changed nothing; the target reads f_told with a random

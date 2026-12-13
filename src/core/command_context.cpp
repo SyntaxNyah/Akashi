@@ -4,10 +4,11 @@
 #include "core/actions/character_actions.h"
 #include "core/actions/movement_actions.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/broadcaster.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/server_context.h"
+#include "core/player_directory.h"
 #include "core/server_parts.h"
 #include "shared/random.h"
 #include "world/area.h"
@@ -111,13 +112,13 @@ bool CommandContext::canPerformIn(const QString &f_permission, int f_area_id) co
 
 QString CommandContext::escalatesTo() const
 {
-    const auto l_spec = m_server->commandRegistry()->spec(commandName());
+    const auto l_spec = parts().commands->spec(commandName());
     return l_spec ? l_spec->escalates_to : QString();
 }
 
 bool CommandContext::targetIsImmune(int f_target_id) const
 {
-    const auto l_spec = m_server->commandRegistry()->spec(commandName());
+    const auto l_spec = parts().commands->spec(commandName());
     if (!l_spec || l_spec->target_immune_if.isEmpty()) {
         return false;
     }
@@ -125,10 +126,10 @@ bool CommandContext::targetIsImmune(int f_target_id) const
     // walk-in areas grant it to everyone, so immunity must be read from the
     // area's live owner list rather than the permission.
     if (l_spec->target_immune_if == akashi::permission::area_cm) {
-        akashi::Area *l_area = m_server->areaById(areaId());
+        akashi::Area *l_area = area();
         return l_area && l_area->owners().contains(f_target_id);
     }
-    const ClientIdentity *l_target = m_server->identityById(f_target_id);
+    const ClientIdentity *l_target = parts().players->identityById(f_target_id);
     return l_target && l_target->canPerform(l_spec->target_immune_if);
 }
 
@@ -146,12 +147,12 @@ void CommandContext::reply(const QString &f_message)
 
 void CommandContext::replyToArea(const QString &f_message)
 {
-    m_server->broadcast(serverMessage(*m_server->serverSettings(), f_message), areaId());
+    parts().broadcaster->toArea(serverMessage(*parts().settings, f_message), areaId());
 }
 
 void CommandContext::replyToServer(const QString &f_message)
 {
-    m_server->broadcast(serverMessage(*m_server->serverSettings(), f_message));
+    parts().broadcaster->toAll(serverMessage(*parts().settings, f_message));
 }
 
 void CommandContext::sendPacket(const QString &f_header, const QStringList &f_fields)
@@ -161,14 +162,14 @@ void CommandContext::sendPacket(const QString &f_header, const QStringList &f_fi
 
 std::optional<TargetPlayer> CommandContext::player(const QString &f_argument) const
 {
-    ClientIdentity *l_identity = has(f_argument) ? m_server->identityById(number(f_argument)) : nullptr;
+    ClientIdentity *l_identity = has(f_argument) ? parts().players->identityById(number(f_argument)) : nullptr;
     return l_identity ? std::optional(TargetPlayer(l_identity)) : std::nullopt;
 }
 
 std::optional<TargetPlayer> CommandContext::resolveTarget(int f_argument_index)
 {
     if (auto l_id = argumentAsInt(f_argument_index)) {
-        if (ClientIdentity *l_identity = m_server->identityById(*l_id)) {
+        if (ClientIdentity *l_identity = parts().players->identityById(*l_id)) {
             return TargetPlayer(l_identity);
         }
         reply("No client with ID " + argument(f_argument_index) + " found.");
@@ -185,8 +186,10 @@ int CommandContext::genRand(int f_min, int f_max)
 
 akashi::ServiceRegistry *CommandContext::services() const
 {
-    return m_server->services();
+    return parts().services;
 }
+
+const ServerParts &CommandContext::parts() const { return m_invoker->parts(); }
 
 ServerContext *CommandContext::server() const
 {

@@ -250,7 +250,7 @@ void tst_IcChat::bringsValuesIntoShape()
     QCOMPARE(l_line.showname, QString(" "));
 
     Rig l_rig;
-    l_rig.area().toggleImmediate();
+    l_rig.area().setSwitch(&akashi::AreaSettings::force_immediate, true);
     l_line = l_rig.line("now");
     l_line.emote_mod = 6;
     l_rig.say(l_line);

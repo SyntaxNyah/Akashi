@@ -2,22 +2,28 @@
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
-#include "core/actions.h"
+#include "core/actions/area_actions.h"
+#include "core/broadcaster.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/moderation_service.h"
 #include "core/permission_registry.h"
+#include "core/player_directory.h"
 #include "core/scheduler.h"
 #include "core/server_context.h"
+#include "core/server_parts.h"
 #include "core/server_settings.h"
+#include "core/text_data.h"
 #include "plugins/plugin_manager.h"
 #include "plugins/service_registry.h"
 #include "protocol/ao2/chat.h"
+#include "shared/random.h"
 #include "shared/text.h"
 #include "world/area.h"
 #include "world/floor.h"
+#include "world/world.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -64,9 +70,9 @@ static void sendNotice(CommandContext &f_context, const QString &f_notice, bool 
     f_context.replyToArea(l_message);
     const akashi::Packet l_packet = ao2::NoticeToClient{.message = l_message}.write();
     if (f_global)
-        f_context.server()->broadcast(l_packet);
+        f_context.parts().broadcaster->toAll(l_packet);
     else
-        f_context.server()->broadcast(l_packet, f_context.areaId());
+        f_context.parts().broadcaster->toArea(l_packet, f_context.areaId());
 }
 
 // The /ban door: parses the duration and phrases the replies; the act
@@ -82,7 +88,7 @@ void cmdBan(CommandContext &f_context)
     }
 
     QString l_moderator;
-    switch (f_context.server()->authType()) {
+    switch (f_context.parts().settings->authType()) {
     case AuthType::SIMPLE:
         l_moderator = "moderator";
         break;
@@ -92,7 +98,7 @@ void cmdBan(CommandContext &f_context)
     }
 
     const QString l_ipid = f_context.argument(0);
-    const auto l_result = f_context.server()->moderation()->banPlayers(
+    const auto l_result = f_context.parts().moderation->banPlayers(
         l_ipid, *l_duration_seconds, l_args_str, l_moderator, QStringLiteral("Permanently."),
         [&l_args_str](int f_ban_id, const QString &f_until) {
             return l_args_str + "\nID: " + QString::number(f_ban_id) + "\nUntil: " + f_until;
@@ -118,15 +124,15 @@ void cmdKick(CommandContext &f_context)
     QString l_target_ipid = f_context.argument(0);
     const QString l_reason = f_context.text("reason");
 
-    const QList<akashi::ClientSession *> l_targets = f_context.server()->sessionsByIpid(l_target_ipid);
+    const QList<akashi::ClientSession *> l_targets = f_context.parts().players->sessionsByIpid(l_target_ipid);
     if (l_targets.isEmpty()) {
         f_context.reply("User with ipid not found!");
         return;
     }
-    const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
+    const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("Moderator");
-    f_context.server()->moderation()->kickClients(l_targets, l_target_ipid, l_reason, l_moderator);
+    f_context.parts().moderation->kickClients(l_targets, l_target_ipid, l_reason, l_moderator);
     f_context.reply("Kicked " + QString::number(l_targets.size()) + " client(s) with ipid " + l_target_ipid + " for reason: " + l_reason);
 }
 
@@ -138,17 +144,17 @@ void cmdMods(CommandContext &f_context)
     const bool l_staff_radar = f_context.canPerform(akashi::permission::see_staff_presence);
     QStringList l_entries;
     int l_online_count = 0;
-    const QVector<akashi::ClientSession *> l_clients = f_context.server()->sessions();
+    const QVector<akashi::ClientSession *> l_clients = f_context.parts().players->sessions();
     for (akashi::ClientSession *l_client : l_clients) {
         if (l_client->isAuthenticated()) {
             l_entries << "---";
-            if (f_context.server()->authType() != AuthType::SIMPLE) {
+            if (f_context.parts().settings->authType() != AuthType::SIMPLE) {
                 l_entries << "Moderator: " + l_client->moderatorName();
             }
             l_entries << "OOC name: " + l_client->name();
             l_entries << "ID: " + QString::number(l_client->sessionId());
             if (l_staff_radar) {
-                if (f_context.server()->authType() != AuthType::SIMPLE) {
+                if (f_context.parts().settings->authType() != AuthType::SIMPLE) {
                     l_entries << "Role:" << l_client->aclRoleId();
                 }
                 l_entries << "Area: " + QString::number(l_client->areaId());
@@ -176,14 +182,14 @@ static QString areasWhereUsable(CommandContext &f_context, CommandService *f_reg
 {
     QStringList l_open;
     int l_open_count = 0;
-    const int l_area_count = f_context.server()->areaCount();
+    const int l_area_count = f_context.parts().world->areaCount();
     for (int i = 0; i < l_area_count; i++) {
         if (i == f_context.areaId())
             continue;
         if (f_registry->canUse(f_name, [&f_context, i](const QString &f_permission) { return f_context.canPerformIn(f_permission, i); })) {
             l_open_count++;
             if (l_open.size() < 3)
-                l_open << f_context.server()->areaName(i);
+                l_open << f_context.parts().world->areaName(i);
         }
     }
     if (l_open.isEmpty())
@@ -202,7 +208,7 @@ void cmdCommands(CommandContext &f_context)
     // Verbs closed here but open in another area's offers are annotated,
     // never hidden - a command blinking away reads as "removed".
     QStringList l_elsewhere;
-    CommandService *l_registry = f_context.server()->commandRegistry();
+    CommandService *l_registry = f_context.parts().commands;
     for (const QString &l_name : l_registry->commandNames()) {
         auto l_spec = l_registry->spec(l_name);
         if (!l_spec)
@@ -228,7 +234,7 @@ void cmdCommands(CommandContext &f_context)
 
 void cmdHelp(CommandContext &f_context)
 {
-    CommandService *l_registry = f_context.server()->commandRegistry();
+    CommandService *l_registry = f_context.parts().commands;
 
     if (f_context.argc() == 0) {
         f_context.reply("Type /help <command> for help on a specific command, or /help all to list all commands.");
@@ -285,7 +291,7 @@ static QString describeContribution(CommandContext &f_context, const akashi::Con
         // than as a role id nobody logs into.
         if (f_contribution.id == QStringLiteral("@cm"))
             return QStringLiteral("being CM in this area");
-        const bool l_super = f_context.server()->aclRolesHandler()->roleById(f_contribution.id).canPerform(akashi::permission::super);
+        const bool l_super = f_context.parts().roles->roleById(f_contribution.id).canPerform(akashi::permission::super);
         return "the role \"" + f_contribution.id + "\"" + (l_super ? QStringLiteral(" (holds every permission)") : QString());
     }
     case akashi::Contribution::Kind::Source:
@@ -338,14 +344,14 @@ static QString whyLine(CommandContext &f_context, const ClientIdentity *f_subjec
     QString l_line = "[x] " + f_permission + " - no role grant and nothing offers it here.";
     QStringList l_open;
     int l_open_count = 0;
-    const int l_area_count = f_context.server()->areaCount();
+    const int l_area_count = f_context.parts().world->areaCount();
     for (int i = 0; i < l_area_count; i++) {
         if (i == f_subject->areaId())
             continue;
         if (f_subject->canPerformIn(f_permission, i)) {
             l_open_count++;
             if (l_open.size() < 3)
-                l_open << f_context.server()->areaName(i);
+                l_open << f_context.parts().world->areaName(i);
         }
     }
     if (!l_open.isEmpty()) {
@@ -364,7 +370,7 @@ void cmdWhy(CommandContext &f_context)
     QString l_query = f_context.argument(0);
     if (f_context.argc() == 2) {
         const auto l_target_id = f_context.argumentAsInt(0);
-        const ClientIdentity *l_target = l_target_id ? f_context.server()->identityById(*l_target_id) : nullptr;
+        const ClientIdentity *l_target = l_target_id ? f_context.parts().players->identityById(*l_target_id) : nullptr;
         if (!l_target) {
             f_context.reply("No client with that ID found.");
             return;
@@ -377,7 +383,7 @@ void cmdWhy(CommandContext &f_context)
         l_query.remove(0, 1);
 
     QStringList l_lines;
-    CommandService *l_registry = f_context.server()->commandRegistry();
+    CommandService *l_registry = f_context.parts().commands;
     if (l_registry->contains(l_query)) {
         // Players think in commands: resolve the binding, explain every
         // permission the command can ask for, and surface the declared
@@ -409,7 +415,7 @@ void cmdWhy(CommandContext &f_context)
         for (const QString &l_permission : std::as_const(l_permissions))
             l_lines << whyLine(f_context, l_subject, l_permission);
     }
-    else if (f_context.server()->permissionRegistry()->isRegistered(l_query)) {
+    else if (f_context.parts().permissions->isRegistered(l_query)) {
         l_lines << whyLine(f_context, l_subject, l_query);
     }
     else {
@@ -426,7 +432,7 @@ void cmdDumpGrants(CommandContext &f_context)
     // clear like the rest of the moderation surface.
     QStringList l_lines;
     l_lines << "== Stored grants ==";
-    const QList<akashi::Grant> l_grants = f_context.server()->permissionRegistry()->grants();
+    const QList<akashi::Grant> l_grants = f_context.parts().permissions->grants();
     for (const akashi::Grant &l_grant : l_grants)
         l_lines << "  " + akashi::describeGrant(l_grant, f_context.server()->placeName(l_grant));
     l_lines << "Roles worn here and live offers (ownership, the area's lock) resolve per query and are not listed.";
@@ -435,13 +441,13 @@ void cmdDumpGrants(CommandContext &f_context)
 
 void cmdMotd(CommandContext &f_context)
 {
-    f_context.reply("=== MOTD ===\r\n" + f_context.server()->serverSettings()->motd() + "\r\n=============");
+    f_context.reply("=== MOTD ===\r\n" + f_context.parts().settings->motd() + "\r\n=============");
 }
 
 void cmdSetMotd(CommandContext &f_context)
 {
     QString l_motd = f_context.arguments().join(" ");
-    f_context.server()->setMotd(l_motd);
+    f_context.parts().settings->motd.set(l_motd);
     f_context.reply("MOTD has been changed.");
 }
 
@@ -450,7 +456,7 @@ void cmdBans(CommandContext &f_context)
     QStringList l_recent_bans;
     l_recent_bans << "Last 5 bans:";
     l_recent_bans << "-----";
-    const QList<DbManager::BanInfo> l_bans_list = f_context.server()->databaseManager()->recentBans();
+    const QList<DbManager::BanInfo> l_bans_list = f_context.parts().database->recentBans();
     for (const DbManager::BanInfo &l_ban : l_bans_list) {
         describeBan(l_recent_bans, l_ban);
     }
@@ -460,7 +466,7 @@ void cmdBans(CommandContext &f_context)
 void cmdUnban(CommandContext &f_context)
 {
     const int l_target_ban = f_context.number("ban_id");
-    if (f_context.server()->databaseManager()->invalidateBan(l_target_ban))
+    if (f_context.parts().database->invalidateBan(l_target_ban))
         f_context.reply("Successfully invalidated ban " + f_context.argument(0) + ".");
     else
         f_context.reply("Couldn't invalidate ban " + f_context.argument(0) + ", are you sure it exists?");
@@ -470,11 +476,11 @@ void cmdLiftSanction(CommandContext &f_context)
 {
     const QString l_ipid = f_context.argument(0);
     const QString l_sanction = f_context.argument(1).toLower();
-    if (!f_context.server()->databaseManager()->sanctionRow(l_ipid, l_sanction).has_value()) {
+    if (!f_context.parts().database->sanctionRow(l_ipid, l_sanction).has_value()) {
         f_context.reply("No stored \"" + l_sanction + "\" sanction for that IPID.");
         return;
     }
-    f_context.server()->moderation()->removeSanction(l_ipid, l_sanction);
+    f_context.parts().moderation->removeSanction(l_ipid, l_sanction);
     f_context.reply("Lifted \"" + l_sanction + "\" from " + l_ipid + ".");
 }
 
@@ -513,7 +519,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
         f_context.reply("That player is protected from sanctions.");
         return false;
     }
-    const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
+    const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("moderator");
     const std::optional<QDateTime> l_until = f_context.has("until") ? std::optional(f_context.value("until").toDateTime()) : std::nullopt;
@@ -523,7 +529,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
     if (f_target.identity().session() != f_context.identity().session()) {
         l_exempt = f_context.identity().session();
     }
-    f_context.server()->moderation()->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
+    f_context.parts().moderation->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
     if (l_until.has_value()) {
         f_context.reply("The sanction lifts itself " + l_until->toString("yyyy-MM-dd hh:mm") + ".");
     }
@@ -532,7 +538,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
 
 void liftSanction(CommandContext &f_context, TargetPlayer &f_target, const QString &f_sanction_id)
 {
-    f_context.server()->moderation()->removeSanction(f_target.ipid(), f_sanction_id);
+    f_context.parts().moderation->removeSanction(f_target.ipid(), f_sanction_id);
 }
 
 akashi::ClientSession *targetSession(CommandContext &f_context, int f_argument_index)
@@ -546,6 +552,17 @@ void replyWith(CommandContext &f_context, const Outcome &f_outcome)
     if (!f_outcome.text.isEmpty()) {
         f_context.reply(f_outcome.text);
     }
+}
+
+void toggleSetting(CommandContext &f_context, const QString &f_setting, const QString &f_answer, const QString &f_on, const QString &f_off)
+{
+    const bool l_is_on = f_context.area()->settings().*areaSwitches().value(f_setting);
+    const Outcome l_outcome = f_context.parts().area_actions->changeSetting(f_context.identity().actor(), f_context.areaId(), {f_setting, !l_is_on});
+    if (l_outcome.is_done && !f_answer.isEmpty()) {
+        f_context.reply(f_answer + (l_is_on ? f_off : f_on));
+        return;
+    }
+    replyWith(f_context, l_outcome);
 }
 
 void sanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_already, const QString &f_done, const QString &f_told)
@@ -563,7 +580,7 @@ void sanctionTarget(CommandContext &f_context, const QString &f_sanction_id, con
         return;
     }
     f_context.reply(f_done);
-    l_target->reply(f_told + " " + f_context.server()->randomReprimand());
+    l_target->reply(f_told + " " + randomEntry(f_context.parts().texts->reprimands));
 }
 
 void unsanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_not_sanctioned, const QString &f_done, const QString &f_told)
@@ -579,7 +596,7 @@ void unsanctionTarget(CommandContext &f_context, const QString &f_sanction_id, c
         return;
     }
     f_context.reply(f_done);
-    l_target->reply(f_told + " " + f_context.server()->randomPraise());
+    l_target->reply(f_told + " " + randomEntry(f_context.parts().texts->praises));
 }
 
 void cmdMute(CommandContext &f_context)
@@ -614,14 +631,7 @@ void cmdUnblockWtce(CommandContext &f_context)
 
 void cmdAllowBlankposting(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleBlankposting();
-    if (l_area->isBlankpostingAllowed() == false) {
-        f_context.replyToArea(f_context.name() + " has set blankposting in the area to forbidden.");
-    }
-    else {
-        f_context.replyToArea(f_context.name() + " has set blankposting in the area to allowed.");
-    }
+    toggleSetting(f_context, "blankposting_allowed");
 }
 
 void cmdBanInfo(CommandContext &f_context)
@@ -631,7 +641,7 @@ void cmdBanInfo(CommandContext &f_context)
     l_ban_info << "-----";
     const QString l_lookup_type = f_context.text("type");
     QString l_id = f_context.argument(0);
-    const QList<DbManager::BanInfo> l_bans = f_context.server()->databaseManager()->banInfo(l_lookup_type, l_id);
+    const QList<DbManager::BanInfo> l_bans = f_context.parts().database->banInfo(l_lookup_type, l_id);
     for (const DbManager::BanInfo &l_ban : l_bans) {
         describeBan(l_ban_info, l_ban);
     }
@@ -646,18 +656,12 @@ void cmdReload(CommandContext &f_context)
 
 void cmdForceNointPres(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleImmediate();
-    QString l_state = l_area->forceImmediate() ? "on." : "off.";
-    f_context.reply("Forced immediate text processing in this area is now " + l_state);
+    toggleSetting(f_context, "force_immediate", "Forced immediate text processing in this area is now ", "on.", "off.");
 }
 
 void cmdAllowIniswap(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleIniswap();
-    QString state = l_area->isIniswapAllowed() ? "allowed." : "disallowed.";
-    f_context.reply("Iniswapping in this area is now " + state);
+    toggleSetting(f_context, "iniswap_allowed", "Iniswapping in this area is now ", "allowed.", "disallowed.");
 }
 
 void cmdPermitSaving(CommandContext &f_context)
@@ -666,7 +670,7 @@ void cmdPermitSaving(CommandContext &f_context)
     // covers every window the person owns and reads back through the
     // same resolution as any other permission.
     if (auto l_target = f_context.resolveTarget()) {
-        f_context.server()->permissionRegistry()->addGrant(
+        f_context.parts().permissions->addGrant(
             {akashi::permission::save_testimony, akashi::Audience::person(l_target->ipid()), akashi::GrantScope::Server, -1, QStringLiteral("command")});
         f_context.reply("Testimony saving has been enabled for client " + QString::number(l_target->identityId()));
     }
@@ -679,10 +683,10 @@ void cmdKickUid(CommandContext &f_context)
     const QString l_reason = f_context.text("reason");
 
     if (auto l_target = f_context.resolveTarget()) {
-        const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
+        const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
                                         ? f_context.moderatorName()
                                         : QStringLiteral("Moderator");
-        f_context.server()->moderation()->kickClients({l_target->identity().session()}, l_target->ipid(), l_reason, l_moderator);
+        f_context.parts().moderation->kickClients({l_target->identity().session()}, l_target->ipid(), l_reason, l_moderator);
         f_context.reply("Kicked client with UID " + f_context.argument(0) + " for reason: " + l_reason);
     }
 }
@@ -699,7 +703,7 @@ void cmdUpdateBan(CommandContext &f_context)
         }
         l_updated_info = QVariant(*l_duration_seconds);
     }
-    if (!f_context.server()->databaseManager()->updateBan(l_ban_id, l_field, l_updated_info)) {
+    if (!f_context.parts().database->updateBan(l_ban_id, l_field, l_updated_info)) {
         f_context.reply("There was an error updating the ban. Please confirm the ban ID is valid.");
         return;
     }
@@ -721,8 +725,8 @@ void cmdKickOther(CommandContext &f_context)
     int l_kick_counter = 0;
 
     QList<akashi::ClientSession *> l_target_clients;
-    const QList<akashi::ClientSession *> l_targets_hwid = f_context.server()->sessionsByHwid(f_context.hwid());
-    l_target_clients = f_context.server()->sessionsByIpid(f_context.ipid());
+    const QList<akashi::ClientSession *> l_targets_hwid = f_context.parts().players->sessionsByHwid(f_context.hwid());
+    l_target_clients = f_context.parts().players->sessionsByIpid(f_context.ipid());
 
     for (akashi::ClientSession *l_target_candidate : std::as_const(l_targets_hwid)) {
         if (!l_target_clients.contains(l_target_candidate)) {

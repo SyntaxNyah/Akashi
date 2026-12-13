@@ -25,6 +25,7 @@
 #include "core/player_list.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
+#include "core/text_data.h"
 #include "protocol/packet.h"
 #include "world/floodguard.h"
 #include "world/floor.h"
@@ -78,6 +79,9 @@ class IcChatActions;
 class OocChatActions;
 class EvidenceActions;
 class AreaActions;
+class NotecardActions;
+class TestimonyActions;
+class TimerActions;
 class CharacterActions;
 class JudgeActions;
 class MovementActions;
@@ -185,13 +189,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     QStringList characters() const;
 
     /**
-     * @brief Returns the count of available characters on the server to use.
-     *
-     * @return The count of available characters on the server to use.
-     */
-    int characterCount() const;
-
-    /**
      * @brief Sends a packet to all clients in a given area.
      *
      * @param packet The packet to send to the clients.
@@ -213,15 +210,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @param packet The packet to send to the clients.
      */
     void broadcast(const akashi::Packet &packet);
-
-    /**
-     * @brief Sends a packet to a single client.
-     *
-     * @param The packet send to the client.
-     *
-     * @param The temporary userID of the client.
-     */
-    void unicast(const akashi::Packet &f_packet, int f_identity_id);
 
     /**
      * @brief Returns the character's character ID (= their index in the character list).
@@ -258,12 +246,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @return A pointer to the area or null.
      */
     akashi::Area *areaById(int f_area_id) const;
-
-    /**
-     * @brief Getter for an area specific buffer from the logger.
-     */
-
-    akashi::LogService *logService() const;
 
     /**
      * @brief Publishes a placeless event straight to the global observers:
@@ -443,20 +425,11 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::AclRolesHandler *aclRolesHandler() const;
 
     /**
-     * @brief The server-wide global timer.
-     */
-    QTimer *timer = nullptr;
-
-    /**
      * @brief Attempts to parse a IPv6 mapped IPv4 to an IPv4.
      */
     QHostAddress parseToIPv4(QHostAddress f_remote_ip) const;
 
     akashi::ConsoleMenu *consoleMenu() const;
-
-    akashi::CommandService *commandRegistry() const;
-
-    akashi::PermissionRegistry *permissionRegistry() const;
 
     akashi::TextFilterRegistry *textFilterRegistry() const;
 
@@ -466,15 +439,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::ServerParts parts();
     akashi::CoreModerationService *moderation() const;
     akashi::Broadcaster *broadcaster() const;
-    akashi::MusicActions *musicActions() const { return m_music_actions.get(); }
-    akashi::OocChatActions *oocChatActions() const { return m_ooc_chat_actions.get(); }
-    akashi::EvidenceActions *evidenceActions() const { return m_evidence_actions.get(); }
-    akashi::AreaActions *areaActions() const { return m_area_actions.get(); }
-    akashi::MovementActions *movementActions() const { return m_movement_actions.get(); }
-    akashi::CharacterActions *characterActions() const { return m_character_actions.get(); }
-    akashi::BackgroundActions *backgroundActions() const { return m_background_actions.get(); }
-
-    akashi::RuleRegistry *ruleRegistry() const;
 
     akashi::World *world() const;
 
@@ -488,14 +452,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     QString serverNickname() const;
     AuthType authType() const;
     QString loggingMode() const;
-
-    void setMotd(const QString &f_motd);
-
-    QStringList gimpList() const;
-    QString randomPraise() const;
-    QString randomReprimand() const;
-    QStringList magic8BallAnswers() const;
-    QStringList diceFaces(const QString &f_name) const;
 
   public Q_SLOTS:
     /**
@@ -610,18 +566,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     ServerSettings *m_server_settings = nullptr;
     QSettings *m_areas_ini = nullptr;
 
-    struct TextData
-    {
-        QHash<QString, QStringList> dice_faces;
-        QStringList magic_8ball;
-        QStringList praises;
-        QStringList reprimands;
-        QStringList gimps;
-        QStringList filters;
-        QList<QRegularExpression> compiled_filters;
-        QStringList cdns;
-    };
-    TextData m_text_data;
+    akashi::TextData m_text_data;
 
     int m_port = 0;
 
@@ -645,6 +590,9 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     std::unique_ptr<akashi::OocChatActions> m_ooc_chat_actions;
     std::unique_ptr<akashi::EvidenceActions> m_evidence_actions;
     std::unique_ptr<akashi::AreaActions> m_area_actions;
+    std::unique_ptr<akashi::NotecardActions> m_notecard_actions;
+    std::unique_ptr<akashi::TestimonyActions> m_testimony_actions;
+    std::unique_ptr<akashi::TimerActions> m_timer_actions;
     std::unique_ptr<akashi::JudgeActions> m_judge_actions;
     std::unique_ptr<akashi::MovementActions> m_movement_actions;
     std::unique_ptr<akashi::CharacterActions> m_character_actions;
@@ -772,6 +720,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     /**
      * @brief Sends one ARUP packet to every area on the floor.
      */
+    void unicast(const akashi::Packet &f_packet, int f_identity_id);
     void onArupFloorBroadcast(const akashi::Packet &f_packet, int f_floor_id);
 
     /**

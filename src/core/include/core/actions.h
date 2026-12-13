@@ -95,6 +95,9 @@ class AKASHI_CORE_EXPORT Action
     void log(const QString &f_type, const QString &f_text) { m_log = ActionLog{f_type, f_text}; }
     // Those in this area are told too, like where somebody comes from.
     void tellAlso(Area &f_area) { m_other_area = &f_area; }
+    // For what cannot be put back, like starting the jukebox. It is called
+    // when the action can no longer fail, right before everybody is told.
+    void afterwards(const std::function<void()> &f_function) { m_afterwards = f_function; }
     // Says something to the one who asked, although it was done.
     void answer(const QString &f_text) { m_answer = f_text; }
 
@@ -103,6 +106,7 @@ class AKASHI_CORE_EXPORT Action
     Area &m_area;
     QPointer<Area> m_other_area;
     std::optional<ActionLog> m_log;
+    std::function<void()> m_afterwards;
     QString m_answer;
 };
 
@@ -215,6 +219,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
         // They have to be in the area still when they are told.
         bool only_area = true;
         std::optional<ActionLog> log;
+        std::function<void()> afterwards;
     };
 
     struct Before

@@ -361,15 +361,13 @@ AfterRuleFunction sendTimers(ServerContext *f_server, ServiceRegistry &, const Q
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (!l_identity || !l_area)
             return;
-        const QList<QTimer *> l_timers = l_area->timers();
-        for (QTimer *l_timer : l_timers) {
-            int l_timer_id = l_timers.indexOf(l_timer) + 1;
-            if (l_timer->isActive()) {
-                l_identity->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_SHOW}.write());
-                l_identity->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_START, .milliseconds = QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_timer->remainingTime()))}.write());
+        for (int i = 1; const Countdown *l_timer = l_area->timer(i); ++i) {
+            if (l_timer->isRunning()) {
+                l_identity->sendPacket(ao2::TimerToClient{.timer = i, .action = ao2::TIMER_SHOW}.write());
+                l_identity->sendPacket(ao2::TimerToClient{.timer = i, .action = ao2::TIMER_START, .milliseconds = int(l_timer->remaining())}.write());
             }
             else {
-                l_identity->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_HIDE}.write());
+                l_identity->sendPacket(ao2::TimerToClient{.timer = i, .action = ao2::TIMER_HIDE}.write());
             }
         }
     };

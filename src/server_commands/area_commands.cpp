@@ -8,11 +8,12 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
+#include "core/player_directory.h"
 #include "core/server_context.h"
-#include "protocol/ao2/chat.h"
-#include "protocol/packet.h"
+#include "core/server_parts.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
+#include "world/world.h"
 
 #include <QRegularExpression>
 
@@ -20,11 +21,11 @@ namespace akashi::commands {
 
 static QStringList buildAreaList(CommandContext &f_context, int f_area_index)
 {
-    ServerContext *l_server = f_context.server();
-    akashi::Area *l_area = l_server->areaById(f_area_index);
+    const ServerParts &l_parts = f_context.parts();
+    akashi::Area *l_area = l_parts.world->areaById(f_area_index);
     QStringList l_entries;
 
-    l_entries.append("=== " + l_server->areaName(f_area_index) + " ===");
+    l_entries.append("=== " + l_parts.world->areaName(f_area_index) + " ===");
     switch (l_area->lockState()) {
     case akashi::Area::LockState::Locked:
         l_entries.append("[LOCKED]");
@@ -37,7 +38,7 @@ static QStringList buildAreaList(CommandContext &f_context, int f_area_index)
     }
     l_entries.append("[" + QString::number(l_area->playerCount()) + " users][" + l_area->status() + "]");
 
-    const QList<ClientIdentity *> l_identities = l_server->identities();
+    const QList<ClientIdentity *> l_identities = l_parts.players->identities();
     for (const ClientIdentity *l_identity : l_identities) {
         if (l_identity->areaId() == f_area_index && l_identity->session()->isJoined()) {
             QString l_char_entry = "[" + QString::number(l_identity->id()) + "] " + l_identity->character();
@@ -67,11 +68,11 @@ void cmdGetArea(CommandContext &f_context)
 
 void cmdGetAreas(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     QStringList l_entries;
-    l_entries.append("\n== Currently Online: " + QString::number(l_server->playerCount()) + " ==");
-    for (int i = 0; i < l_server->areaCount(); i++) {
-        if (l_server->areaById(i)->playerCount() > 0) {
+    l_entries.append("\n== Currently Online: " + QString::number(l_parts.players->joinedCount()) + " ==");
+    for (int i = 0; i < l_parts.world->areaCount(); i++) {
+        if (l_parts.world->areaById(i)->playerCount() > 0) {
             l_entries.append(buildAreaList(f_context, i));
         }
     }
@@ -81,12 +82,12 @@ void cmdGetAreas(CommandContext &f_context)
 void cmdArea(CommandContext &f_context)
 {
     if (auto l_new_area = f_context.argumentAsInt(0)) {
-        ServerContext *l_server = f_context.server();
-        if (*l_new_area < 0 || *l_new_area >= l_server->areaCount()) {
+        const ServerParts &l_parts = f_context.parts();
+        if (*l_new_area < 0 || *l_new_area >= l_parts.world->areaCount()) {
             f_context.reply("That does not look like a valid area ID.");
             return;
         }
-        replyWith(f_context, l_server->movementActions()->changeArea(f_context.identity().actor(), {*l_new_area}));
+        replyWith(f_context, l_parts.movement_actions->changeArea(f_context.identity().actor(), {*l_new_area}));
     }
     else {
         f_context.reply("That does not look like a valid area ID.");
@@ -95,7 +96,7 @@ void cmdArea(CommandContext &f_context)
 
 void cmdCm(CommandContext &f_context)
 {
-    const QList<int> l_owners = f_context.server()->areaById(f_context.areaId())->owners();
+    const QList<int> l_owners = f_context.area()->owners();
     int l_owner = f_context.identityId();
     if (l_owners.isEmpty()) {
         // The first one needs area.cm, from a role or from the area itself.
@@ -120,29 +121,29 @@ void cmdCm(CommandContext &f_context)
         f_context.reply("You are already a CM in this area.");
         return;
     }
-    replyWith(f_context, f_context.server()->areaActions()->changeOwner(f_context.identity().actor(), f_context.areaId(), {l_owner, true}));
+    replyWith(f_context, f_context.parts().area_actions->changeOwner(f_context.identity().actor(), f_context.areaId(), {l_owner, true}));
 }
 
 void cmdUncmOwn(CommandContext &f_context)
 {
-    const QList<int> l_owners = f_context.server()->areaById(f_context.areaId())->owners();
+    const QList<int> l_owners = f_context.area()->owners();
     if (!l_owners.contains(f_context.identityId())) {
         f_context.reply(l_owners.isEmpty() ? "There are no CMs in this area." : "You are not a CM in this area.");
         return;
     }
-    const Outcome l_outcome = f_context.server()->areaActions()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_context.identityId(), false});
+    const Outcome l_outcome = f_context.parts().area_actions->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_context.identityId(), false});
     f_context.reply(l_outcome.is_done ? "You are no longer CM in this area." : l_outcome.text);
 }
 
 void cmdUncmOther(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
-    const QList<int> l_owners = l_server->areaById(f_context.areaId())->owners();
+    const ServerParts &l_parts = f_context.parts();
+    const QList<int> l_owners = f_context.area()->owners();
     if (l_owners.isEmpty()) {
         f_context.reply("There are no CMs in this area.");
         return;
     }
-    const auto l_remove = [&](int f_owner) { return l_server->areaActions()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_owner, false}); };
+    const auto l_remove = [&](int f_owner) { return l_parts.area_actions->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_owner, false}); };
 
     if (f_context.argument(0) == "all") {
         for (const int l_owner : l_owners) {
@@ -155,7 +156,7 @@ void cmdUncmOther(CommandContext &f_context)
                 f_context.reply(l_outcome.text);
                 return;
             }
-            if (ClientIdentity *l_target = l_server->identityById(l_owner)) {
+            if (ClientIdentity *l_target = l_parts.players->identityById(l_owner)) {
                 l_target->sendServerMessage("You have been unCMed.");
             }
         }
@@ -170,7 +171,7 @@ void cmdUncmOther(CommandContext &f_context)
         return;
     }
     const Outcome l_outcome = l_remove(l_owner);
-    ClientIdentity *l_target = l_server->identityById(l_owner);
+    ClientIdentity *l_target = l_parts.players->identityById(l_owner);
     if (!l_outcome.is_done || !l_target) {
         f_context.reply(l_outcome.text);
         return;
@@ -179,58 +180,51 @@ void cmdUncmOther(CommandContext &f_context)
     l_target->sendServerMessage("You have been unCMed by a moderator.");
 }
 
+// Tells the caller, the action tells the player.
+static void changeInvitation(CommandContext &f_context, int f_player, bool f_invited)
+{
+    const Outcome l_outcome = f_context.parts().area_actions->changeInvitation(f_context.identity().actor(), f_context.areaId(), {f_player, f_invited});
+    f_context.reply(l_outcome.is_done ? (f_invited ? "You invited ID " : "You uninvited ID ") + QString::number(f_player) : l_outcome.text);
+}
+
 void cmdInvite(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    auto l_target = f_context.resolveTarget();
-    if (!l_target) {
-        return;
+    if (const auto l_target = f_context.resolveTarget()) {
+        changeInvitation(f_context, l_target->identityId(), true);
     }
-    else if (!l_area->invite(l_target->identityId())) {
-        f_context.reply("That ID is already on the invite list.");
-        return;
-    }
-    f_context.reply("You invited ID " + f_context.argument(0));
-    l_target->reply("You were invited and given access to " + l_area->name());
 }
 
 void cmdUninvite(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    auto l_target = f_context.resolveTarget();
+    const auto l_target = f_context.resolveTarget();
     if (!l_target) {
         return;
     }
-    else if (f_context.targetIsImmune(l_target->identityId())) {
+    if (f_context.targetIsImmune(l_target->identityId())) {
         f_context.reply("You cannot uninvite a CM!");
         return;
     }
-    else if (!l_area->uninvite(l_target->identityId())) {
-        f_context.reply("That ID is not on the invite list.");
-        return;
-    }
-    f_context.reply("You uninvited ID " + f_context.argument(0));
-    l_target->reply("You were uninvited from " + l_area->name());
+    changeInvitation(f_context, l_target->identityId(), false);
 }
 
 void cmdAreaLock(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaActions()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Locked}));
+    replyWith(f_context, f_context.parts().area_actions->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Locked}));
 }
 
 void cmdAreaSpectate(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaActions()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Spectatable}));
+    replyWith(f_context, f_context.parts().area_actions->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Spectatable}));
 }
 
 void cmdAreaUnlock(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaActions()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Free}));
+    replyWith(f_context, f_context.parts().area_actions->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Free}));
 }
 
 void cmdAreaKick(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
 
     int target_area_id = 0;
 
@@ -239,16 +233,16 @@ void cmdAreaKick(CommandContext &f_context)
         // requirement group; only the argument shape is checked here.
         bool ok;
         target_area_id = f_context.argument(1).toInt(&ok);
-        if (!ok || target_area_id < 0 || target_area_id >= f_context.server()->areaCount()) {
+        if (!ok || target_area_id < 0 || target_area_id >= f_context.parts().world->areaCount()) {
             f_context.reply("That does not look like a valid area ID.");
             return;
         }
     }
 
-    akashi::Area *target_area = f_context.server()->areaById(target_area_id);
+    akashi::Area *target_area = f_context.parts().world->areaById(target_area_id);
     // Returns why it did not work.
     const auto l_kick = [&](ClientIdentity &f_identity) -> Refusal {
-        const Outcome l_outcome = f_context.server()->movementActions()->changeArea(f_identity.actor(), {target_area_id});
+        const Outcome l_outcome = f_context.parts().movement_actions->changeArea(f_identity.actor(), {target_area_id});
         if (!l_outcome.is_done) {
             return "Client " + QString::number(f_identity.id()) + " could not be kicked to area " + target_area->displayName() + ": " + l_outcome.text;
         }
@@ -259,7 +253,7 @@ void cmdAreaKick(CommandContext &f_context)
 
     if (f_context.argument(0) == "all") {
         QStringList l_problems;
-        const QList<ClientIdentity *> l_identities = f_context.server()->identities();
+        const QList<ClientIdentity *> l_identities = f_context.parts().players->identities();
         for (ClientIdentity *l_identity : l_identities) {
             if (l_identity->areaId() == f_context.areaId() && l_identity->id() != f_context.identityId()) {
                 if (!f_context.targetIsImmune(l_identity->id())) {
@@ -283,7 +277,7 @@ void cmdAreaKick(CommandContext &f_context)
         f_context.reply("You cannot kick another CM!");
         return;
     }
-    ClientIdentity *l_client_to_kick = f_context.server()->identityById(l_idx);
+    ClientIdentity *l_client_to_kick = f_context.parts().players->identityById(l_idx);
     if (l_client_to_kick == nullptr) {
         f_context.reply("No client with that ID found.");
         return;
@@ -301,44 +295,32 @@ void cmdAreaKick(CommandContext &f_context)
 
 void cmdBackground(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->backgroundActions()->change(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
+    replyWith(f_context, f_context.parts().background_actions->change(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdSide(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->backgroundActions()->changeSide(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
+    replyWith(f_context, f_context.parts().background_actions->changeSide(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdLockBackground(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-
-    if (l_area->isBgLocked() == false) {
-        l_area->toggleBgLock();
-    };
-
-    f_context.server()->broadcast(ao2::ChatToClient{.name = f_context.server()->serverNickname(), .message = f_context.character() + " locked the background.", .from_server = true}.write(), f_context.areaId());
+    replyWith(f_context, f_context.parts().area_actions->changeSetting(f_context.identity().actor(), f_context.areaId(), {"background_locked", true}));
 }
 
 void cmdUnlockBackground(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-
-    if (l_area->isBgLocked() == true) {
-        l_area->toggleBgLock();
-    };
-
-    f_context.server()->broadcast(ao2::ChatToClient{.name = f_context.server()->serverNickname(), .message = f_context.character() + " unlocked the background.", .from_server = true}.write(), f_context.areaId());
+    replyWith(f_context, f_context.parts().area_actions->changeSetting(f_context.identity().actor(), f_context.areaId(), {"background_locked", false}));
 }
 
 void cmdStatus(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaActions()->changeStatus(f_context.identity().actor(), f_context.areaId(), {f_context.argument(0)}));
+    replyWith(f_context, f_context.parts().area_actions->changeStatus(f_context.identity().actor(), f_context.areaId(), {f_context.argument(0)}));
 }
 
 void cmdJudgeLog(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
     if (l_area->judgelog().isEmpty()) {
         f_context.reply("There have been no judge actions in this area.");
         return;
@@ -356,55 +338,44 @@ void cmdJudgeLog(CommandContext &f_context)
 
 void cmdIgnoreBgList(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleIgnoreBgList();
-    QString l_state = l_area->ignoreBgList() ? "ignored." : "enforced.";
-    f_context.reply("BG list in this area is now " + l_state);
+    toggleSetting(f_context, "ignore_background_list", "BG list in this area is now ", "ignored.", "enforced.");
+}
+
+static void changeMessage(CommandContext &f_context, const QString &f_message)
+{
+    replyWith(f_context, f_context.parts().area_actions->changeMessage(f_context.identity().actor(), f_context.areaId(), {f_message}));
 }
 
 void cmdAreaMessage(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
     if (f_context.argc() == 0) {
-        f_context.reply(l_area->areaMessage());
+        f_context.reply(f_context.area()->areaMessage());
         return;
     }
-
-    l_area->changeAreaMessage(f_context.arguments().join(" "));
-    f_context.reply("Updated this area's message.");
+    changeMessage(f_context, f_context.arguments().join(" "));
 }
 
 void cmdToggleMessage(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleAreaMessageJoin();
-    QString l_state = l_area->sendAreaMessageOnJoin() ? "enabled." : "disabled.";
-    f_context.reply("Sending message on area join is now " + l_state);
+    toggleSetting(f_context, "send_area_message_on_join", "Sending message on area join is now ", "enabled.", "disabled.");
 }
 
 void cmdClearMessage(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->clearAreaMessage();
-    if (l_area->sendAreaMessageOnJoin()) {
+    changeMessage(f_context, QString());
+    if (f_context.area()->sendAreaMessageOnJoin()) {
         cmdToggleMessage(f_context);
     }
 }
 
 void cmdToggleWtce(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleWtceAllowed();
-    QString l_state = l_area->isWtceAllowed() ? "enabled." : "disabled.";
-    f_context.reply("Using testimony animations is now " + l_state);
+    toggleSetting(f_context, "wtce_allowed", "Using testimony animations is now ", "enabled.", "disabled.");
 }
 
 void cmdToggleShouts(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    l_area->toggleShoutAllowed();
-    QString l_state = l_area->isShoutAllowed() ? "enabled." : "disabled.";
-    f_context.reply("Using shouts is now " + l_state);
+    toggleSetting(f_context, "shouts_allowed", "Using shouts is now ", "enabled.", "disabled.");
 }
 
 void cmdFloors(CommandContext &f_context)
@@ -413,14 +384,14 @@ void cmdFloors(CommandContext &f_context)
         cmdFloor(f_context);
         return;
     }
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     QStringList l_lines;
     l_lines.append("== Floors ==");
-    for (int i = 0; i < l_server->floorCount(); i++) {
-        const akashi::Floor *l_floor = l_server->floorById(i);
+    for (int i = 0; i < l_parts.world->floorCount(); i++) {
+        const akashi::Floor *l_floor = l_parts.world->floorById(i);
         QStringList l_area_names;
         for (int l_aid : l_floor->area_ids) {
-            l_area_names.append(l_server->areaName(l_aid));
+            l_area_names.append(l_parts.world->areaName(l_aid));
         }
         l_lines.append("[" + QString::number(i) + "] " + l_floor->name + ": " + l_area_names.join(", "));
     }
@@ -429,17 +400,17 @@ void cmdFloors(CommandContext &f_context)
 
 void cmdFloor(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     QString l_arg = f_context.argument(0);
 
     const akashi::Floor *l_floor = nullptr;
     bool l_ok = false;
     int l_id = l_arg.toInt(&l_ok);
     if (l_ok) {
-        l_floor = l_server->floorById(l_id);
+        l_floor = l_parts.world->floorById(l_id);
     }
     else {
-        l_floor = l_server->floorByName(l_arg);
+        l_floor = l_parts.world->floorByName(l_arg);
     }
 
     if (!l_floor) {
@@ -451,15 +422,15 @@ void cmdFloor(CommandContext &f_context)
         return;
     }
 
-    replyWith(f_context, l_server->movementActions()->changeArea(f_context.identity().actor(), {l_floor->area_ids.first()}));
+    replyWith(f_context, l_parts.movement_actions->changeArea(f_context.identity().actor(), {l_floor->area_ids.first()}));
 }
 
 void cmdCreateArea(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     const QString l_name = f_context.arguments().join(" ");
-    const int l_floor_id = l_server->floorIdForArea(f_context.areaId());
-    const int l_area_id = l_server->createArea(l_name, l_floor_id);
+    const int l_floor_id = l_parts.world->floorIdForArea(f_context.areaId());
+    const int l_area_id = f_context.server()->createArea(l_name, l_floor_id);
     if (l_area_id < 0) {
         f_context.reply("That does not look like a usable area name.");
         return;
@@ -490,9 +461,9 @@ void cmdRenameArea(CommandContext &f_context)
 
 void cmdRenameFloor(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     const QString l_name = f_context.arguments().join(" ");
-    if (!l_server->renameFloor(l_server->floorIdForArea(f_context.areaId()), l_name)) {
+    if (!f_context.server()->renameFloor(l_parts.world->floorIdForArea(f_context.areaId()), l_name)) {
         f_context.reply("A floor with that name already exists, or the name is unusable.");
         return;
     }
@@ -501,14 +472,14 @@ void cmdRenameFloor(CommandContext &f_context)
 
 void cmdRemoveArea(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     bool l_is_id = false;
     int l_area_id = f_context.argument(0).toInt(&l_is_id);
     if (!l_is_id) {
-        l_area_id = l_server->areaNames().indexOf(f_context.arguments().join(" "));
+        l_area_id = l_parts.world->areaNames().indexOf(f_context.arguments().join(" "));
     }
-    const QString l_name = l_server->areaName(l_area_id);
-    if (auto l_error = l_server->removeArea(l_area_id)) {
+    const QString l_name = l_parts.world->areaName(l_area_id);
+    if (auto l_error = f_context.server()->removeArea(l_area_id)) {
         f_context.reply(*l_error);
         return;
     }
@@ -517,16 +488,16 @@ void cmdRemoveArea(CommandContext &f_context)
 
 void cmdRemoveFloor(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
+    const ServerParts &l_parts = f_context.parts();
     bool l_is_id = false;
     const int l_id = f_context.argument(0).toInt(&l_is_id);
-    const akashi::Floor *l_floor = l_is_id ? l_server->floorById(l_id) : l_server->floorByName(f_context.arguments().join(" "));
+    const akashi::Floor *l_floor = l_is_id ? l_parts.world->floorById(l_id) : l_parts.world->floorByName(f_context.arguments().join(" "));
     if (!l_floor) {
         f_context.reply("No floor found with that name or ID. Use /floors to list them.");
         return;
     }
     const QString l_name = l_floor->name;
-    if (auto l_error = l_server->removeFloor(l_floor->id)) {
+    if (auto l_error = f_context.server()->removeFloor(l_floor->id)) {
         f_context.reply(*l_error);
         return;
     }
@@ -553,20 +524,20 @@ void cmdLoadWorld(CommandContext &f_context)
 
 void cmdSaveFloor(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
-    int l_floor_id = l_server->floorIdForArea(f_context.areaId());
+    const ServerParts &l_parts = f_context.parts();
+    int l_floor_id = l_parts.world->floorIdForArea(f_context.areaId());
     if (f_context.argc() > 0) {
         bool l_is_id = false;
         const int l_id = f_context.argument(0).toInt(&l_is_id);
-        const akashi::Floor *l_floor = l_is_id ? l_server->floorById(l_id) : l_server->floorByName(f_context.arguments().join(" "));
+        const akashi::Floor *l_floor = l_is_id ? l_parts.world->floorById(l_id) : l_parts.world->floorByName(f_context.arguments().join(" "));
         if (!l_floor) {
             f_context.reply("No floor found with that name or ID. Use /floors to list them.");
             return;
         }
         l_floor_id = l_floor->id;
     }
-    const QString l_name = l_server->floorById(l_floor_id)->name;
-    if (auto l_error = l_server->saveFloor(l_floor_id)) {
+    const QString l_name = l_parts.world->floorById(l_floor_id)->name;
+    if (auto l_error = f_context.server()->saveFloor(l_floor_id)) {
         f_context.reply("Unable to save: " + *l_error);
         return;
     }
@@ -585,7 +556,7 @@ void cmdLoadFloor(CommandContext &f_context)
 
 void cmdWebfiles(CommandContext &f_context)
 {
-    const QList<ClientIdentity *> l_identities = f_context.server()->identities();
+    const QList<ClientIdentity *> l_identities = f_context.parts().players->identities();
     QStringList l_weblinks;
     for (ClientIdentity *l_identity : l_identities) {
         if (l_identity->iniswap.isEmpty() || l_identity->areaId() != f_context.areaId()) {

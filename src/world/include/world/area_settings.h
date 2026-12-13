@@ -4,6 +4,7 @@
 // includes it lists "internals" in its plugin.json and is rebuilt with every
 // server.
 
+#include <QHash>
 #include <QString>
 
 namespace akashi {
@@ -31,5 +32,25 @@ struct AreaSettings
     bool shouts_allowed = true;
     bool medieval_mode = false;
 };
+
+// Those that are either on or off and can be changed while the server runs, by
+// the name that plugins use.
+inline const QHash<QString, bool AreaSettings::*> &areaSwitches()
+{
+    static const QHash<QString, bool AreaSettings::*> s_switches = {
+        {QStringLiteral("iniswap_allowed"), &AreaSettings::iniswap_allowed},
+        {QStringLiteral("background_locked"), &AreaSettings::background_locked},
+        {QStringLiteral("blankposting_allowed"), &AreaSettings::blankposting_allowed},
+        {QStringLiteral("send_area_message_on_join"), &AreaSettings::send_area_message_on_join},
+        {QStringLiteral("force_immediate"), &AreaSettings::force_immediate},
+        {QStringLiteral("music_allowed"), &AreaSettings::music_allowed},
+        {QStringLiteral("ignore_background_list"), &AreaSettings::ignore_background_list},
+        {QStringLiteral("jukebox_enabled"), &AreaSettings::jukebox_enabled},
+        {QStringLiteral("wtce_allowed"), &AreaSettings::wtce_allowed},
+        {QStringLiteral("shouts_allowed"), &AreaSettings::shouts_allowed},
+        {QStringLiteral("medieval_mode"), &AreaSettings::medieval_mode},
+    };
+    return s_switches;
+}
 
 } // namespace akashi

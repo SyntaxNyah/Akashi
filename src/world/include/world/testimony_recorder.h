@@ -6,6 +6,7 @@
 
 #include "akashi_core_export.h"
 
+#include <QObject>
 #include <QStringList>
 #include <QVector>
 
@@ -69,6 +70,8 @@ class AKASHI_CORE_EXPORT Statement
 // class behind what used to be raw string lists indexed by magic numbers.
 class AKASHI_CORE_EXPORT TestimonyRecorder
 {
+    Q_GADGET
+
   public:
     enum class State
     {
@@ -78,6 +81,7 @@ class AKASHI_CORE_EXPORT TestimonyRecorder
         Add,
         Playback,
     };
+    Q_ENUM(State)
 
     // How a playback jump ended up where it did.
     enum class Playback

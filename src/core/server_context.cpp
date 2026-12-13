@@ -30,7 +30,10 @@
 #include "core/actions/judge_actions.h"
 #include "core/actions/movement_actions.h"
 #include "core/actions/music_actions.h"
+#include "core/actions/notecard_actions.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/actions/testimony_actions.h"
+#include "core/actions/timer_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -241,7 +244,7 @@ ExitCode ServerContext::start()
         l_busy_check = std::bind_front(&ServerContext::isMaintenanceBusy, this, l_max_players);
     }
     connect(m_database_service, &akashi::DatabaseService::maintenanceTriggered,
-            logService(), &akashi::Log::runMaintenance);
+            m_log_service, &akashi::Log::runMaintenance);
     m_scheduler->schedule(
         QStringLiteral("database maintenance"),
         akashi::Schedule::fromDayWord(m_server_settings->maintenance_day(), m_server_settings->maintenance_time()),
@@ -394,39 +397,7 @@ void ServerContext::buildCore()
     m_server_settings = new ServerSettings(m_config_store);
     m_areas_ini = m_config_store->settings("areas");
 
-    m_text_data.magic_8ball = akashi::readLines(configPath("text/8ball.txt"));
-    m_text_data.praises = akashi::readLines(configPath("text/praise.txt"));
-    m_text_data.reprimands = akashi::readLines(configPath("text/reprimands.txt"));
-    m_text_data.gimps = akashi::readLines(configPath("text/gimp.txt"));
-    m_text_data.filters = akashi::readLines(configPath("text/filter.txt"));
-    m_text_data.compiled_filters.clear();
-    for (const QString &l_pattern : std::as_const(m_text_data.filters))
-        m_text_data.compiled_filters.append(QRegularExpression(l_pattern, QRegularExpression::CaseInsensitiveOption));
-    m_text_data.cdns = akashi::readLines(configPath("text/cdns.txt"));
-    if (m_text_data.cdns.isEmpty())
-        m_text_data.cdns = QStringList{"cdn.discord.com"};
-
-    QSettings &l_dice_ini = *m_config_store->settings("dice");
-    const QStringList l_dices = l_dice_ini.childGroups();
-    for (const QString &dice : l_dices) {
-        l_dice_ini.beginGroup(dice);
-        int max = l_dice_ini.value("max").toInt();
-        QStringList faces;
-        for (int i = 1; i <= max; ++i) {
-            QString key = QString::number(i);
-            if (l_dice_ini.contains(key)) {
-                faces.append(l_dice_ini.value(key).toString());
-            }
-            else {
-                qCCritical(akashiServer) << "dice.ini max mismatch!";
-                break;
-            }
-        }
-        m_text_data.dice_faces[dice] = faces;
-        l_dice_ini.endGroup();
-    }
-
-    timer = new QTimer(this);
+    m_text_data = akashi::TextData::read(*m_config_store);
 
     if (m_services) {
         m_packets = m_services->resolve<akashi::PacketService>("akashi.packets");
@@ -510,6 +481,9 @@ void ServerContext::buildCore()
     m_ooc_chat_actions = std::make_unique<akashi::OocChatActions>(*m_actions, *m_world, m_player_directory, *m_server_settings);
     m_evidence_actions = std::make_unique<akashi::EvidenceActions>(*m_actions, m_player_directory);
     m_area_actions = std::make_unique<akashi::AreaActions>(*m_actions, m_player_directory, *m_server_settings);
+    m_notecard_actions = std::make_unique<akashi::NotecardActions>(*m_actions, *m_server_settings);
+    m_testimony_actions = std::make_unique<akashi::TestimonyActions>(*m_actions, *m_server_settings);
+    m_timer_actions = std::make_unique<akashi::TimerActions>(*m_actions, *m_world);
     m_judge_actions = std::make_unique<akashi::JudgeActions>(*m_actions, m_player_directory);
     m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
     m_movement_actions = std::make_unique<akashi::MovementActions>(*m_actions, m_player_directory, *m_world, m_characters, *m_broadcaster, *m_server_settings);
@@ -521,14 +495,14 @@ void ServerContext::buildCore()
 std::optional<QString> ServerContext::applyWordFilter(const QString &f_text) const
 {
     QString l_result = f_text;
-    for (const QRegularExpression &l_re : std::as_const(m_text_data.compiled_filters))
+    for (const QRegularExpression &l_re : std::as_const(m_text_data.filters))
         l_result.replace(l_re, QStringLiteral("❌"));
     return l_result;
 }
 
 std::optional<QString> ServerContext::applyGimpFilter(const QString &f_text) const
 {
-    const QStringList l_list = gimpList();
+    const QStringList &l_list = m_text_data.gimps;
     // A present-but-empty gimp.txt leaves nothing to swap in; pass the real
     // text through rather than index an empty list. Returning nullopt here
     // would drop the message and silently mute the gimped player instead.
@@ -1235,29 +1209,14 @@ QHostAddress ServerContext::parseToIPv4(QHostAddress f_remote_ip) const
     return l_remote_ip;
 }
 
-akashi::CommandService *ServerContext::commandRegistry() const
-{
-    return m_command_registry;
-}
-
 akashi::ConsoleMenu *ServerContext::consoleMenu() const
 {
     return m_console_menu;
 }
 
-akashi::PermissionRegistry *ServerContext::permissionRegistry() const
-{
-    return m_permission_registry;
-}
-
 akashi::TextFilterRegistry *ServerContext::textFilterRegistry() const
 {
     return m_text_filter_registry;
-}
-
-akashi::RuleRegistry *ServerContext::ruleRegistry() const
-{
-    return m_rule_registry;
 }
 
 void ServerContext::reloadSettings()
@@ -1281,17 +1240,7 @@ void ServerContext::reloadBackgrounds()
 
 void ServerContext::reloadTextData()
 {
-    m_text_data.gimps = akashi::readLines(configPath("text/gimp.txt"));
-    m_text_data.filters = akashi::readLines(configPath("text/filter.txt"));
-    m_text_data.compiled_filters.clear();
-    for (const QString &l_pattern : std::as_const(m_text_data.filters))
-        m_text_data.compiled_filters.append(QRegularExpression(l_pattern, QRegularExpression::CaseInsensitiveOption));
-    m_text_data.cdns = akashi::readLines(configPath("text/cdns.txt"));
-    if (m_text_data.cdns.isEmpty())
-        m_text_data.cdns = QStringList{"cdn.discord.com"};
-    m_text_data.praises = akashi::readLines(configPath("text/praise.txt"));
-    m_text_data.reprimands = akashi::readLines(configPath("text/reprimands.txt"));
-    m_text_data.magic_8ball = akashi::readLines(configPath("text/8ball.txt"));
+    m_text_data = akashi::TextData::read(*m_config_store);
     m_medieval_parser = std::make_unique<MedievalParser>(configPath("text/autorp.json"));
 }
 
@@ -1366,13 +1315,6 @@ void ServerContext::broadcast(const akashi::Packet &packet)
     m_broadcaster->toAll(packet);
 }
 
-void ServerContext::unicast(const akashi::Packet &f_packet, int f_identity_id)
-{
-    if (akashi::ClientIdentity *l_identity = identityById(f_identity_id)) {
-        l_identity->sendPacket(f_packet);
-    }
-}
-
 QList<akashi::ClientSession *> ServerContext::sessionsByIpid(QString ipid) const
 {
     return m_player_directory.sessionsByIpid(ipid);
@@ -1398,6 +1340,13 @@ QList<akashi::ClientIdentity *> ServerContext::identities() const
     return m_player_directory.identities();
 }
 
+void ServerContext::unicast(const akashi::Packet &f_packet, int f_identity_id)
+{
+    if (akashi::ClientIdentity *l_identity = identityById(f_identity_id)) {
+        l_identity->sendPacket(f_packet);
+    }
+}
+
 int ServerContext::playerCount() const
 {
     return m_player_directory.joinedCount();
@@ -1408,11 +1357,6 @@ QStringList ServerContext::characters() const
     return m_characters.names();
 }
 
-int ServerContext::characterCount() const
-{
-    return m_characters.count();
-}
-
 int ServerContext::characterId(QString char_name) const
 {
     return m_characters.idOf(char_name);
@@ -1421,11 +1365,6 @@ int ServerContext::characterId(QString char_name) const
 QVector<akashi::Area *> ServerContext::areas() const
 {
     return m_world->areas();
-}
-
-akashi::LogService *ServerContext::logService() const
-{
-    return m_log_service;
 }
 
 void ServerContext::publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_client_identity_id, int f_client_session_id)
@@ -1440,6 +1379,12 @@ akashi::ServerParts ServerContext::parts()
             .broadcaster = m_broadcaster.get(),
             .characters = &m_characters,
             .settings = m_server_settings,
+            .texts = &m_text_data,
+            .area_actions = m_area_actions.get(),
+            .background_actions = m_background_actions.get(),
+            .notecard_actions = m_notecard_actions.get(),
+            .testimony_actions = m_testimony_actions.get(),
+            .timer_actions = m_timer_actions.get(),
             .music_actions = m_music_actions.get(),
             .ic_chat_actions = m_ic_chat_actions.get(),
             .ooc_chat_actions = m_ooc_chat_actions.get(),
@@ -1450,6 +1395,7 @@ akashi::ServerParts ServerContext::parts()
             .rules = m_rule_registry,
             .text_filters = m_text_filter_registry,
             .permissions = m_permission_registry,
+            .roles = acl_roles_handler,
             .commands = m_command_registry,
             .moderation = m_moderation.get(),
             .database = db_manager,
@@ -1459,7 +1405,6 @@ akashi::ServerParts ServerContext::parts()
             .text_log = m_text_writer.get(),
             .area_updates = m_arup_broadcaster,
             .player_list = &m_player_list,
-            .timer = timer,
             .packets = m_packets,
             .services = m_services};
 }
@@ -1594,21 +1539,6 @@ AuthType ServerContext::authType() const
 QString ServerContext::loggingMode() const
 {
     return m_server_settings->loggingMode();
-}
-
-void ServerContext::setMotd(const QString &f_motd)
-{
-    m_server_settings->motd.set(f_motd);
-}
-
-QStringList ServerContext::gimpList() const { return m_text_data.gimps; }
-QString ServerContext::randomPraise() const { return akashi::randomEntry(m_text_data.praises); }
-QString ServerContext::randomReprimand() const { return akashi::randomEntry(m_text_data.reprimands); }
-QStringList ServerContext::magic8BallAnswers() const { return m_text_data.magic_8ball; }
-
-QStringList ServerContext::diceFaces(const QString &f_name) const
-{
-    return m_text_data.dice_faces.value(f_name);
 }
 
 ServerContext::ServerContext(QObject *parent) :

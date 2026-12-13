@@ -4,12 +4,18 @@
 
 class DbManager;
 class PlayerList;
-class QTimer;
 class ServerSettings;
 
 namespace akashi {
 
+class AclRolesHandler;
+class AreaActions;
+class BackgroundActions;
 class EvidenceActions;
+class NotecardActions;
+class TestimonyActions;
+class TimerActions;
+struct TextData;
 class ArupBroadcaster;
 class AuthThrottle;
 class AuthenticatorRegistry;
@@ -42,7 +48,13 @@ struct ServerParts
     Broadcaster *broadcaster = nullptr;
     CharacterList *characters = nullptr;
     ServerSettings *settings = nullptr;
+    const TextData *texts = nullptr;
 
+    AreaActions *area_actions = nullptr;
+    BackgroundActions *background_actions = nullptr;
+    NotecardActions *notecard_actions = nullptr;
+    TestimonyActions *testimony_actions = nullptr;
+    TimerActions *timer_actions = nullptr;
     MusicActions *music_actions = nullptr;
     IcChatActions *ic_chat_actions = nullptr;
     OocChatActions *ooc_chat_actions = nullptr;
@@ -53,6 +65,7 @@ struct ServerParts
     RuleRegistry *rules = nullptr;
     TextFilterRegistry *text_filters = nullptr;
     PermissionRegistry *permissions = nullptr;
+    AclRolesHandler *roles = nullptr;
     CommandService *commands = nullptr;
     CoreModerationService *moderation = nullptr;
     DbManager *database = nullptr;
@@ -65,7 +78,6 @@ struct ServerParts
 
     ArupBroadcaster *area_updates = nullptr;
     PlayerList *player_list = nullptr;
-    QTimer *timer = nullptr; // the one that counts for every area
 
     std::shared_ptr<PacketService> packets;
     ServiceRegistry *services = nullptr;

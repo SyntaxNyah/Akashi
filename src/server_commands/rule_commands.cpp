@@ -6,9 +6,11 @@
 #include "core/command_service.h"
 #include "core/log_service.h"
 #include "core/server_context.h"
+#include "core/server_parts.h"
 #include "world/area.h"
 #include "world/floor.h"
 #include "world/rule_registry.h"
+#include "world/world.h"
 
 namespace akashi::commands {
 
@@ -40,14 +42,14 @@ void logRuleChange(CommandContext &f_context, const QString &f_command, const QS
         l_actor = f_context.character();
     if (l_actor.isEmpty())
         l_actor = f_context.name();
-    f_context.server()->logService()->log({.type = log_type::CMD,
-                                           .area = f_context.areaName(),
-                                           .char_name = f_context.character(),
-                                           .ooc_name = f_context.name(),
-                                           .ipid = f_context.ipid(),
-                                           .message = f_command,
-                                           .args = f_description,
-                                           .moderator = l_actor});
+    f_context.parts().log->log({.type = log_type::CMD,
+                                .area = f_context.areaName(),
+                                .char_name = f_context.character(),
+                                .ooc_name = f_context.name(),
+                                .ipid = f_context.ipid(),
+                                .message = f_command,
+                                .args = f_description,
+                                .moderator = l_actor});
 }
 
 // Turns "message=No talking in court" into {message: "No talking in court"};
@@ -73,7 +75,7 @@ bool addRuleTo(CommandContext &f_context, const QString &f_event, const QString 
                QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
                QVector<TransformRuleEntry> &f_transforms)
 {
-    RuleRegistry *l_registry = f_context.server()->ruleRegistry();
+    RuleRegistry *l_registry = f_context.parts().rules;
     if (!l_registry->hasAction(f_action)) {
         f_context.reply("There is no rule action named " + f_action + ". See /ruleactions.");
         return false;
@@ -126,9 +128,9 @@ int removeRulesFrom(const QString &f_event, const QString &f_action,
 
 void cmdRules(CommandContext &f_context)
 {
-    ServerContext *l_server = f_context.server();
-    akashi::Area *l_area = l_server->areaById(f_context.areaId());
-    const Floor *l_floor = l_server->floorById(l_server->floorIdForArea(f_context.areaId()));
+    const ServerParts &l_parts = f_context.parts();
+    akashi::Area *l_area = f_context.area();
+    const Floor *l_floor = l_parts.world->floorById(l_parts.world->floorIdForArea(f_context.areaId()));
     if (!l_area || !l_floor) {
         return;
     }
@@ -151,7 +153,7 @@ void cmdRules(CommandContext &f_context)
 
 void cmdRuleActions(CommandContext &f_context)
 {
-    RuleRegistry *l_registry = f_context.server()->ruleRegistry();
+    RuleRegistry *l_registry = f_context.parts().rules;
     QStringList l_names = l_registry->actionNames();
     std::sort(l_names.begin(), l_names.end());
 
@@ -165,7 +167,7 @@ void cmdRuleActions(CommandContext &f_context)
 
 void cmdAddRule(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
     if (!l_area) {
         return;
     }
@@ -180,7 +182,7 @@ void cmdAddRule(CommandContext &f_context)
 
 void cmdRemoveRule(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
+    akashi::Area *l_area = f_context.area();
     if (!l_area) {
         return;
     }
@@ -198,7 +200,7 @@ void cmdRemoveRule(CommandContext &f_context)
 
 void cmdFloorRule(CommandContext &f_context)
 {
-    Floor *l_floor = f_context.server()->floorById(f_context.server()->floorIdForArea(f_context.areaId()));
+    Floor *l_floor = f_context.parts().world->floorById(f_context.parts().world->floorIdForArea(f_context.areaId()));
     if (!l_floor) {
         return;
     }
