@@ -1,7 +1,6 @@
 #include "core/client_session.h"
 
 #include "akashi/authenticator.h"
-#include "akashi/command_context.h"
 #include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
@@ -9,15 +8,20 @@
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
+#include "core/broadcaster.h"
+#include "core/character_list.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/log_service.h"
+#include "core/moderation_service.h"
 #include "core/music/music.h"
+#include "core/ooc_chat.h"
 #include "core/permission_registry.h"
+#include "core/player_directory.h"
 #include "core/player_state_observer.h"
-#include "core/server_context.h"
 #include "core/server_settings.h"
 #include "core/text_filter_registry.h"
+#include "log/text_log_writer.h"
 #include "packets/ic.h"
 #include "packets/text_utils.h"
 #include "protocol/ao2/chat.h"
@@ -33,6 +37,7 @@
 #include "world/area.h"
 #include "world/jukebox.h"
 #include "world/rule_registry.h"
+#include "world/world.h"
 
 #include <QPointer>
 #include <QQueue>
@@ -75,7 +80,7 @@ void ClientSession::write(const Packet &f_packet)
     // Outbound interceptors see every packet on its way to this client -
     // the seam for per-recipient rewrites - and may drop it.
     Packet l_packet = f_packet;
-    if (packets && !packets->outboundInterceptors().intercept(l_packet, *this)) {
+    if (m_parts.packets && !m_parts.packets->outboundInterceptors().intercept(l_packet, *this)) {
         return;
     }
 
@@ -113,8 +118,7 @@ void ClientSession::setConnection(Connection *f_connection)
     }
     if (pending_overflowed) {
         pending_overflowed = false;
-        // A server-less test session has no nickname to speak with.
-        if (m_server) {
+        if (m_parts.settings) {
             sendServerMessage("Some messages sent while your connection was down were lost.");
         }
     }
@@ -131,16 +135,15 @@ void ClientSession::leave()
 #endif
     // A client that never joined has no presence to withdraw - and a rejected
     // (banned) connection must not broadcast ARUPs to the whole server.
-    // A server-less test session has no world to leave.
-    if (m_stage == SessionStage::Joined && m_server) {
-        m_server->areaById(areaId())->removeClient(m_server->characterId(character()), clientId());
+    if (m_stage == SessionStage::Joined && m_parts.world) {
+        m_parts.world->areaById(areaId())->removeClient(m_parts.characters->idOf(character()), clientId());
         runAfterRule(akashi::AreaEvents::PlayerLeft, {});
 
         if (character() != "") {
-            m_server->updateCharsTaken(m_server->areaById(areaId()));
+            m_parts.broadcaster->takenCharacters(*m_parts.world->areaById(areaId()));
         }
 
-        const QVector<akashi::Area *> l_areas = m_server->areas();
+        const QVector<akashi::Area *> l_areas = m_parts.world->areas();
         for (akashi::Area *l_area : l_areas) {
             if (l_area->invited().contains(id)) {
                 l_area->uninvite(id);
@@ -171,7 +174,7 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
 
     // A session without a server (a test harness) forwards packets through
     // its signal but does not process the game.
-    if (!m_server) {
+    if (!m_parts.packets) {
         return;
     }
 
@@ -182,8 +185,8 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
     }
 
     ++packet_count;
-    int hard_limit = m_server->serverSettings()->packet_rate_limit_hard();
-    int soft_limit = m_server->serverSettings()->packet_rate_limit_soft();
+    int hard_limit = m_parts.settings->packet_rate_limit_hard();
+    int soft_limit = m_parts.settings->packet_rate_limit_soft();
 
     if (hard_limit > 0 && packet_count >= hard_limit) {
         sendPacket(ao2::DisconnectToClient{.reason = "You have been disconnected for sending messages too quickly."}.write());
@@ -203,8 +206,8 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
         return;
     }
 
-    if (packets) {
-        if (const auto l_spec = packets->handlers().spec(packet.header())) {
+    if (m_parts.packets) {
+        if (const auto l_spec = m_parts.packets->handlers().spec(packet.header())) {
             handleRegisteredPacket(packet, *l_spec);
         }
     }
@@ -219,7 +222,7 @@ void ClientSession::handleRegisteredPacket(const akashi::Packet &f_packet, const
 
     resetAfk(f_packet.header());
 
-    packets->handlers().handler(f_packet.header())->handle(f_packet, *this);
+    m_parts.packets->handlers().handler(f_packet.header())->handle(f_packet, *this);
 }
 
 void ClientSession::resetAfk(const QString &f_header)
@@ -232,22 +235,22 @@ void ClientSession::resetAfk(const QString &f_header)
         if (characterName().endsWith(" [AFK]")) {
             setCharacterName(characterName().remove(" [AFK]"));
         }
-        afk_timer->start(m_server->serverSettings()->afk_timeout() * 1000);
+        afk_timer->start(m_parts.settings->afk_timeout() * 1000);
     }
 }
 
 void ClientSession::changeArea(int new_area)
 {
     if (areaId() == new_area) {
-        sendServerMessage("You are already in area " + m_server->areaName(areaId()));
+        sendServerMessage("You are already in area " + m_parts.world->areaName(areaId()));
         return;
     }
 
     int l_old_area = areaId();
-    int l_old_floor = m_server->floorIdForArea(l_old_area);
-    int l_new_floor = m_server->floorIdForArea(new_area);
+    int l_old_floor = m_parts.world->floorIdForArea(l_old_area);
+    int l_new_floor = m_parts.world->floorIdForArea(new_area);
 
-    akashi::Area *l_target = m_server->areaById(new_area);
+    akashi::Area *l_target = m_parts.world->areaById(new_area);
     akashi::RuleContext l_ctx;
     l_ctx.player_state_id = player()->id();
     l_ctx.client_session_id = clientId();
@@ -255,20 +258,20 @@ void ClientSession::changeArea(int new_area)
     // target area's enter offer, an invite is a personal grant of it,
     // and staff hold it at server scope through their role.
     if (!canPerformIn(permission::area_enter, new_area)) {
-        sendServerMessage("Area " + m_server->areaName(new_area) + " is locked.");
+        sendServerMessage("Area " + m_parts.world->areaName(new_area) + " is locked.");
         return;
     }
 
     l_ctx.area_id = new_area;
     l_ctx.floor_id = l_new_floor;
-    l_ctx.services = m_server->services();
+    l_ctx.services = m_parts.services;
     l_ctx.payload = withActorIdentity({
-        {QStringLiteral("area_name"), m_server->areaName(new_area)},
-        {QStringLiteral("character_id"), m_server->characterId(character())},
+        {QStringLiteral("area_name"), m_parts.world->areaName(new_area)},
+        {QStringLiteral("character_id"), m_parts.characters->idOf(character())},
     });
 
     // Rules bind everyone - a rule is a rule, or it is not one.
-    const akashi::Floor *l_target_floor = m_server->floorById(l_new_floor);
+    const akashi::Floor *l_target_floor = m_parts.world->floorById(l_new_floor);
     akashi::RuleVerdict l_verdict = akashi::RuleRegistry::checkBefore(
         akashi::AreaEvents::PlayerJoined, l_ctx,
         l_target->beforeRules(),
@@ -279,24 +282,24 @@ void ClientSession::changeArea(int new_area)
     }
 
     if (character() != "") {
-        m_server->areaById(areaId())->changeCharacter(m_server->characterId(character()), -1);
-        m_server->updateCharsTaken(m_server->areaById(areaId()));
+        m_parts.world->areaById(areaId())->changeCharacter(m_parts.characters->idOf(character()), -1);
+        m_parts.broadcaster->takenCharacters(*m_parts.world->areaById(areaId()));
     }
-    m_server->areaById(areaId())->removeClient(player()->char_id, clientId());
+    m_parts.world->areaById(areaId())->removeClient(player()->char_id, clientId());
     // The pair request was scoped to the scene it left behind.
     setPairingWith(-1);
     bool l_character_taken = false;
-    if (m_server->areaById(new_area)->charactersTaken().contains(m_server->characterId(character()))) {
+    if (m_parts.world->areaById(new_area)->charactersTaken().contains(m_parts.characters->idOf(character()))) {
         setCharacter("");
         player()->char_id = -1;
         l_character_taken = true;
     }
-    m_server->areaById(new_area)->addClient(player()->char_id, clientId());
+    m_parts.world->areaById(new_area)->addClient(player()->char_id, clientId());
     setAreaId(new_area);
     if (l_character_taken) {
         sendPacket(ao2::JoinToClient{}.write());
     }
-    sendServerMessage("You moved to area " + m_server->areaName(areaId()));
+    sendServerMessage("You moved to area " + m_parts.world->areaName(areaId()));
 
     // The area's state (evidence, penalties, background, timers, music,
     // floor map) reaches the client through the player_joined after-rules.
@@ -309,12 +312,12 @@ void ClientSession::changeArea(int new_area)
 
 int ClientSession::floorCount() const
 {
-    return m_server->floorCount();
+    return m_parts.world->floorCount();
 }
 
 int ClientSession::floorAreaId(int f_floor_id, int f_x) const
 {
-    const akashi::Floor *l_floor = m_server->floorById(f_floor_id);
+    const akashi::Floor *l_floor = m_parts.world->floorById(f_floor_id);
     if (!l_floor || f_x < 0 || f_x >= l_floor->area_ids.size())
         return -1;
     return l_floor->area_ids[f_x];
@@ -322,19 +325,19 @@ int ClientSession::floorAreaId(int f_floor_id, int f_x) const
 
 QStringList ClientSession::floorAreaNames() const
 {
-    const akashi::Floor *l_floor = m_server->floorById(m_server->floorIdForArea(areaId()));
+    const akashi::Floor *l_floor = m_parts.world->floorById(m_parts.world->floorIdForArea(areaId()));
     if (!l_floor)
-        return m_server->areaNames();
+        return m_parts.world->areaNames();
     QStringList l_names;
     for (int l_aid : l_floor->area_ids) {
-        l_names.append(m_server->areaName(l_aid));
+        l_names.append(m_parts.world->areaName(l_aid));
     }
     return l_names;
 }
 
 int ClientSession::floorAreaToGlobal(int f_local_index) const
 {
-    const akashi::Floor *l_floor = m_server->floorById(m_server->floorIdForArea(areaId()));
+    const akashi::Floor *l_floor = m_parts.world->floorById(m_parts.world->floorIdForArea(areaId()));
     if (!l_floor || f_local_index < 0 || f_local_index >= l_floor->area_ids.size())
         return -1;
     return l_floor->area_ids[f_local_index];
@@ -374,11 +377,11 @@ std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, co
     l_ctx.player_state_id = player()->id();
     l_ctx.client_session_id = clientId();
     l_ctx.area_id = areaId();
-    l_ctx.floor_id = m_server->floorIdForArea(areaId());
-    l_ctx.services = m_server->services();
+    l_ctx.floor_id = m_parts.world->floorIdForArea(areaId());
+    l_ctx.services = m_parts.services;
     l_ctx.payload = withActorIdentity(f_payload);
-    akashi::Area *l_area = m_server->areaById(areaId());
-    const akashi::Floor *l_floor = m_server->floorById(l_ctx.floor_id);
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
+    const akashi::Floor *l_floor = m_parts.world->floorById(l_ctx.floor_id);
     akashi::RuleVerdict l_verdict = akashi::RuleRegistry::checkBefore(f_event, l_ctx,
                                                                       l_area ? l_area->beforeRules() : QVector<akashi::BeforeRuleEntry>{},
                                                                       l_floor ? l_floor->before_rules : QVector<akashi::BeforeRuleEntry>{});
@@ -395,11 +398,11 @@ QVariantMap ClientSession::runTransformRules(const QString &f_event, const QVari
     l_ctx.player_state_id = player()->id();
     l_ctx.client_session_id = clientId();
     l_ctx.area_id = areaId();
-    l_ctx.floor_id = m_server->floorIdForArea(areaId());
-    l_ctx.services = m_server->services();
+    l_ctx.floor_id = m_parts.world->floorIdForArea(areaId());
+    l_ctx.services = m_parts.services;
     l_ctx.payload = withActorIdentity(f_payload);
-    akashi::Area *l_area = m_server->areaById(areaId());
-    const akashi::Floor *l_floor = m_server->floorById(l_ctx.floor_id);
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
+    const akashi::Floor *l_floor = m_parts.world->floorById(l_ctx.floor_id);
     return akashi::RuleRegistry::runTransforms(f_event, l_ctx,
                                                l_area ? l_area->transformRules() : QVector<akashi::TransformRuleEntry>{},
                                                l_floor ? l_floor->transform_rules : QVector<akashi::TransformRuleEntry>{});
@@ -411,29 +414,29 @@ void ClientSession::runAfterRule(const QString &f_event, const QVariantMap &f_pa
     l_ctx.player_state_id = player()->id();
     l_ctx.client_session_id = clientId();
     l_ctx.area_id = areaId();
-    l_ctx.floor_id = m_server->floorIdForArea(areaId());
-    l_ctx.services = m_server->services();
+    l_ctx.floor_id = m_parts.world->floorIdForArea(areaId());
+    l_ctx.services = m_parts.services;
     l_ctx.payload = withActorIdentity(f_payload);
-    akashi::Area *l_area = m_server->areaById(areaId());
-    const akashi::Floor *l_floor = m_server->floorById(l_ctx.floor_id);
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
+    const akashi::Floor *l_floor = m_parts.world->floorById(l_ctx.floor_id);
     akashi::RuleRegistry::runAfter(f_event, l_ctx,
                                    l_area ? l_area->afterRules() : QVector<akashi::AfterRuleEntry>{},
                                    l_floor ? l_floor->after_rules : QVector<akashi::AfterRuleEntry>{});
     // The committed fact reaches the global observers with the same
     // context the after-rules saw.
-    m_server->ruleRegistry()->notifyObservers(f_event, l_ctx);
+    m_parts.rules->notifyObservers(f_event, l_ctx);
 }
 
 std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announce_done)
 {
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
 
     // Protocol hygiene: an id past the roster refuses silently, as always.
-    if (f_char_id >= m_server->characterCount()) {
+    if (f_char_id >= m_parts.characters->count()) {
         return QString();
     }
 
-    const int l_from_char_id = m_server->characterId(character());
+    const int l_from_char_id = m_parts.characters->idOf(character());
 
     // Switching to spectator is a release, not a claim, so no before-rule
     // fires for it. The doors that force the character select screen send
@@ -465,7 +468,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
 
     if (auto l_blocked = checkBeforeRule(akashi::AreaEvents::CharacterChanged,
                                          {{QStringLiteral("character_id"), f_char_id},
-                                          {QStringLiteral("character"), m_server->characterById(f_char_id)},
+                                          {QStringLiteral("character"), m_parts.characters->nameOf(f_char_id)},
                                           {QStringLiteral("from_character_id"), l_from_char_id}})) {
         return l_blocked;
     }
@@ -476,7 +479,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
         return QString();
     }
 
-    const QString l_char_selected = m_server->characterById(f_char_id);
+    const QString l_char_selected = m_parts.characters->nameOf(f_char_id);
     setCharacter(l_char_selected);
     player()->char_id = f_char_id;
     // The new character starts on the default side; the commit site
@@ -486,7 +489,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
     updatePosition(QString());
     // The pair request was made as the previous character.
     setPairingWith(-1);
-    m_server->updateCharsTaken(l_area);
+    m_parts.broadcaster->takenCharacters(*l_area);
     sendPacket(ao2::CharacterToClient{.player_id = clientId(), .character = f_char_id}.write());
     runAfterRule(akashi::AreaEvents::CharacterChanged, {{QStringLiteral("character"), l_char_selected}, {QStringLiteral("character_id"), f_char_id}, {QStringLiteral("from_character_id"), l_from_char_id}});
     return std::nullopt;
@@ -500,27 +503,6 @@ void ClientSession::changePosition(QString f_new_pos)
     updatePosition(f_new_pos);
     sendServerMessage("Position changed to " + player()->pos + ".");
     sendPacket(ao2::PositionToClient{.position = player()->pos}.write());
-}
-
-void ClientSession::dispatchCommand(const QString &f_command, const QStringList &f_arguments, QList<akashi::CommandShadow> f_shadows)
-{
-    akashi::CommandContext l_context(this, m_server, f_arguments, f_command);
-    if (f_shadows.isEmpty()) {
-        m_server->commandRegistry()->run(l_context);
-        return;
-    }
-
-    // Checked in front of every function, so one that hands on other arguments
-    // cannot get around the permissions or the checks.
-    const CommandRegistry::Prepared l_prepared = m_server->commandRegistry()->prepare(l_context);
-    if (l_prepared.problem != CommandRegistry::Problem::None) {
-        l_context.reply(l_prepared.message);
-        return;
-    }
-    const akashi::CommandShadow l_shadow = f_shadows.takeFirst();
-    l_shadow.shadow(l_context, [this, f_command, f_shadows](const QStringList &f_rewritten) {
-        dispatchCommand(f_command, f_rewritten, f_shadows);
-    });
 }
 
 void ClientSession::sendPacket(const akashi::Packet &packet)
@@ -555,17 +537,17 @@ void ClientSession::calculateIpid()
 
 void ClientSession::sendServerMessage(const QString &message)
 {
-    sendPacket(ao2::ChatToClient{.name = m_server->serverNickname(), .message = message, .from_server = true}.write());
+    sendPacket(ao2::ChatToClient{.name = m_parts.settings->nickname(), .message = message, .from_server = true}.write());
 }
 
 void ClientSession::sendServerMessageArea(QString message)
 {
-    m_server->broadcast(ao2::ChatToClient{.name = m_server->serverNickname(), .message = message, .from_server = true}.write(), areaId());
+    m_parts.broadcaster->toArea(ao2::ChatToClient{.name = m_parts.settings->nickname(), .message = message, .from_server = true}.write(), areaId());
 }
 
 void ClientSession::sendServerBroadcast(QString message)
 {
-    m_server->broadcast(ao2::ChatToClient{.name = m_server->serverNickname(), .message = message, .from_server = true}.write());
+    m_parts.broadcaster->toAll(ao2::ChatToClient{.name = m_parts.settings->nickname(), .message = message, .from_server = true}.write());
 }
 
 QString ClientSession::ipid() const
@@ -593,11 +575,6 @@ bool ClientSession::isJoined() const
 bool ClientSession::isAuthenticated() const
 {
     return authenticated;
-}
-
-ServerContext *ClientSession::server() const
-{
-    return m_server;
 }
 
 int ClientSession::clientId() const
@@ -669,10 +646,10 @@ void ClientSession::onAfkTimeout()
 // dead or hostile connection squatting a player slot.
 static const int IDENTIFICATION_TIMEOUT_MS = 60000;
 
-ClientSession::ClientSession(ServerContext *f_server, akashi::Connection *f_connection, int f_id, QObject *parent) :
+ClientSession::ClientSession(const ServerParts &f_parts, akashi::Connection *f_connection, int f_id, QObject *parent) :
     QObject(parent),
     id(f_id),
-    m_server(f_server)
+    m_parts(f_parts)
 {
     setConnection(f_connection);
     active_player = addPlayer(f_id, 1);
@@ -693,10 +670,6 @@ ClientSession::ClientSession(ServerContext *f_server, akashi::Connection *f_conn
             connection->close();
         }
     });
-
-    if (m_server) {
-        packets = m_server->packets();
-    }
 }
 
 ClientSession::~ClientSession()
@@ -723,13 +696,11 @@ void ClientSession::setHwid(const QString &f_hwid)
 {
     session_hwid = f_hwid;
     // Whoever comes back needs neither the old connection nor its character.
-    if (m_server) {
-        m_server->removeWaitingSessions(this);
-    }
+    Q_EMIT identityKnown();
     // A sanction stored against this hardware id only becomes findable
     // now; the IPID pass at connect ran before the client announced it.
-    if (m_server) {
-        m_server->applyStoredSanctions(this);
+    if (m_parts.moderation) {
+        m_parts.moderation->applyStoredSanctions(this);
     }
 }
 
@@ -746,23 +717,23 @@ void ClientSession::markJoined()
 void ClientSession::finishJoin()
 {
     Q_EMIT joined();
-    m_server->areaById(areaId())->addClient(-1, clientId());
+    m_parts.world->areaById(areaId())->addClient(-1, clientId());
     for (akashi::PlayerState *l_player : players) {
-        m_server->playerStateObserver()->registerPlayer(l_player);
+        m_parts.player_updates->registerPlayer(l_player);
     }
 }
 
 void ClientSession::logConnectionAttempt()
 {
-    m_server->logService()->log({.type = log_type::Connect,
-                                 .ipid = session_ipid,
-                                 .target_ipid = remote_ip.toString(),
-                                 .hwid = session_hwid});
+    m_parts.log->log({.type = log_type::Connect,
+                      .ipid = session_ipid,
+                      .target_ipid = remote_ip.toString(),
+                      .hwid = session_hwid});
 }
 
 std::optional<akashi::BanRecord> ClientSession::hardwareBan() const
 {
-    const auto l_ban = m_server->databaseManager()->isHDIDBanned(session_hwid);
+    const auto l_ban = m_parts.database->isHDIDBanned(session_hwid);
     if (!l_ban.first) {
         return std::nullopt;
     }
@@ -777,52 +748,52 @@ std::optional<akashi::BanRecord> ClientSession::hardwareBan() const
     return l_record;
 }
 
-QString ClientSession::serverNickname() const { return m_server->serverNickname(); }
-int ClientSession::maxMessageLength() const { return m_server->serverSettings()->maximum_characters(); }
-bool ClientSession::webaoEnabled() const { return m_server->serverSettings()->webao_enable(); }
-int ClientSession::maxPlayerCount() const { return m_server->serverSettings()->max_players(); }
-QString ClientSession::serverDescription() const { return m_server->serverSettings()->server_description(); }
-QUrl ClientSession::assetUrl() const { return m_server->assetUrl(); }
-QString ClientSession::motd() const { return m_server->serverSettings()->motd(); }
+QString ClientSession::serverNickname() const { return m_parts.settings->nickname(); }
+int ClientSession::maxMessageLength() const { return m_parts.settings->maximum_characters(); }
+bool ClientSession::webaoEnabled() const { return m_parts.settings->webao_enable(); }
+int ClientSession::maxPlayerCount() const { return m_parts.settings->max_players(); }
+QString ClientSession::serverDescription() const { return m_parts.settings->server_description(); }
+QUrl ClientSession::assetUrl() const { return m_parts.settings->assetUrl(); }
+QString ClientSession::motd() const { return m_parts.settings->motd(); }
 
 int ClientSession::playerCount() const
 {
-    return m_server->playerCount();
+    return m_parts.players->joinedCount();
 }
 
 QStringList ClientSession::characters() const
 {
-    return m_server->characters();
+    return m_parts.characters->names();
 }
 
 QStringList ClientSession::musicList() const
 {
-    return m_server->musicList();
+    return m_parts.world->defaultFloor().music_ordered;
 }
 
 akashi::TimerSnapshot ClientSession::globalTimer() const
 {
-    return akashi::TimerSnapshot{m_server->timer->isActive(), QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(m_server->timer->remainingTime()))};
+    return akashi::TimerSnapshot{m_parts.timer->isActive(), QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(m_parts.timer->remainingTime()))};
 }
 
 void ClientSession::announceCharsTaken()
 {
-    m_server->updateCharsTaken(m_server->areaById(areaId()));
+    m_parts.broadcaster->takenCharacters(*m_parts.world->areaById(areaId()));
 }
 
 void ClientSession::sendEvidenceList()
 {
-    sendEvidenceList(m_server->areaById(areaId()));
+    sendEvidenceList(m_parts.world->areaById(areaId()));
 }
 
 void ClientSession::sendFullArup()
 {
-    m_server->arupBroadcaster()->sendFullArup(clientId(), m_server->floorIdForArea(areaId()));
+    m_parts.area_updates->sendFullArup(clientId(), m_parts.world->floorIdForArea(areaId()));
 }
 
 void ClientSession::broadcastPlayerCount()
 {
-    m_server->arupBroadcaster()->broadcastNow(akashi::ArupBroadcaster::Type::PlayerCount);
+    m_parts.area_updates->broadcastNow(akashi::ArupBroadcaster::Type::PlayerCount);
 }
 
 bool ClientSession::selectCharacter(int f_char_id)
@@ -865,42 +836,38 @@ void ClientSession::attemptLogin(const QString &f_message)
 
 void ClientSession::runCommand(const QString &f_command, const QStringList &f_arguments)
 {
-    m_server->logService()->log({.type = log_type::CMD,
-                                 .area = m_server->areaById(areaId())->name(),
-                                 .char_name = character() + " " + characterName(),
-                                 .ooc_name = name(),
-                                 .ipid = session_ipid,
-                                 .message = f_command,
-                                 .args = m_server->commandRegistry()->withoutSecrets(f_command, f_arguments).join(QStringLiteral(" "))});
+    m_parts.log->log({.type = log_type::CMD,
+                      .area = m_parts.world->areaById(areaId())->name(),
+                      .char_name = character() + " " + characterName(),
+                      .ooc_name = name(),
+                      .ipid = session_ipid,
+                      .message = f_command,
+                      .args = m_parts.commands->withoutSecrets(f_command, f_arguments).join(QStringLiteral(" "))});
 
-    dispatchCommand(f_command, f_arguments, m_server->commandRegistry()->shadowsOf(f_command));
+    m_parts.commands->runFor(*this, f_command, f_arguments);
 }
 
-void ClientSession::broadcastOoc(const QString &f_message)
+void ClientSession::sayOoc(const QString &f_message)
 {
-    m_server->broadcast(ao2::ChatToClient{.name = name(), .message = f_message, .from_server = false}.write(), areaId());
-    m_server->logService()->log({.type = log_type::OOC,
-                                 .area = m_server->areaById(areaId())->name(),
-                                 .char_name = character() + " " + characterName(),
-                                 .ooc_name = name(),
-                                 .ipid = session_ipid,
-                                 .client_id = QString::number(clientId()),
-                                 .message = f_message});
+    const Outcome l_outcome = m_parts.ooc_chat->say(actor(), areaId(), {.message = f_message});
+    if (!l_outcome.text.isEmpty()) {
+        sendServerMessage(l_outcome.text);
+    }
 }
 
 bool ClientSession::canModifyEvidence() const
 {
-    return canModifyEvidence(m_server->areaById(areaId()));
+    return canModifyEvidence(m_parts.world->areaById(areaId()));
 }
 
 int ClientSession::evidenceCount() const
 {
-    return m_server->areaById(areaId())->evidence().size();
+    return m_parts.world->areaById(areaId())->evidence().size();
 }
 
 void ClientSession::deleteEvidence(int f_index)
 {
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     // The client counts the list it was shown, which in hidden mode is not
     // the whole record - every incoming evidence number must be translated
     // through this viewer's own list, the way tsu3 calculated the positions
@@ -911,7 +878,7 @@ void ClientSession::deleteEvidence(int f_index)
 
 void ClientSession::replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image)
 {
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     // Same viewer translation as deleteEvidence; an unknown number maps to
     // -1 and the store refuses it, so a stale list cannot hit the wrong item.
     const int l_real_index = l_area->evidenceIndexByVisibleIndex(f_index + 1, player()->pos, canPerform(permission::area_cm));
@@ -1021,7 +988,7 @@ void ClientSession::updatePosition(const QString &f_position)
     const QString l_position = akashi::sanitizePosition(f_position);
     if (player()->pos != l_position) {
         player()->pos = l_position;
-        updateEvidenceList(m_server->areaById(areaId()));
+        updateEvidenceList(m_parts.world->areaById(areaId()));
     }
 }
 
@@ -1034,7 +1001,7 @@ std::optional<QString> ClientSession::applyTextFilters(const QString &f_text, ak
     l_context.player_state_id = player() ? player()->id() : -1;
     l_context.ipid = ipid();
     l_context.channel = f_channel;
-    return m_server->textFilterRegistry()->apply(f_text, sanctions, f_channel, l_context);
+    return m_parts.text_filters->apply(f_text, sanctions, f_channel, l_context);
 }
 
 bool ClientSession::isAfk() const
@@ -1154,28 +1121,28 @@ void ClientSession::closeSocket()
 
 bool ClientSession::isIcMessageAllowed() const
 {
-    return m_server->areaById(areaId())->isMessageAllowed() && m_server->isMessageAllowed();
+    return m_parts.world->areaById(areaId())->isMessageAllowed() && m_parts.floodguard->isMessageAllowed();
 }
 
 bool ClientSession::canActInArea() const
 {
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     return !(l_area->lockState() == akashi::Area::LockState::Spectatable && !l_area->invited().contains(clientId()) && !canPerform(permission::area_enter));
 }
 
 bool ClientSession::isImmediateForced() const
 {
-    return m_server->areaById(areaId())->forceImmediate();
+    return m_parts.world->areaById(areaId())->forceImmediate();
 }
 
 QString ClientSession::areaSide() const
 {
-    return m_server->areaById(areaId())->side();
+    return m_parts.world->areaById(areaId())->side();
 }
 
 QStringList ClientSession::lastAreaMessage() const
 {
-    return m_server->areaById(areaId())->lastIcMessage();
+    return m_parts.world->areaById(areaId())->lastIcMessage();
 }
 
 akashi::PairInfo ClientSession::resolvePair(int f_pair_id) const
@@ -1183,10 +1150,10 @@ akashi::PairInfo ClientSession::resolvePair(int f_pair_id) const
     // A pure query over committed state: the sender's own request commits
     // through setPairingWith with the rest of the message.
     akashi::PairInfo l_pair;
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     const QList<int> l_joined = l_area->players();
     for (int l_client_id : l_joined) {
-        ClientSession *l_client = m_server->clientById(l_client_id);
+        ClientSession *l_client = m_parts.players->clientById(l_client_id);
         if (l_client == nullptr) {
             continue;
         }
@@ -1204,7 +1171,7 @@ akashi::PairInfo ClientSession::resolvePair(int f_pair_id) const
 QStringList ClientSession::applyTestimony(const QStringList &f_fields)
 {
     QStringList l_args = f_fields;
-    akashi::TestimonyRecorder *l_recorder = m_server->areaById(areaId())->testimonyRecorder();
+    akashi::TestimonyRecorder *l_recorder = m_parts.world->areaById(areaId())->testimonyRecorder();
     using State = akashi::TestimonyRecorder::State;
 
     QString client_name = name();
@@ -1218,7 +1185,7 @@ QStringList ClientSession::applyTestimony(const QStringList &f_fields)
         if (l_recorder->statementIndex() == -1) {
             l_args[4] = "~~-- " + l_args[4] + " --";
             l_args[14] = "3";
-            m_server->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("0")}.write(), areaId());
+            m_parts.broadcaster->toArea(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("0")}.write(), areaId());
         }
         addStatement(l_args);
     }
@@ -1296,12 +1263,12 @@ void ClientSession::addStatement(QStringList packet)
     if (checkTestimonySymbols(packet[4])) {
         return;
     }
-    akashi::TestimonyRecorder *l_recorder = m_server->areaById(areaId())->testimonyRecorder();
+    akashi::TestimonyRecorder *l_recorder = m_parts.world->areaById(areaId())->testimonyRecorder();
     using State = akashi::TestimonyRecorder::State;
     akashi::Statement l_statement(packet);
 
     if (l_recorder->state() == State::Recording) {
-        if (l_recorder->statementIndex() < m_server->serverSettings()->maximum_statements()) {
+        if (l_recorder->statementIndex() < m_parts.settings->maximum_statements()) {
             l_statement.setTextColor(l_recorder->statementIndex() == -1 ? "3" : "1");
             l_recorder->record(l_statement);
         }
@@ -1323,7 +1290,7 @@ QStringList ClientSession::updateStatement(QStringList packet)
     if (checkTestimonySymbols(packet[4])) {
         return packet;
     }
-    akashi::TestimonyRecorder *l_recorder = m_server->areaById(areaId())->testimonyRecorder();
+    akashi::TestimonyRecorder *l_recorder = m_parts.world->areaById(areaId())->testimonyRecorder();
     l_recorder->setState(akashi::TestimonyRecorder::State::Playback);
     const int l_index = l_recorder->statementIndex();
     if (l_index <= 0 || !l_recorder->statementAt(l_index)) {
@@ -1352,7 +1319,7 @@ void ClientSession::broadcastIc(const QStringList &f_fields, int f_evidence_inde
     if (player()->pos != "") {
         l_fields[5] = player()->pos;
     }
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
 
     // Presenting evidence in a hidden-CM area reveals it to everyone, and each
     // client gets the index as it appears in its own filtered list.
@@ -1377,31 +1344,31 @@ void ClientSession::broadcastIc(const QStringList &f_fields, int f_evidence_inde
             return l_client_fields;
         };
     }
-    m_server->broadcastIc(l_fields, areaId(), l_viewer_fields);
+    m_parts.broadcaster->icToArea(l_fields, areaId(), l_viewer_fields);
 
-    m_server->logService()->log({.type = log_type::IC,
-                                 .area = l_area->name(),
-                                 .char_name = character() + " " + characterName(),
-                                 .ooc_name = name(),
-                                 .ipid = session_ipid,
-                                 .client_id = QString::number(clientId()),
-                                 .message = player()->last_message});
+    m_parts.log->log({.type = log_type::IC,
+                      .area = l_area->name(),
+                      .char_name = character() + " " + characterName(),
+                      .ooc_name = name(),
+                      .ipid = session_ipid,
+                      .client_id = QString::number(clientId()),
+                      .message = player()->last_message});
     l_area->updateLastIcMessage(l_fields);
 
-    l_area->startMessageFloodguard(m_server->serverSettings()->message_floodguard());
-    m_server->startMessageFloodguard(m_server->serverSettings()->global_message_floodguard());
+    l_area->startMessageFloodguard(m_parts.settings->message_floodguard());
+    m_parts.floodguard->start(m_parts.settings->global_message_floodguard());
 }
 
 bool ClientSession::hasSong(const QString &f_name) const
 {
-    return m_server->areaById(areaId())->jukebox()->hasSong(f_name);
+    return m_parts.world->areaById(areaId())->jukebox()->hasSong(f_name);
 }
 
 Actor ClientSession::actor() const
 {
     return {.client_id = clientId(),
             .player_id = player()->id(),
-            .character_id = m_server->characterId(character()),
+            .character_id = m_parts.characters->idOf(character()),
             .character = character(),
             .showname = characterName(),
             .ooc_name = name(),
@@ -1410,17 +1377,17 @@ Actor ClientSession::actor() const
 
 void ClientSession::pickSong(const QString &f_entry, int f_effects)
 {
-    const akashi::Area *l_area = m_server->areaById(areaId());
+    const akashi::Area *l_area = m_parts.world->areaById(areaId());
     // A category on the list has no file extension; picking one stops the music.
     const QString l_song = f_entry.contains(QLatin1Char('.')) ? f_entry : ao2::STOP_MUSIC;
     if (l_area->isJukeboxEnabled()) {
-        sendServerMessage(m_server->music()->request(actor(), areaId(), {l_song, music::Source::List}).text);
+        sendServerMessage(m_parts.music->request(actor(), areaId(), {l_song, music::Source::List}).text);
         return;
     }
     // A name on the list may stand for another file.
     const auto l_info = l_area->jukebox()->songInfo(l_song);
     const Song l_play{.song = l_info ? l_info->real_name : l_song, .source = music::Source::List, .effects = f_effects};
-    const Outcome l_outcome = m_server->music()->play(actor(), areaId(), l_play);
+    const Outcome l_outcome = m_parts.music->play(actor(), areaId(), l_play);
     if (!l_outcome.text.isEmpty()) {
         sendServerMessage(l_outcome.text);
     }
@@ -1433,7 +1400,7 @@ std::optional<QString> ClientSession::changeBackgroundSide(const QString &f_side
         return l_rule_block;
     }
 
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     l_area->setSide(f_side);
     broadcastArea(ao2::BackgroundToClient{.background = l_area->background(), .position = f_side}.write());
 
@@ -1454,7 +1421,7 @@ std::optional<QString> ClientSession::changeAreaStatus(const QString &f_name)
         return l_rule_block;
     }
 
-    m_server->areaById(areaId())->setStatus(*l_status);
+    m_parts.world->areaById(areaId())->setStatus(*l_status);
     sendServerMessageArea(character() + " changed status to " + l_name.toUpper());
 
     runAfterRule(akashi::AreaEvents::StatusChanged, l_payload);
@@ -1470,7 +1437,7 @@ std::optional<QString> ClientSession::changeDocument(const QString &f_text)
 
     // The classic protocol has no document packet, so the change only shows
     // through /doc; the verb still centralizes the rules and the notice.
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     if (f_text.isEmpty()) {
         l_area->changeDoc(QStringLiteral("No document."));
         sendServerMessageArea(name() + " cleared the document.");
@@ -1504,12 +1471,12 @@ std::optional<QString> ClientSession::setAreaLock(akashi::Area::LockState f_stat
         return l_rule_block;
     }
 
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     l_area->setLockState(f_state);
 
     // Closing the door invites everyone already inside.
     if (f_state != akashi::Area::LockState::Free) {
-        const QVector<ClientSession *> l_clients = m_server->clients();
+        const QVector<ClientSession *> l_clients = m_parts.players->clients();
         for (ClientSession *l_client : l_clients) {
             if (l_client->areaId() == areaId() && l_client->isJoined()) {
                 l_area->invite(l_client->clientId());
@@ -1528,7 +1495,7 @@ std::optional<QString> ClientSession::addAreaOwner(int f_target)
         return l_rule_block;
     }
 
-    m_server->areaById(areaId())->addOwner(f_target);
+    m_parts.world->areaById(areaId())->addOwner(f_target);
 
     runAfterRule(akashi::AreaEvents::OwnerChanged, l_payload);
     return std::nullopt;
@@ -1541,7 +1508,7 @@ std::optional<QString> ClientSession::removeAreaOwner(int f_target)
         return l_rule_block;
     }
 
-    m_server->areaById(areaId())->removeOwner(f_target);
+    m_parts.world->areaById(areaId())->removeOwner(f_target);
 
     runAfterRule(akashi::AreaEvents::OwnerChanged, l_payload);
     return std::nullopt;
@@ -1570,7 +1537,7 @@ std::optional<QString> ClientSession::useWtce(const QString &f_splash, const std
     }
 
     broadcastArea(ao2::SplashToClient{.splash = f_splash, .variant = f_variant}.write());
-    updateJudgeLog(m_server->areaById(areaId()), this, QStringLiteral("WT/CE"));
+    updateJudgeLog(m_parts.world->areaById(areaId()), this, QStringLiteral("WT/CE"));
 
     runAfterRule(akashi::AreaEvents::WtceUsed, l_payload);
     return std::nullopt;
@@ -1583,7 +1550,7 @@ std::optional<QString> ClientSession::changePenalty(int f_bar, int f_value)
         return l_rule_block;
     }
 
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     // An unknown bar changes nothing, but both bars still echo.
     if (f_bar == 1) {
         l_area->changeHP(akashi::Area::Side::DEFENCE, f_value);
@@ -1601,7 +1568,7 @@ std::optional<QString> ClientSession::changePenalty(int f_bar, int f_value)
 
 void ClientSession::addEvidence(const QString &f_name, const QString &f_description, const QString &f_image)
 {
-    akashi::Area *l_area = m_server->areaById(areaId());
+    akashi::Area *l_area = m_parts.world->areaById(areaId());
     akashi::Evidence l_evidence;
     l_evidence.name = f_name;
     // A hidden-CM area writes the <owner=all> tag into untagged items.
@@ -1613,13 +1580,13 @@ void ClientSession::addEvidence(const QString &f_name, const QString &f_descript
 
 void ClientSession::broadcastArea(const akashi::Packet &f_packet)
 {
-    m_server->broadcast(f_packet, areaId());
+    m_parts.broadcaster->toArea(f_packet, areaId());
 }
 
 void ClientSession::broadcastCaseAlert(const QList<bool> &f_needs, const akashi::Packet &f_packet)
 {
     const QSet<bool> l_needs_set(f_needs.begin(), f_needs.end());
-    const QVector<ClientSession *> l_clients = m_server->clients();
+    const QVector<ClientSession *> l_clients = m_parts.players->clients();
     for (ClientSession *l_client : l_clients) {
         const QList<bool> l_preferences = l_client->casingPreferences();
         QSet<bool> l_matches(l_preferences.begin(), l_preferences.end());
@@ -1642,12 +1609,12 @@ bool ClientSession::canPerform(const QString &f_permission) const
 
 bool ClientSession::canPerformIn(const QString &f_permission, int f_area_id) const
 {
-    return m_server->permissionRegistry()->resolve(buildPermissionQuery(f_permission, f_area_id));
+    return m_parts.permissions->resolve(buildPermissionQuery(f_permission, f_area_id));
 }
 
 akashi::Resolution ClientSession::explainPermission(const QString &f_permission) const
 {
-    return m_server->permissionRegistry()->resolveExplained(buildPermissionQuery(f_permission, areaId()));
+    return m_parts.permissions->resolveExplained(buildPermissionQuery(f_permission, areaId()));
 }
 
 akashi::PermissionQuery ClientSession::buildPermissionQuery(const QString &f_permission, int f_area_id) const
@@ -1658,12 +1625,12 @@ akashi::PermissionQuery ClientSession::buildPermissionQuery(const QString &f_per
     l_query.area_id = f_area_id;
     // The floor the area sits on, so a floor-scope offer knows whether it
     // covers where the actor is standing.
-    l_query.floor_id = m_server->floorIdForArea(f_area_id);
+    l_query.floor_id = m_parts.world->floorIdForArea(f_area_id);
     l_query.is_authenticated = isAuthenticated();
     // The blanket simple-auth grant keys off the ACTIVE system, so a
     // plugin system's logins resolve through their roles, never through
     // the simple shortcut. Byte-identical for the two core systems.
-    l_query.auth_type = m_server->activeAuthSystemId() == QStringLiteral("password")
+    l_query.auth_type = m_parts.authenticators->activeId() == QStringLiteral("password")
                             ? QStringLiteral("simple")
                             : QStringLiteral("advanced");
     l_query.acl_role_id = acl_role_id;
@@ -1675,12 +1642,12 @@ akashi::PermissionQuery ClientSession::buildPermissionQuery(const QString &f_per
 
 QString ClientSession::areaName() const
 {
-    return m_server->areaById(areaId())->name();
+    return m_parts.world->areaById(areaId())->name();
 }
 
 std::optional<QString> ClientSession::playerName(int f_client_id) const
 {
-    ClientSession *l_client = m_server->clientById(f_client_id);
+    ClientSession *l_client = m_parts.players->clientById(f_client_id);
     if (l_client == nullptr) {
         return std::nullopt;
     }
@@ -1689,7 +1656,7 @@ std::optional<QString> ClientSession::playerName(int f_client_id) const
 
 void ClientSession::broadcastModerators(const akashi::Packet &f_packet)
 {
-    const QVector<ClientSession *> l_clients = m_server->clients();
+    const QVector<ClientSession *> l_clients = m_parts.players->clients();
     for (ClientSession *l_client : l_clients) {
         if (l_client->canPerform(permission::receive_modcalls)) {
             l_client->sendPacket(f_packet);
@@ -1699,14 +1666,16 @@ void ClientSession::broadcastModerators(const akashi::Packet &f_packet)
 
 void ClientSession::recordModcall(const QString &f_reason)
 {
-    const QString l_area_name = m_server->areaById(areaId())->name();
-    m_server->logService()->log({.type = log_type::Modcall,
-                                 .area = l_area_name,
-                                 .char_name = character() + " " + characterName(),
-                                 .ooc_name = name(),
-                                 .ipid = session_ipid,
-                                 .client_id = QString::number(clientId())});
-    m_server->flushModcallLog(l_area_name);
+    const QString l_area_name = m_parts.world->areaById(areaId())->name();
+    m_parts.log->log({.type = log_type::Modcall,
+                      .area = l_area_name,
+                      .char_name = character() + " " + characterName(),
+                      .ooc_name = name(),
+                      .ipid = session_ipid,
+                      .client_id = QString::number(clientId())});
+    if (m_parts.settings->loggingMode() == QStringLiteral("modcall")) {
+        m_parts.text_log->writeReport(QStringLiteral("modcall"), l_area_name, m_parts.log->recent(l_area_name));
+    }
 
     const akashi::ModcallEvent l_event{
         .client_session_id = clientId(),
@@ -1717,42 +1686,41 @@ void ClientSession::recordModcall(const QString &f_reason)
         .ooc_name = name(),
         .ipid = session_ipid,
         .reason = f_reason};
-    m_server->publishEvent(akashi::ModcallEvent::id, akashi::eventToMap(l_event), player()->id(), clientId());
+    m_parts.rules->publish(akashi::ModcallEvent::id, akashi::eventToMap(l_event), m_parts.services, player()->id(), clientId());
 }
 
 // The MA packet's kick door: resolves the target and phrases the reply;
 // the act itself is the server's kick verb.
 void ClientSession::kickPlayer(int f_client_id, const QString &f_reason)
 {
-    ClientSession *l_target = m_server->clientById(f_client_id);
+    ClientSession *l_target = m_parts.players->clientById(f_client_id);
     if (l_target == nullptr) {
         return;
     }
     QString l_moderator_name = "Moderator";
-    if (m_server->authType() == AuthType::ADVANCED) {
+    if (m_parts.settings->authType() == AuthType::ADVANCED) {
         l_moderator_name = moderator_name;
     }
 
-    const QList<ClientSession *> l_clients = m_server->clientsByIpid(l_target->ipid());
-    m_server->kickClients(l_clients, l_target->ipid(), f_reason, l_moderator_name);
-    sendServerMessage("Kicked " + QString::number(l_clients.size()) + " client(s) with ipid " + l_target->ipid() + " for reason: " + f_reason);
+    const int l_kicked = m_parts.moderation->kick(l_target->ipid(), f_reason, l_moderator_name);
+    sendServerMessage("Kicked " + QString::number(l_kicked) + " client(s) with ipid " + l_target->ipid() + " for reason: " + f_reason);
 }
 
 // The MA packet's ban door: minutes become seconds and the KB carries the
 // bare reason; the act itself is the server's ban verb.
 void ClientSession::banPlayer(int f_client_id, int f_duration, const QString &f_reason)
 {
-    ClientSession *l_target = m_server->clientById(f_client_id);
+    ClientSession *l_target = m_parts.players->clientById(f_client_id);
     if (l_target == nullptr) {
         return;
     }
     QString l_moderator_name = "Moderator";
-    if (m_server->authType() == AuthType::ADVANCED) {
+    if (m_parts.settings->authType() == AuthType::ADVANCED) {
         l_moderator_name = moderator_name;
     }
 
     const long long l_duration_secs = f_duration == -1 ? -2 : static_cast<long long>(f_duration) * 60;
-    const auto l_result = m_server->banPlayers(l_target->ipid(), l_duration_secs, f_reason, l_moderator_name, QStringLiteral("permanently"));
+    const auto l_result = m_parts.moderation->banPlayers(l_target->ipid(), l_duration_secs, f_reason, l_moderator_name, QStringLiteral("permanently"));
     if (!l_result.saved) {
         sendServerMessage("The ban could not be saved, so they can come back. The server log says why.");
         return;
@@ -1762,7 +1730,7 @@ void ClientSession::banPlayer(int f_client_id, int f_duration, const QString &f_
 
 void ClientSession::sendEvidenceList(akashi::Area *area) const
 {
-    const QVector<ClientSession *> l_clients = m_server->clients();
+    const QVector<ClientSession *> l_clients = m_parts.players->clients();
     for (ClientSession *l_client : l_clients) {
         if (l_client->areaId() == areaId())
             l_client->updateEvidenceList(area);
@@ -1807,7 +1775,7 @@ void ClientSession::updateJudgeLog(akashi::Area *area, ClientSession *client, QS
 // exactly the bytes the prompt has always sent.
 void ClientSession::loginAttempt(QString message)
 {
-    const QString l_system_id = m_server->activeAuthSystemId();
+    const QString l_system_id = m_parts.authenticators->activeId();
     if (l_system_id == QStringLiteral("username")) {
         const QStringList l_login = message.split(" ");
         if (l_login.size() < 2) {
@@ -1832,19 +1800,24 @@ void ClientSession::authenticate(const QStringList &f_args)
         return;
     }
 
-    akashi::AuthThrottle *l_throttle = m_server->authThrottle();
+    akashi::AuthThrottle *l_throttle = m_parts.auth_throttle;
     if (l_throttle->isLockedOut(session_ipid)) {
         sendServerMessage("Too many failed login attempts. Try again in " + QString::number(l_throttle->remainingLockoutSeconds(session_ipid)) + " seconds.");
         return;
     }
 
     const akashi::AuthRequest l_request{clientId(), session_ipid, f_args};
-    m_server->authenticatorRegistry()->authenticate(l_request, std::bind_front(&ServerContext::deliverAuthOutcome, m_server, QPointer<ClientSession>(this)));
+    m_parts.authenticators->authenticate(l_request, [l_session = QPointer<ClientSession>(this)](const AuthOutcome &f_outcome) {
+        // The answer can take a while, and they may be gone by then.
+        if (l_session) {
+            l_session->onAuthOutcome(f_outcome);
+        }
+    });
 }
 
 void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
 {
-    akashi::AuthThrottle *l_throttle = m_server->authThrottle();
+    akashi::AuthThrottle *l_throttle = m_parts.auth_throttle;
     switch (f_outcome.kind) {
     case akashi::AuthOutcome::Kind::Granted:
         authenticated = true;
@@ -1875,18 +1848,18 @@ void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
 
     // The login log falls back to "Moderator" when the system names
     // nobody, which is how the simple system has always logged.
-    m_server->logService()->log({.type = log_type::Login,
-                                 .area = m_server->areaById(areaId())->name(),
-                                 .char_name = character() + " " + characterName(),
-                                 .ooc_name = name(),
-                                 .ipid = session_ipid,
-                                 .moderator = f_outcome.moderator_name.isEmpty() ? QStringLiteral("Moderator") : f_outcome.moderator_name,
-                                 .success = authenticated});
+    m_parts.log->log({.type = log_type::Login,
+                      .area = m_parts.world->areaById(areaId())->name(),
+                      .char_name = character() + " " + characterName(),
+                      .ooc_name = name(),
+                      .ipid = session_ipid,
+                      .moderator = f_outcome.moderator_name.isEmpty() ? QStringLiteral("Moderator") : f_outcome.moderator_name,
+                      .success = authenticated});
 }
 
 QString ClientSession::activeAuthSystemId() const
 {
-    return m_server ? m_server->activeAuthSystemId() : QString();
+    return m_parts.authenticators ? m_parts.authenticators->activeId() : QString();
 }
 
 } // namespace akashi

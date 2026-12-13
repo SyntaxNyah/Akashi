@@ -1,5 +1,10 @@
 #include "core/command_service.h"
 
+#include "akashi/command_context.h"
+#include "core/client_session.h"
+
+#include <QPointer>
+
 #include <algorithm>
 #include <utility>
 
@@ -13,6 +18,35 @@ QString CommandService::serviceId() const
 ServiceVersion CommandService::serviceVersion() const
 {
     return {1, 0, 0};
+}
+
+void CommandService::runFor(ClientSession &f_caller, const QString &f_command, const QStringList &f_arguments) const
+{
+    runFrom(f_caller, f_command, f_arguments, shadowsOf(f_command));
+}
+
+void CommandService::runFrom(ClientSession &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const
+{
+    CommandContext l_context(&f_caller, m_server, f_arguments, f_command);
+    if (f_shadows.isEmpty()) {
+        run(l_context);
+        return;
+    }
+
+    // Checked in front of every function, so one that hands on other arguments
+    // cannot get around the permissions or the checks.
+    const Prepared l_prepared = prepare(l_context);
+    if (l_prepared.problem != Problem::None) {
+        l_context.reply(l_prepared.message);
+        return;
+    }
+    const CommandShadow l_shadow = f_shadows.takeFirst();
+    l_shadow.shadow(l_context, [this, l_caller = QPointer(&f_caller), f_command, f_shadows](const QStringList &f_rewritten) {
+        // A plugin can go on later, when they may have left.
+        if (l_caller) {
+            runFrom(*l_caller, f_command, f_rewritten, f_shadows);
+        }
+    });
 }
 
 bool CommandService::shadowCommand(const QString &f_command_name, int f_priority, CommandShadowFn f_shadow,

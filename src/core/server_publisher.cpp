@@ -1,6 +1,7 @@
 #include "core/server_publisher.h"
 
 #include "akashi/logging_categories.h"
+#include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "shared/files.h"
 
@@ -18,11 +19,11 @@ const int TIMEOUT = 1000 * 60 * 4;
 // A stalled post must fail instead of lingering until the next publish.
 const int TRANSFER_TIMEOUT = 1000 * 30;
 
-ServerPublisher::ServerPublisher(int port, int *player_count, ServerSettings *f_settings, QObject *parent) :
+ServerPublisher::ServerPublisher(int port, const akashi::PlayerDirectory *f_players, ServerSettings *f_settings, QObject *parent) :
     QObject(parent),
     m_manager{new QNetworkAccessManager(this)},
     timeout_timer(new QTimer(this)),
-    m_players(player_count),
+    m_players(f_players),
     m_port{port},
     m_settings(f_settings)
 {
@@ -57,7 +58,7 @@ void ServerPublisher::publishServer()
         }
         serverinfo["port"] = m_port;
         serverinfo["ws_port"] = m_settings->cloudflare_enabled() ? WS_REVERSE_PROXY : m_port;
-        serverinfo["players"] = *m_players;
+        serverinfo["players"] = m_players->joinedCount();
         serverinfo["name"] = m_settings->server_name();
         serverinfo["description"] = m_settings->server_description();
 

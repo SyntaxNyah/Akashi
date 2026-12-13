@@ -4,8 +4,11 @@
 #include "akashi/command_spec.h"
 #include "akashi/event.h"
 #include "akashi/permissions.h"
+#include "core/broadcaster.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
+#include "core/moderation_service.h"
+#include "core/ooc_chat.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
@@ -20,21 +23,18 @@
 
 namespace akashi::commands {
 
-// Announce a message that left the sender's area outside the placed ic/ooc
-// events - global chat, adverts, PMs, the CM area-broadcasts. The placeless
-// global_message_sent event lets observers like the automated moderator
-// count it toward the same flood and repeat windows as ordinary chat.
-static void announceGlobalMessage(CommandContext &f_context, const QString &f_channel, const QString &f_message)
+static void say(CommandContext &f_context, const OocMessage &f_message, int f_area_id)
 {
-    akashi::GlobalMessageEvent l_event;
-    l_event.client_session_id = f_context.clientId();
-    l_event.ipid = f_context.ipid();
-    l_event.char_name = f_context.character();
-    l_event.ooc_name = f_context.name();
-    l_event.channel = f_channel;
-    l_event.message = f_message;
-    f_context.server()->publishEvent(akashi::GlobalMessageEvent::id, akashi::eventToMap(l_event),
-                                     l_event.player_state_id, l_event.client_session_id);
+    const Actor l_actor = f_context.server()->clientById(f_context.clientId())->actor();
+    const Outcome l_outcome = f_context.server()->oocChat()->say(l_actor, f_area_id, f_message);
+    if (!l_outcome.text.isEmpty()) {
+        f_context.reply(l_outcome.text);
+    }
+}
+
+static void say(CommandContext &f_context, ooc::Channel f_channel)
+{
+    say(f_context, {.message = f_context.arguments().join(" "), .channel = f_channel}, f_context.areaId());
 }
 
 void cmdPos(CommandContext &f_context)
@@ -80,21 +80,12 @@ void cmdForcePos(CommandContext &f_context)
 
 void cmdG(CommandContext &f_context)
 {
-    QString l_sender_name = f_context.name();
-    QString l_sender_area = f_context.areaName();
-    QString l_sender_message = f_context.arguments().join(" ");
-    const akashi::Packet l_mod_packet = ao2::ChatToClient{.name = "[G][" + f_context.ipid() + "][" + l_sender_area + "]" + l_sender_name, .message = l_sender_message}.write();
-    const akashi::Packet l_user_packet = ao2::ChatToClient{.name = "[G][" + l_sender_area + "]" + l_sender_name, .message = l_sender_message}.write();
-    f_context.server()->broadcast(l_user_packet, l_mod_packet, ServerContext::TARGET_TYPE::AUTHENTICATED);
-    announceGlobalMessage(f_context, QStringLiteral("global"), l_sender_message);
+    say(f_context, ooc::Channel::Global);
 }
 
 void cmdNeed(CommandContext &f_context)
 {
-    QString l_sender_area = f_context.areaName();
-    QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(ao2::ChatToClient{.name = f_context.server()->serverNickname(), .message = "=== Advert ===\n[" + l_sender_area + "] needs " + l_sender_message + "."}.write(), ServerContext::TARGET_TYPE::ADVERT);
-    announceGlobalMessage(f_context, QStringLiteral("advert"), l_sender_message);
+    say(f_context, ooc::Channel::Advert);
 }
 
 void cmdSwitch(CommandContext &f_context)
@@ -149,19 +140,9 @@ void cmdToggleGlobal(CommandContext &f_context)
 
 void cmdPM(CommandContext &f_context)
 {
-    akashi::ClientSession *l_target_client = targetClient(f_context);
-    if (l_target_client == nullptr) {
-        return;
+    if (const akashi::ClientSession *l_target = targetClient(f_context)) {
+        say(f_context, {.message = f_context.arguments().mid(1).join(" "), .channel = ooc::Channel::Pm, .to = l_target->clientId()}, f_context.areaId());
     }
-    if (l_target_client->isPmMuted()) {
-        f_context.reply("That user is not recieving PMs.");
-        return;
-    }
-    QStringList l_rest = f_context.arguments().mid(1);
-    QString l_message = l_rest.join(" ");
-    l_target_client->sendServerMessage("Message from " + f_context.name() + " (" + QString::number(f_context.clientId()) + "): " + l_message);
-    f_context.reply("PM sent to " + QString::number(l_target_client->clientId()) + ". Message: " + l_message);
-    announceGlobalMessage(f_context, QStringLiteral("pm"), l_message);
 }
 
 void cmdAnnounce(CommandContext &f_context)
@@ -171,24 +152,17 @@ void cmdAnnounce(CommandContext &f_context)
 
 void cmdM(CommandContext &f_context)
 {
-    QString l_sender_name = f_context.name();
-    QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(ao2::ChatToClient{.name = "[M]" + l_sender_name, .message = l_sender_message}.write(), ServerContext::TARGET_TYPE::MODCHAT);
+    say(f_context, ooc::Channel::Moderators);
 }
 
 void cmdGM(CommandContext &f_context)
 {
-    QString l_sender_name = f_context.name();
-    QString l_sender_area = f_context.areaName();
-    QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(ao2::ChatToClient{.name = "[G][" + l_sender_area + "]" + "[" + l_sender_name + "][M]", .message = l_sender_message}.write(), ServerContext::TARGET_TYPE::MODCHAT);
+    say(f_context, ooc::Channel::GlobalModerator);
 }
 
 void cmdLM(CommandContext &f_context)
 {
-    QString l_sender_name = f_context.name();
-    QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(ao2::ChatToClient{.name = "[" + l_sender_name + "][M]", .message = l_sender_message}.write(), f_context.areaId());
+    say(f_context, ooc::Channel::AreaModerator);
 }
 
 void cmdGimp(CommandContext &f_context)
@@ -323,14 +297,14 @@ void cmdCharCurse(CommandContext &f_context)
                                     ? f_context.moderatorName()
                                     : QStringLiteral("moderator");
     akashi::ClientSession *l_issuer = f_context.server()->clientById(f_context.clientId());
-    const QList<akashi::ClientSession *> l_affected = f_context.server()->applySanction(
+    const QList<akashi::ClientSession *> l_affected = f_context.server()->moderation()->applySanction(
         l_target->ipid(), l_target->hwid(), sanction::charcurse, l_moderator, std::nullopt, l_char_names.join(","),
         l_issuer == l_target ? nullptr : l_issuer);
 
     // The refresh shows each cursed window its narrowed character list; a
     // window caught outside the list goes back to the select screen.
     for (akashi::ClientSession *l_session : l_affected) {
-        f_context.server()->updateCharsTaken(f_context.server()->areaById(l_session->areaId()));
+        f_context.server()->broadcaster()->takenCharacters(*f_context.server()->areaById(l_session->areaId()));
         if (!l_session->charCurseList().contains(f_context.server()->characterId(l_session->character()))) {
             l_session->takeCharacter(-1, true);
         }
@@ -351,9 +325,9 @@ void cmdUnCharCurse(CommandContext &f_context)
         f_context.reply("That player is not charcursed!");
         return;
     }
-    const QList<akashi::ClientSession *> l_affected = f_context.server()->removeSanction(l_target->ipid(), sanction::charcurse);
+    const QList<akashi::ClientSession *> l_affected = f_context.server()->moderation()->removeSanction(l_target->ipid(), sanction::charcurse);
     for (akashi::ClientSession *l_session : l_affected) {
-        f_context.server()->updateCharsTaken(f_context.server()->areaById(l_session->areaId()));
+        f_context.server()->broadcaster()->takenCharacters(*f_context.server()->areaById(l_session->areaId()));
     }
     f_context.reply("Uncharcursed player.");
     l_target->sendServerMessage("You were uncharcursed.");
@@ -381,38 +355,17 @@ void cmdA(CommandContext &f_context)
         f_context.reply("This does not look like a valid AreaID.");
         return;
     }
-    // areaById() returns nullptr for any id outside the range, so an
-    // out-of-range (or negative) id would crash on the owners() call below.
     if (l_area_id < 0 || l_area_id >= f_context.server()->areaCount()) {
         f_context.reply("This does not look like a valid AreaID.");
         return;
     }
 
-    akashi::Area *l_area = f_context.server()->areaById(l_area_id);
-    if (!l_area->owners().contains(f_context.clientId())) {
-        f_context.reply("You are not CM in that area.");
-        return;
-    }
-
-    QStringList l_argv = f_context.arguments();
-    l_argv.removeAt(0);
-    QString l_sender_name = f_context.name();
-    QString l_ooc_message = l_argv.join(" ");
-    f_context.server()->broadcast(ao2::ChatToClient{.name = "[CM]" + l_sender_name, .message = l_ooc_message}.write(), l_area_id);
-    announceGlobalMessage(f_context, QStringLiteral("cm"), l_ooc_message);
+    say(f_context, {.message = f_context.arguments().mid(1).join(" "), .channel = ooc::Channel::Cm}, l_area_id);
 }
 
 void cmdS(CommandContext &f_context)
 {
-    int l_all_areas = f_context.server()->areaCount() - 1;
-    QString l_sender_name = f_context.name();
-    QString l_ooc_message = f_context.arguments().join(" ");
-
-    for (int i = 0; i <= l_all_areas; i++) {
-        if (f_context.server()->areaById(i)->owners().contains(f_context.clientId()))
-            f_context.server()->broadcast(ao2::ChatToClient{.name = "[CM]" + l_sender_name, .message = l_ooc_message}.write(), i);
-    }
-    announceGlobalMessage(f_context, QStringLiteral("cm"), l_ooc_message);
+    say(f_context, ooc::Channel::OwnedAreas);
 }
 
 void cmdFirstPerson(CommandContext &f_context)

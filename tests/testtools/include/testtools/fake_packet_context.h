@@ -141,10 +141,10 @@ class FakeContext : public akashi::PacketContext
         calls.append("runCommand");
     }
 
-    void broadcastOoc(const QString &f_message) override
+    void sayOoc(const QString &f_message) override
     {
         ooc_broadcasts.append(f_message);
-        calls.append("broadcastOoc");
+        calls.append("sayOoc");
     }
 
     int evidenceCount() const override { return evidence_total; }

@@ -102,7 +102,7 @@ struct GlobalMessageEvent : Event
     QString ipid;
     QString char_name;
     QString ooc_name;
-    // Which command channel carried it: global, advert, pm or cm.
+    // Which command channel carried it: global, advert, pm, cm or ownedAreas.
     QString channel;
     QString message;
 };

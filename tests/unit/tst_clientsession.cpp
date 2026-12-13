@@ -33,7 +33,7 @@ class tst_ClientSession : public QObject
 void tst_ClientSession::writesThroughOpenConnection()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
 
     l_session.write(akashi::Packet("CT", {"server", "hello"}));
 
@@ -44,7 +44,7 @@ void tst_ClientSession::writesThroughOpenConnection()
 void tst_ClientSession::buffersWhileConnectionIsDown()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     l_connection->close();
 
     l_session.write(akashi::Packet("CT", {"server", "missed you"}));
@@ -56,7 +56,7 @@ void tst_ClientSession::buffersWhileConnectionIsDown()
 void tst_ClientSession::rebindReplaysPendingInOrder()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     l_connection->close();
 
     l_session.write(akashi::Packet("CT", {"server", "first"}));
@@ -74,7 +74,7 @@ void tst_ClientSession::rebindReplaysPendingInOrder()
 void tst_ClientSession::bufferIsBoundedAndRecordsOverflow()
 {
     FakeConnection *l_connection = new FakeConnection(false);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
 
     for (int i = 0; i < 600; i++) {
         l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
@@ -89,7 +89,7 @@ void tst_ClientSession::bufferIsBoundedAndRecordsOverflow()
 void tst_ClientSession::overflowBeginsExactlyBeyondTheLimit()
 {
     FakeConnection *l_connection = new FakeConnection(false);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
 
     // The 512th packet still fits without a drop.
     for (int i = 0; i < 512; i++) {
@@ -112,7 +112,7 @@ void tst_ClientSession::rebindClearsTheOverflowRecordOnce()
     // record must reset with it, so only the rebind after THIS overflow
     // speaks. A server-less session skips the message but keeps the reset.
     FakeConnection *l_connection = new FakeConnection(false);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
 
     for (int i = 0; i < 513; i++) {
         l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
@@ -128,7 +128,7 @@ void tst_ClientSession::rebindClearsTheOverflowRecordOnce()
 void tst_ClientSession::rebindReplacesAndDeletesOldConnection()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     QSignalSpy l_destroyed(l_connection, &QObject::destroyed);
 
     FakeConnection *l_replacement = new FakeConnection(true);
@@ -147,7 +147,7 @@ void tst_ClientSession::rebindReplacesAndDeletesOldConnection()
 void tst_ClientSession::rebindToClosedConnectionKeepsThePending()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     l_connection->close();
 
     l_session.write(akashi::Packet("CT", {"server", "first"}));
@@ -171,7 +171,7 @@ void tst_ClientSession::rebindToClosedConnectionKeepsThePending()
 void tst_ClientSession::forwardsConnectionSignals()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     QSignalSpy l_packets(&l_session, &akashi::ClientSession::packetReceived);
     QSignalSpy l_closed(&l_session, &akashi::ClientSession::connectionClosed);
 
@@ -186,7 +186,7 @@ void tst_ClientSession::forwardsConnectionSignals()
 void tst_ClientSession::serverlessSessionForwardsANullPacketWithoutProcessing()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     QSignalSpy l_packets(&l_session, &akashi::ClientSession::packetReceived);
 
     // Text that cannot be read still arrives, as a null packet: the message
@@ -202,7 +202,7 @@ void tst_ClientSession::serverlessSessionForwardsANullPacketWithoutProcessing()
 void tst_ClientSession::addsOnePlayerAndEnforcesTheCap()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 4);
+    akashi::ClientSession l_session({}, l_connection, 4);
 
     // The default character exists, reuses the session id, and is active.
     QCOMPARE(l_session.players.size(), 1);
@@ -221,7 +221,7 @@ void tst_ClientSession::addsOnePlayerAndEnforcesTheCap()
 void tst_ClientSession::reportsTimeoutWhenNobodyReconnects()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     QSignalSpy l_timed_out(&l_session, &akashi::ClientSession::reconnectTimedOut);
 
     l_connection->lose();
@@ -234,7 +234,7 @@ void tst_ClientSession::reportsTimeoutWhenNobodyReconnects()
 void tst_ClientSession::aNewConnectionCancelsTheWait()
 {
     FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    akashi::ClientSession l_session({}, l_connection, 1);
     QSignalSpy l_timed_out(&l_session, &akashi::ClientSession::reconnectTimedOut);
 
     l_connection->lose();

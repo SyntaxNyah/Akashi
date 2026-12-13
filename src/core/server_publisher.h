@@ -11,6 +11,10 @@ class QNetworkReply;
 class QTimer;
 class ServerSettings;
 
+namespace akashi {
+class PlayerDirectory;
+}
+
 /**
  * @brief Represents the ServerPublisher of the server. Sends current server information to the serverlist.
  */
@@ -19,7 +23,7 @@ class AKASHI_CORE_EXPORT ServerPublisher : public QObject
     Q_OBJECT
 
   public:
-    explicit ServerPublisher(int port, int *player_count, ServerSettings *f_settings, QObject *parent = nullptr);
+    explicit ServerPublisher(int port, const akashi::PlayerDirectory *f_players, ServerSettings *f_settings, QObject *parent = nullptr);
     virtual ~ServerPublisher() = default;
 
   public Q_SLOTS:
@@ -50,10 +54,7 @@ class AKASHI_CORE_EXPORT ServerPublisher : public QObject
      */
     QTimer *timeout_timer;
 
-    /**
-     * @brief The current amount of players on the server.
-     */
-    int *m_players;
+    const akashi::PlayerDirectory *m_players;
 
     /**
      * @brief The WS port of the server.

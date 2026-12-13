@@ -5,6 +5,7 @@
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
+#include "core/moderation_service.h"
 #include "core/permission_registry.h"
 #include "core/scheduler.h"
 #include "core/server_context.h"
@@ -89,7 +90,7 @@ void cmdBan(CommandContext &f_context)
     }
 
     const QString l_ipid = f_context.argument(0);
-    const auto l_result = f_context.server()->banPlayers(
+    const auto l_result = f_context.server()->moderation()->banPlayers(
         l_ipid, *l_duration_seconds, l_args_str, l_moderator, QStringLiteral("Permanently."),
         [&l_args_str](int f_ban_id, const QString &f_until) {
             return l_args_str + "\nID: " + QString::number(f_ban_id) + "\nUntil: " + f_until;
@@ -123,7 +124,7 @@ void cmdKick(CommandContext &f_context)
     const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("Moderator");
-    f_context.server()->kickClients(l_targets, l_target_ipid, l_reason, l_moderator);
+    f_context.server()->moderation()->kickClients(l_targets, l_target_ipid, l_reason, l_moderator);
     f_context.reply("Kicked " + QString::number(l_targets.size()) + " client(s) with ipid " + l_target_ipid + " for reason: " + l_reason);
 }
 
@@ -474,7 +475,7 @@ void cmdLiftSanction(CommandContext &f_context)
         f_context.reply("No stored \"" + l_sanction + "\" sanction for that IPID.");
         return;
     }
-    f_context.server()->removeSanction(l_ipid, l_sanction);
+    f_context.server()->moderation()->removeSanction(l_ipid, l_sanction);
     f_context.reply("Lifted \"" + l_sanction + "\" from " + l_ipid + ".");
 }
 
@@ -523,7 +524,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
     if (f_target.clientId() != f_context.clientId()) {
         l_exempt = f_context.server()->clientById(f_context.clientId());
     }
-    f_context.server()->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
+    f_context.server()->moderation()->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
     if (l_until.has_value()) {
         f_context.reply("The sanction lifts itself " + l_until->toString("yyyy-MM-dd hh:mm") + ".");
     }
@@ -532,7 +533,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
 
 void liftSanction(CommandContext &f_context, TargetPlayer &f_target, const QString &f_sanction_id)
 {
-    f_context.server()->removeSanction(f_target.ipid(), f_sanction_id);
+    f_context.server()->moderation()->removeSanction(f_target.ipid(), f_sanction_id);
 }
 
 akashi::ClientSession *targetClient(CommandContext &f_context, int f_argument_index)
@@ -675,7 +676,7 @@ void cmdKickUid(CommandContext &f_context)
         const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
                                         ? f_context.moderatorName()
                                         : QStringLiteral("Moderator");
-        f_context.server()->kickClients({f_context.server()->clientById(l_target->clientId())}, l_target->ipid(), l_reason, l_moderator);
+        f_context.server()->moderation()->kickClients({f_context.server()->clientById(l_target->clientId())}, l_target->ipid(), l_reason, l_moderator);
         f_context.reply("Kicked client with UID " + f_context.argument(0) + " for reason: " + l_reason);
     }
 }

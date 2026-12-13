@@ -105,7 +105,7 @@ ClientSession *tst_ScriptFunctions::join()
 {
     const auto l_players = m_server->services()->resolve<PlayerDirectory>(QStringLiteral("akashi.players"));
     const int l_id = l_players->takeId();
-    auto *l_client = new ClientSession(m_server.get(), new FakeConnection, l_id);
+    auto *l_client = new ClientSession(m_server->parts(), new FakeConnection, l_id);
     l_client->calculateIpid();
     l_players->addClient(l_id, l_client);
     return l_client;

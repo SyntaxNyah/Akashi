@@ -80,6 +80,13 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     QVector<akashi::ClientSession *> clients() const;
 
     int clientCount() const;
+    // Only those who finished joining.
+    int joinedCount() const;
+
+    QList<akashi::ClientSession *> clientsByIpid(const QString &f_ipid) const;
+    QList<akashi::ClientSession *> clientsByHwid(const QString &f_hwid) const;
+    // Every client of one person, who has this address or this hardware id.
+    QList<akashi::ClientSession *> clientsOfPerson(const QString &f_ipid, const QString &f_hwid) const;
 
     // How many connected clients share the given IP - an O(1) tally kept
     // as clients are added and removed, so the multiclient-limit check no

@@ -4,6 +4,7 @@
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
+#include "core/broadcaster.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/server_context.h"
@@ -143,7 +144,7 @@ void cmdExamine(CommandContext &f_context)
             l_recorder->restart();
             f_context.server()->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony2"), .variant = QStringLiteral("0")}.write(), f_context.areaId());
             // The title replays through the server's IC broadcast.
-            f_context.server()->broadcastIc(l_recorder->statementAt(0)->playbackFields(), f_context.areaId());
+            f_context.server()->broadcaster()->icToArea(l_recorder->statementAt(0)->playbackFields(), f_context.areaId());
             return;
         }
     }

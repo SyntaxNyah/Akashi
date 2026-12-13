@@ -14,6 +14,7 @@ set(UNIT_TESTS
     handshake
     chat
     clientsession
+    ooc_chat
     session_stage
     ic
     area_music

@@ -4,6 +4,7 @@
 #include "settings/settings.h"
 
 #include <QTime>
+#include <QUrl>
 
 // The two ways a moderator can log in: one shared modpass, or per-user
 // accounts in the database. The typed view of the auth setting below.
@@ -19,6 +20,12 @@ class AKASHI_CORE_EXPORT ServerSettings : public akashi::Settings
   public:
     explicit ServerSettings(akashi::ConfigStore *f_store) :
         Settings(f_store, "config") {}
+
+    // The name the server talks under.
+    QString nickname() const { return server_nickname().isEmpty() ? server_name() : server_nickname(); }
+    QUrl assetUrl() const { return QUrl(asset_url()); }
+    AuthType authType() const { return auth().compare(QLatin1String("advanced"), Qt::CaseInsensitive) == 0 ? AuthType::ADVANCED : AuthType::SIMPLE; }
+    QString loggingMode() const { return logging().toLower(); }
 
     akashi::Setting<QString> bind_ip{this, "Options/bind_ip", "all", "The IP address to listen on, or all for every address."};
     akashi::Setting<int> port{this, "Options/port", 27016, "The port to listen for incoming connections on.", akashi::inRange(1, 65535)};

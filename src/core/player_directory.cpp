@@ -106,6 +106,40 @@ void PlayerDirectory::removeClient(int f_id)
     }
 }
 
+int PlayerDirectory::joinedCount() const
+{
+    return static_cast<int>(std::count_if(m_clients.begin(), m_clients.end(), [](const ClientSession *f_client) { return f_client->isJoined(); }));
+}
+
+QList<ClientSession *> PlayerDirectory::clientsByIpid(const QString &f_ipid) const
+{
+    QList<ClientSession *> l_found;
+    std::copy_if(m_clients.begin(), m_clients.end(), std::back_inserter(l_found), [&](const ClientSession *f_client) { return f_client->ipid() == f_ipid; });
+    return l_found;
+}
+
+QList<ClientSession *> PlayerDirectory::clientsByHwid(const QString &f_hwid) const
+{
+    QList<ClientSession *> l_found;
+    std::copy_if(m_clients.begin(), m_clients.end(), std::back_inserter(l_found), [&](const ClientSession *f_client) { return f_client->hwid() == f_hwid; });
+    return l_found;
+}
+
+QList<ClientSession *> PlayerDirectory::clientsOfPerson(const QString &f_ipid, const QString &f_hwid) const
+{
+    QList<ClientSession *> l_found = clientsByIpid(f_ipid);
+    if (f_hwid.isEmpty()) {
+        return l_found;
+    }
+    const QList<ClientSession *> l_same_hwid = clientsByHwid(f_hwid);
+    for (ClientSession *l_client : l_same_hwid) {
+        if (!l_found.contains(l_client)) {
+            l_found.append(l_client);
+        }
+    }
+    return l_found;
+}
+
 int PlayerDirectory::sameIpCount(const QHostAddress &f_ip) const
 {
     return m_ip_counts.value(ipKey(f_ip));

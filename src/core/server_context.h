@@ -18,10 +18,12 @@
 #pragma once
 
 #include "akashi_core_export.h"
+#include "core/character_list.h"
 #include "core/exit_code.h"
 #include "core/mmdb_reader.h"
 #include "core/player_directory.h"
 #include "core/player_state_observer.h"
+#include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "protocol/packet.h"
 #include "world/floodguard.h"
@@ -69,7 +71,10 @@ class DiscordHook;
 class PacketService;
 class Actions;
 class Backgrounds;
+class Broadcaster;
+class CoreModerationService;
 class Music;
+class OocChat;
 class RuleRegistry;
 class Scheduler;
 class TextFilterRegistry;
@@ -119,17 +124,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     void shutdown();
 
     Stage stage() const;
-
-    /**
-     * @brief Enum to specifc different targets to send altered packets to a specific usergroup.
-     */
-    enum class TARGET_TYPE
-    {
-        AUTHENTICATED,
-        MODCHAT,
-        ADVERT
-    };
-    Q_ENUM(TARGET_TYPE)
 
     /**
      * @brief Returns a list of all clients currently in the server.
@@ -187,23 +181,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     int characterCount() const;
 
     /**
-     * @brief Get the available character by index.
-     *
-     * @param f_chr_id The index of the character.
-     *
-     * @return The character if it exist, otherwise an empty stirng.
-     */
-    QString characterById(int f_chr_id) const;
-
-    /**
-     * @brief Updates which characters are taken in the given area, and sends out an update packet to
-     * all clients present the area.
-     *
-     * @param area The area in which to update the list of characters.
-     */
-    void updateCharsTaken(akashi::Area *area);
-
-    /**
      * @brief Sends a packet to all clients in a given area.
      *
      * @param packet The packet to send to the clients.
@@ -214,55 +191,9 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      */
     void broadcast(const akashi::Packet &packet, int area_index);
 
-    /**
-     * @brief Sends one finished IC message to an area. The one place an
-     * outgoing MS packet is built.
-     *
-     * @param f_fields The classic positional MS fields.
-     *
-     * @param f_area_id The area whose clients receive the message.
-     *
-     * @param f_viewer_fields When set, resolves the fields each viewer
-     * sees (the hidden-CM evidence index remap); otherwise everyone gets
-     * f_fields.
-     */
-    void broadcastIc(const QStringList &f_fields, int f_area_id, const std::function<QStringList(akashi::ClientSession *)> &f_viewer_fields = {});
-
-    /**
-     * @brief The kick verb: every listed client is told the reason with a
-     * KK packet and dropped, and one log entry records the act. The doors
-     * (/kick, /kick_uid and the MA packet) resolve their targets and
-     * phrase their own replies.
-     */
-    void kickClients(const QList<akashi::ClientSession *> &f_targets, const QString &f_target_ipid, const QString &f_reason, const QString &f_moderator);
-
     // Drops what is left of earlier connections of the same person, the same
     // address and hardware id, that only wait for a reconnect.
     void removeWaitingSessions(const akashi::ClientSession *f_returning);
-
-    struct BanResult
-    {
-        int ban_id = -1;
-        int clients_kicked = 0;
-        // False when a ban could not be stored, so the person can come back.
-        bool saved = true;
-    };
-
-    /**
-     * @brief The ban verb: writes one ban row per distinct hardware id
-     * among the online clients with the IPID (or a bare row when nobody
-     * is online), sends each client the door's KB notice, logs once and
-     * publishes the one BanIssuedEvent.
-     *
-     * @param f_duration_secs Ban length in seconds; -2 is permanent.
-     *
-     * @param f_perma_text The door's own spelling of "forever" for the
-     * log, the event and the notice.
-     *
-     * @param f_notice Builds the KB text from the ban id and the until
-     * text; empty means the bare reason.
-     */
-    BanResult banPlayers(const QString &f_ipid, long long f_duration_secs, const QString &f_reason, const QString &f_moderator, const QString &f_perma_text, const std::function<QString(int f_ban_id, const QString &f_until)> &f_notice = {});
 
     /**
      * @brief Sends a packet to all clients in the server.
@@ -270,26 +201,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @param packet The packet to send to the clients.
      */
     void broadcast(const akashi::Packet &packet);
-
-    /**
-     * @brief Sends a packet to a specific usergroup..
-     *
-     * @param The packet to send to the clients.
-     *
-     * @param ENUM to determine the targets of the altered packet.
-     */
-    void broadcast(const akashi::Packet &packet, TARGET_TYPE target);
-
-    /**
-     * @brief Sends a packet to clients, sends an altered packet to a specific usergroup.
-     *
-     * @param The packet to send to the clients.
-     *
-     * @param The altered packet to send to the other clients.
-     *
-     * @param ENUM to determine the targets of the altered packet.
-     */
-    void broadcast(const akashi::Packet &packet, const akashi::Packet &other_packet, enum TARGET_TYPE target);
 
     /**
      * @brief Sends a packet to a single client.
@@ -349,8 +260,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * -1 for actor-less facts like config reloads.
      */
     void publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_player_state_id = -1, int f_client_session_id = -1);
-
-    void flushModcallLog(const QString &f_area_name);
 
     /**
      * @brief The names of the areas on the server.
@@ -505,13 +414,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     QStringList musicList() const;
 
     /**
-     * @brief Returns the available backgrounds on the server.
-     *
-     * @return A list of backgrounds.
-     */
-    QStringList backgrounds() const;
-
-    /**
      * @brief Returns a pointer to a database manager.
      *
      * @return A pointer to a database manager.
@@ -524,11 +426,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::ServiceRegistry *services() const;
 
     /**
-     * @brief Returns the packet pipeline with its handlers and codecs.
-     */
-    std::shared_ptr<akashi::PacketService> packets() const;
-
-    /**
      * @brief Returns a pointer to ACL role handler.
      */
     akashi::AclRolesHandler *aclRolesHandler() const;
@@ -538,33 +435,10 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      */
     QTimer *timer = nullptr;
 
-    QList<bool> cursedCharsTaken(akashi::ClientSession *client, const QList<bool> &chars_taken) const;
-
-    /**
-     * @brief Returns whatever a game message may be broadcasted or not.
-     *
-     * @return True if expired; false otherwise.
-     */
-    bool isMessageAllowed() const;
-
-    /**
-     * @brief Starts a global timer that determines whatever a game message may be broadcasted or not.
-     *
-     * @param f_duration The duration of the message floodguard timer.
-     */
-    void startMessageFloodguard(int f_duration);
-
     /**
      * @brief Attempts to parse a IPv6 mapped IPv4 to an IPv4.
      */
     QHostAddress parseToIPv4(QHostAddress f_remote_ip) const;
-
-    /**
-     * @brief Returns a raw-pointer of the curr
-     */
-    PlayerStateObserver *playerStateObserver();
-
-    akashi::ArupBroadcaster *arupBroadcaster() const;
 
     akashi::ConsoleMenu *consoleMenu() const;
 
@@ -576,80 +450,36 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
     // Everything that happens in an area goes through this.
     akashi::Actions *actions() const { return m_actions; }
+    // What a connection works with.
+    akashi::ServerParts parts();
+    akashi::CoreModerationService *moderation() const;
+    akashi::Broadcaster *broadcaster() const;
     akashi::Music *music() const { return m_music.get(); }
+    akashi::OocChat *oocChat() const { return m_ooc_chat.get(); }
     akashi::Backgrounds *backgroundChanges() const { return m_background_changes.get(); }
 
     akashi::RuleRegistry *ruleRegistry() const;
 
     akashi::World *world() const;
 
-    akashi::AuthThrottle *authThrottle() const;
-
-    akashi::AuthenticatorRegistry *authenticatorRegistry();
-
     // The single authentication system resolved at launch, and its id.
     // Read-only for the server's whole life: /reload never changes it.
     QString activeAuthSystemId() const;
-
-    // Hands an authentication outcome to the session that asked, if it
-    // still exists. Client ids get reused, so delivery goes through the
-    // QPointer and never through an id lookup.
-    void deliverAuthOutcome(QPointer<akashi::ClientSession> f_session, const akashi::AuthOutcome &f_outcome);
 
     akashi::ConfigStore *configStore() const;
     ServerSettings *serverSettings() const;
     QString configPath(const QString &f_file) const;
     QString serverNickname() const;
-    QUrl assetUrl() const;
     AuthType authType() const;
     QString loggingMode() const;
 
     void setMotd(const QString &f_motd);
 
     QStringList gimpList() const;
-    QStringList cdnList() const;
     QString randomPraise() const;
     QString randomReprimand() const;
     QStringList magic8BallAnswers() const;
     QStringList diceFaces(const QString &f_name) const;
-
-    /**
-     * @brief The one door for placing a sanction: stores the row (no
-     * lift moment means it holds until lifted by hand), arms or cancels
-     * the scheduled lift, and flags every online session the person owns
-     * by IPID or HWID - so neither a reconnect nor a second window
-     * shakes it off.
-     *
-     * @param f_data Sanction-specific payload, for example the charcurse
-     * character list.
-     * @param f_exempt A session the identity fan-out skips: the issuing
-     * moderator's own, so sharing an IP or machine with the target never
-     * sweeps the issuer into their own sanction.
-     * @return The online sessions the sanction landed on.
-     */
-    QList<akashi::ClientSession *> applySanction(const QString &f_ipid, const QString &f_hwid, const QString &f_sanction, const QString &f_moderator, const std::optional<QDateTime> &f_until, const QString &f_data = QString(), akashi::ClientSession *f_exempt = nullptr);
-
-    /**
-     * @brief The matching lift: the stored row, the pending lift and the
-     * session flags of everyone the row covers all clear.
-     *
-     * @return The online sessions the sanction was lifted from.
-     */
-    QList<akashi::ClientSession *> removeSanction(const QString &f_ipid, const QString &f_sanction);
-
-    /**
-     * @brief Applies a timed sanction by IPID alone - the moderation
-     * service seam. The HWID is filled in from an online session with
-     * that IPID when one exists.
-     */
-    void applyTimedSanction(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until, const QString &f_moderator);
-
-    /**
-     * @brief Applies the stored sanctions matching a connecting client's
-     * IPID and HWID. Runs at connect and again once the client announces
-     * its hardware id, so both identifiers are checked before it can act.
-     */
-    void applyStoredSanctions(akashi::ClientSession *f_client);
 
   public Q_SLOTS:
     /**
@@ -673,13 +503,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     void onConnected(akashi::Connection *f_connection);
 
   Q_SIGNALS:
-
-    /**
-     * @brief This signal is emitted whenever the current player count has changed.
-     *
-     * @param f_current_player The player count at the time the signal was emitted.
-     */
-    void playerCountUpdated(int f_current_players);
 
     void stageChanged(ServerContext::Stage f_stage);
 
@@ -723,37 +546,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     void showRecentBans();
     void showStoredSanctions();
     void showDatabaseOverview();
-
-    /**
-     * @brief Arms a lift job for every stored timed sanction at boot;
-     * overdue ones fire on the first tick and clean their rows up.
-     * Untimed rows have no lift to arm.
-     */
-    void armStoredSanctions();
-    void clearSanctionOnSession(akashi::ClientSession *f_client, const QString &f_sanction);
-
-    /**
-     * @brief Schedules the lift moment of a stored sanction.
-     */
-    void scheduleSanctionLift(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until);
-
-    /**
-     * @brief Drops a sanction's row and session flags once its moment
-     * passes; the scheduler runs it bound to the ipid and sanction.
-     */
-    void liftSanction(const QString &f_ipid, const QString &f_sanction);
-
-    /**
-     * @brief Sets one sanction's session state: the flag, and for
-     * charcurse the character list carried in the payload.
-     */
-    void applySanctionToSession(akashi::ClientSession *f_client, const QString &f_sanction, const QString &f_data);
-
-    /**
-     * @brief Every online session the person owns, matched by IPID or
-     * HWID, without duplicates.
-     */
-    QList<akashi::ClientSession *> sessionsForIdentity(const QString &f_ipid, const QString &f_hwid) const;
 
     /**
      * @brief Opens the receiver and assembles everything that needs a
@@ -833,25 +625,18 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::Actions *m_actions = nullptr;
     std::unique_ptr<akashi::Music> m_music;
     std::unique_ptr<akashi::Backgrounds> m_background_changes;
+    std::unique_ptr<akashi::OocChat> m_ooc_chat;
+    std::unique_ptr<akashi::Broadcaster> m_broadcaster;
+    std::shared_ptr<akashi::CoreModerationService> m_moderation;
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;
     akashi::AuthenticatorRegistry *m_authenticator_registry = nullptr;
 
     PlayerStateObserver m_player_state_observer;
 
     /**
-     * @brief The overall player count in the server.
-     */
-    int m_player_count = 0;
-
-    /**
      * @brief The characters available on the server to use.
      */
-    QStringList m_characters;
-
-    /**
-     * @brief The backgrounds on the server that may be used in areas.
-     */
-    QStringList m_backgrounds;
+    akashi::CharacterList m_characters;
 
     /**
      * @brief The banned IP ranges, parsed once at (re)load - the check runs on every connection.
@@ -977,16 +762,4 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @brief Drops a dying area from the area-update broadcaster.
      */
     void onAreaAboutToBeRemoved(akashi::Area *f_area);
-
-    /**
-     * @brief Increase the current player count by one.
-     */
-    void increasePlayerCount();
-
-    /**
-     * @brief Decrease the current player count based on the client id provided.
-     *
-     * @param f_client_id The client id of the client to check.
-     */
-    void decreasePlayerCount();
 };

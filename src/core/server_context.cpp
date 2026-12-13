@@ -26,6 +26,7 @@
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
 #include "core/backgrounds.h"
+#include "core/broadcaster.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
@@ -39,6 +40,7 @@
 #include "core/moderation_service.h"
 #include "core/music/music.h"
 #include "core/network_service.h"
+#include "core/ooc_chat.h"
 #include "core/permission_registry.h"
 #include "core/rule_actions.h"
 #include "core/scheduler.h"
@@ -244,7 +246,7 @@ ExitCode ServerContext::start()
         akashi::Schedule::fromDayWord(m_server_settings->backup_day(), m_server_settings->backup_time()),
         std::bind_front(&ServerContext::runDatabaseBackups, this));
     registerConsoleTasks();
-    armStoredSanctions();
+    m_moderation->armStoredSanctions();
     setStage(Stage::ContentLoaded);
 
     const QString l_plugin_dir = QDir(m_config_store->rootPath()).absoluteFilePath(QStringLiteral("../plugins"));
@@ -381,20 +383,8 @@ QString ServerContext::activeAuthSystemId() const
     return m_authenticator_registry->activeId();
 }
 
-void ServerContext::deliverAuthOutcome(QPointer<akashi::ClientSession> f_session, const akashi::AuthOutcome &f_outcome)
-{
-    // Client ids get reused; only the QPointer proves the session that
-    // asked is still the one answering the door.
-    if (!f_session) {
-        return;
-    }
-    f_session->onAuthOutcome(f_outcome);
-}
-
 void ServerContext::buildCore()
 {
-    m_player_count = 0;
-
     m_server_settings = new ServerSettings(m_config_store);
     m_areas_ini = m_config_store->settings("areas");
 
@@ -441,7 +431,7 @@ void ServerContext::buildCore()
     refreshCmPowers();
 
     m_permission_registry = new akashi::PermissionRegistry;
-    m_command_registry = new akashi::CommandService;
+    m_command_registry = new akashi::CommandService(this);
     // Before anything that uses them, plugins included.
     akashi::commands::registerArgumentTypes(*m_command_registry);
     m_rule_registry = new akashi::RuleRegistry;
@@ -507,10 +497,13 @@ void ServerContext::buildCore()
     m_services->registerService(std::shared_ptr<akashi::RuleRegistry>(m_rule_registry, [](auto *) {}));
     m_actions = new akashi::Actions(*m_world, m_player_directory, *m_rule_registry, *m_log_service, m_services);
     m_music = std::make_unique<akashi::Music>(*m_actions, *m_world);
-    m_background_changes = std::make_unique<akashi::Backgrounds>(*this);
+    m_background_changes = std::make_unique<akashi::Backgrounds>(*m_actions, *m_music, *m_config_store, *m_server_settings);
     m_services->registerService(std::shared_ptr<akashi::Actions>(m_actions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::AuthenticatorRegistry>(m_authenticator_registry, [](auto *) {}));
-    m_services->registerService(std::make_shared<akashi::CoreModerationService>(db_manager, this));
+    m_ooc_chat = std::make_unique<akashi::OocChat>(*m_actions, *m_world, m_player_directory, *m_server_settings);
+    m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
+    m_moderation = std::make_shared<akashi::CoreModerationService>(*db_manager, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
+    m_services->registerService(m_moderation);
 }
 
 std::optional<QString> ServerContext::applyWordFilter(const QString &f_text) const
@@ -669,169 +662,6 @@ void ServerContext::showDatabaseOverview()
     }
 }
 
-static QString sanctionJobId(const QString &f_ipid, const QString &f_sanction)
-{
-    return QStringLiteral("lift %1 %2").arg(f_sanction, f_ipid);
-}
-
-QList<akashi::ClientSession *> ServerContext::sessionsForIdentity(const QString &f_ipid, const QString &f_hwid) const
-{
-    QList<akashi::ClientSession *> l_sessions = clientsByIpid(f_ipid);
-    if (!f_hwid.isEmpty()) {
-        const QList<akashi::ClientSession *> l_by_hwid = clientsByHwid(f_hwid);
-        for (akashi::ClientSession *l_client : l_by_hwid) {
-            if (!l_sessions.contains(l_client)) {
-                l_sessions.append(l_client);
-            }
-        }
-    }
-    return l_sessions;
-}
-
-void ServerContext::applySanctionToSession(akashi::ClientSession *f_client, const QString &f_sanction, const QString &f_data)
-{
-    f_client->setSanction(f_sanction, true);
-    if (f_sanction == akashi::sanction::charcurse) {
-        // The payload carries character names; a name the roster no
-        // longer knows resolves to -1, which reads as "may go back to
-        // character select" rather than pinning the person to nothing.
-        f_client->clearCharCurse();
-        const QStringList l_names = f_data.split(QLatin1Char(','));
-        for (const QString &l_name : l_names) {
-            f_client->addCharCurse(characterId(l_name));
-        }
-    }
-}
-
-QList<akashi::ClientSession *> ServerContext::applySanction(const QString &f_ipid, const QString &f_hwid, const QString &f_sanction, const QString &f_moderator, const std::optional<QDateTime> &f_until, const QString &f_data, akashi::ClientSession *f_exempt)
-{
-    // An untimed sanction holds until lifted by hand: the row stores -1
-    // and any older scheduled lift must not cut it short.
-    const qint64 l_expires = f_until.has_value() ? f_until->toSecsSinceEpoch() : -1;
-    db_manager->upsertSanction({f_ipid, f_sanction, f_moderator,
-                                QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data});
-    if (f_until.has_value()) {
-        scheduleSanctionLift(f_ipid, f_sanction, *f_until);
-    }
-    else {
-        m_scheduler->cancel(sanctionJobId(f_ipid, f_sanction));
-    }
-    QList<akashi::ClientSession *> l_sessions = sessionsForIdentity(f_ipid, f_hwid);
-    l_sessions.removeAll(f_exempt);
-    for (akashi::ClientSession *l_client : l_sessions) {
-        applySanctionToSession(l_client, f_sanction, f_data);
-    }
-    return l_sessions;
-}
-
-QList<akashi::ClientSession *> ServerContext::removeSanction(const QString &f_ipid, const QString &f_sanction)
-{
-    // A sanction is stored under the address it was given at and follows the
-    // person's hardware id. They may have come back from another address since,
-    // so every row that covers them goes, or the next connection brings the
-    // sanction back.
-    QStringList l_hwids;
-    if (const auto l_row = db_manager->sanctionRow(f_ipid, f_sanction)) {
-        l_hwids.append(l_row->hwid);
-    }
-    QList<akashi::ClientSession *> l_sessions = clientsByIpid(f_ipid);
-    for (const akashi::ClientSession *l_client : std::as_const(l_sessions)) {
-        l_hwids.append(l_client->hwid());
-    }
-    l_hwids.removeAll(QString());
-    l_hwids.removeDuplicates();
-
-    QStringList l_ipids{f_ipid};
-    for (const QString &l_hwid : std::as_const(l_hwids)) {
-        const QList<DbManager::SanctionInfo> l_rows = db_manager->sanctionsForIdentity(f_ipid, l_hwid, QDateTime::currentSecsSinceEpoch());
-        for (const DbManager::SanctionInfo &l_row : l_rows) {
-            if (l_row.sanction == f_sanction) {
-                l_ipids.append(l_row.ipid);
-            }
-        }
-        const QList<akashi::ClientSession *> l_same_hwid = clientsByHwid(l_hwid);
-        for (akashi::ClientSession *l_client : l_same_hwid) {
-            if (!l_sessions.contains(l_client)) {
-                l_sessions.append(l_client);
-            }
-        }
-    }
-    l_ipids.removeDuplicates();
-    for (const QString &l_ipid : std::as_const(l_ipids)) {
-        db_manager->removeSanction(l_ipid, f_sanction);
-        m_scheduler->cancel(sanctionJobId(l_ipid, f_sanction));
-    }
-    for (akashi::ClientSession *l_client : std::as_const(l_sessions)) {
-        clearSanctionOnSession(l_client, f_sanction);
-    }
-    return l_sessions;
-}
-
-void ServerContext::clearSanctionOnSession(akashi::ClientSession *f_client, const QString &f_sanction)
-{
-    f_client->setSanction(f_sanction, false);
-    if (f_sanction == akashi::sanction::charcurse) {
-        f_client->clearCharCurse();
-    }
-}
-
-void ServerContext::applyTimedSanction(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until, const QString &f_moderator)
-{
-    const QList<akashi::ClientSession *> l_online = clientsByIpid(f_ipid);
-    const QString l_hwid = l_online.isEmpty() ? QString() : l_online.first()->hwid();
-    applySanction(f_ipid, l_hwid, f_sanction, f_moderator, f_until);
-}
-
-void ServerContext::scheduleSanctionLift(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until)
-{
-    m_scheduler->schedule(
-        sanctionJobId(f_ipid, f_sanction),
-        akashi::Schedule::once(f_until),
-        std::bind_front(&ServerContext::liftSanction, this, f_ipid, f_sanction));
-}
-
-void ServerContext::liftSanction(const QString &f_ipid, const QString &f_sanction)
-{
-    // Only this one ran out; another row may still hold the same person.
-    const auto l_row = db_manager->sanctionRow(f_ipid, f_sanction);
-    db_manager->removeSanction(f_ipid, f_sanction);
-    const QList<akashi::ClientSession *> l_clients = sessionsForIdentity(f_ipid, l_row ? l_row->hwid : QString());
-    const qint64 l_now = QDateTime::currentSecsSinceEpoch();
-    for (akashi::ClientSession *l_client : l_clients) {
-        const QList<DbManager::SanctionInfo> l_left = db_manager->sanctionsForIdentity(l_client->ipid(), l_client->hwid(), l_now);
-        if (std::any_of(l_left.begin(), l_left.end(), [&f_sanction](const DbManager::SanctionInfo &f_row) { return f_row.sanction == f_sanction; })) {
-            continue;
-        }
-        clearSanctionOnSession(l_client, f_sanction);
-        l_client->sendServerMessage(QStringLiteral("Your \"%1\" sanction has expired.").arg(f_sanction));
-    }
-    qCInfo(akashiServer).noquote() << QStringLiteral("Sanction \"%1\" on %2 expired.").arg(f_sanction, f_ipid);
-}
-
-void ServerContext::armStoredSanctions()
-{
-    const QList<DbManager::SanctionInfo> l_stored = db_manager->allSanctions();
-    int l_armed = 0;
-    for (const DbManager::SanctionInfo &l_sanction : l_stored) {
-        if (l_sanction.expires < 0) {
-            continue;
-        }
-        scheduleSanctionLift(l_sanction.ipid, l_sanction.sanction, QDateTime::fromSecsSinceEpoch(l_sanction.expires));
-        ++l_armed;
-    }
-    if (l_armed > 0) {
-        qCInfo(akashiServer) << "Armed" << l_armed << "stored sanction lift(s).";
-    }
-}
-
-void ServerContext::applyStoredSanctions(akashi::ClientSession *f_client)
-{
-    const QList<DbManager::SanctionInfo> l_active = db_manager->sanctionsForIdentity(f_client->ipid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
-    for (const DbManager::SanctionInfo &l_sanction : l_active) {
-        applySanctionToSession(f_client, l_sanction.sanction, l_sanction.data);
-    }
-}
-
 ExitCode ServerContext::startListening()
 {
     // The --check-config dry run wants every load and validation this
@@ -866,11 +696,11 @@ ExitCode ServerContext::startListening()
         qCInfo(akashiServer) << "Server listening on" << m_listener->port();
 
         // Construct modern advertiser if enabled in config
-        server_publisher = new ServerPublisher(m_listener->port(), &m_player_count, m_server_settings, this);
+        server_publisher = new ServerPublisher(m_listener->port(), &m_player_directory, m_server_settings, this);
     }
 
-    m_characters = akashi::readLines(configPath("characters.txt"));
-    m_backgrounds = akashi::readLines(configPath("backgrounds.txt"));
+    m_characters = akashi::CharacterList(akashi::readLines(configPath("characters.txt")));
+    m_background_changes->setNames(akashi::readLines(configPath("backgrounds.txt")));
 
     // Seed the default floor's music catalog from music.json.
     auto l_music = akashi::config::loadMusicList(configPath("music.json"));
@@ -1300,7 +1130,7 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     }
 
     int user_id = m_player_directory.takeId();
-    akashi::ClientSession *client = new akashi::ClientSession(this, f_connection, user_id);
+    akashi::ClientSession *client = new akashi::ClientSession(parts(), f_connection, user_id);
 
     bool is_at_multiclient_limit = false;
     client->calculateIpid();
@@ -1342,15 +1172,15 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     }
 
     m_player_directory.addClient(user_id, client);
-    applyStoredSanctions(client);
+    m_moderation->applyStoredSanctions(client);
     connect(client, &akashi::ClientSession::connectionClosed, this, std::bind_front(&ServerContext::onClientConnectionClosed, this, client));
+    connect(client, &akashi::ClientSession::identityKnown, this, std::bind_front(&ServerContext::removeWaitingSessions, this, client));
     connect(client, &akashi::ClientSession::reconnectTimedOut, this, std::bind_front(&ServerContext::removeClient, this, client));
 
     // This is the infamous workaround for
     // tsuserver4. It should disable fantacrypt
     // completely in any client 2.4.3 or newer
     client->sendPacket(ao2::DecryptorToClient{}.write());
-    connect(client, &akashi::ClientSession::joined, this, &ServerContext::increasePlayerCount);
 }
 
 void ServerContext::removeWaitingSessions(const akashi::ClientSession *f_returning)
@@ -1379,53 +1209,6 @@ void ServerContext::onClientConnectionClosed(akashi::ClientSession *f_client, ak
     removeClient(f_client);
 }
 
-void ServerContext::updateCharsTaken(akashi::Area *area)
-{
-    // The roster index is the character id, so no per-name lookup is needed.
-    const QList<int> l_taken_list = area->charactersTaken();
-    const QSet<int> l_taken(l_taken_list.begin(), l_taken_list.end());
-    QList<bool> chars_taken;
-    chars_taken.reserve(m_characters.size());
-    for (int i = 0; i < m_characters.size(); i++) {
-        chars_taken.append(l_taken.contains(i));
-    }
-
-    const akashi::Packet response_cc = ao2::CharactersTakenToClient{.taken = chars_taken}.write();
-
-    const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
-    for (akashi::ClientSession *l_client : l_client_list) {
-        if (l_client->areaId() == area->id()) {
-            if (!l_client->isCharCursed())
-                l_client->sendPacket(response_cc);
-            else {
-                l_client->sendPacket(ao2::CharactersTakenToClient{.taken = cursedCharsTaken(l_client, chars_taken)}.write());
-            }
-        }
-    }
-}
-
-QList<bool> ServerContext::cursedCharsTaken(akashi::ClientSession *client, const QList<bool> &chars_taken) const
-{
-    QList<bool> chars_taken_cursed;
-    for (int i = 0; i < chars_taken.size(); i++) {
-        if (!client->charCurseList().contains(i))
-            chars_taken_cursed.append(true);
-        else
-            chars_taken_cursed.append(chars_taken.value(i));
-    }
-    return chars_taken_cursed;
-}
-
-bool ServerContext::isMessageAllowed() const
-{
-    return m_message_floodguard.isMessageAllowed();
-}
-
-void ServerContext::startMessageFloodguard(int f_duration)
-{
-    m_message_floodguard.start(f_duration);
-}
-
 QHostAddress ServerContext::parseToIPv4(QHostAddress f_remote_ip) const
 {
     bool l_ok;
@@ -1435,16 +1218,6 @@ QHostAddress ServerContext::parseToIPv4(QHostAddress f_remote_ip) const
         l_remote_ip = l_temp_remote_ip;
     }
     return l_remote_ip;
-}
-
-PlayerStateObserver *ServerContext::playerStateObserver()
-{
-    return &m_player_state_observer;
-}
-
-akashi::ArupBroadcaster *ServerContext::arupBroadcaster() const
-{
-    return m_arup_broadcaster;
 }
 
 akashi::CommandService *ServerContext::commandRegistry() const
@@ -1472,16 +1245,6 @@ akashi::RuleRegistry *ServerContext::ruleRegistry() const
     return m_rule_registry;
 }
 
-akashi::AuthThrottle *ServerContext::authThrottle() const
-{
-    return m_auth_throttle;
-}
-
-akashi::AuthenticatorRegistry *ServerContext::authenticatorRegistry()
-{
-    return m_authenticator_registry;
-}
-
 void ServerContext::reloadSettings()
 {
     // Rules are deliberately not re-applied here: a reload must not undo
@@ -1493,10 +1256,10 @@ void ServerContext::reloadSettings()
 
 void ServerContext::reloadBackgrounds()
 {
-    m_backgrounds = akashi::readLines(configPath("backgrounds.txt"));
+    m_background_changes->setNames(akashi::readLines(configPath("backgrounds.txt")));
     // A character is known by its place in the list, and every client got the
     // list when it joined, so it cannot change under them.
-    if (akashi::readLines(configPath("characters.txt")) != m_characters) {
+    if (akashi::readLines(configPath("characters.txt")) != m_characters.names()) {
         qCWarning(akashiConfig) << "characters.txt has changed; the new list is used after a restart.";
     }
 }
@@ -1580,182 +1343,12 @@ void ServerContext::publishConfigReloaded()
 
 void ServerContext::broadcast(const akashi::Packet &packet, int area_index)
 {
-    akashi::Area *l_bc_area = m_world->areaById(area_index);
-    if (!l_bc_area) {
-        return;
-    }
-    QVector<int> l_client_ids = l_bc_area->players();
-    for (const int l_client_id : std::as_const(l_client_ids)) {
-        akashi::ClientSession *l_client = clientById(l_client_id);
-        if (l_client) {
-            l_client->sendPacket(packet);
-        }
-    }
-}
-
-void ServerContext::broadcastIc(const QStringList &f_fields, int f_area_id, const std::function<QStringList(akashi::ClientSession *)> &f_viewer_fields)
-{
-    akashi::Area *l_area = m_world->areaById(f_area_id);
-    if (!l_area) {
-        return;
-    }
-
-    // Without a per-viewer transform every recipient gets the same packet,
-    // so it encodes at most once.
-    std::optional<akashi::Packet> l_packet = std::nullopt;
-
-    const QVector<int> l_client_ids = l_area->players();
-    for (const int l_client_id : l_client_ids) {
-        akashi::ClientSession *l_client = clientById(l_client_id);
-        if (!l_client) {
-            continue;
-        }
-        if (f_viewer_fields) {
-            l_client->sendPacket(akashi::Packet(ao2::HEADER_MS, f_viewer_fields(l_client)));
-            continue;
-        }
-        if (!l_packet) {
-            l_packet = akashi::Packet(ao2::HEADER_MS, f_fields);
-        }
-        l_client->sendPacket(*l_packet);
-    }
-}
-
-void ServerContext::kickClients(const QList<akashi::ClientSession *> &f_targets, const QString &f_target_ipid, const QString &f_reason, const QString &f_moderator)
-{
-    if (f_targets.isEmpty()) {
-        return;
-    }
-    for (akashi::ClientSession *l_client : f_targets) {
-        l_client->sendPacket(ao2::KickToClient{.reason = f_reason}.write());
-        l_client->closeSocket();
-    }
-    m_log_service->log({.type = akashi::log_type::Kick,
-                        .message = f_reason,
-                        .moderator = f_moderator,
-                        .target_ipid = f_target_ipid});
-
-    const akashi::KickIssuedEvent l_event{
-        .moderator = f_moderator,
-        .target_ipid = f_target_ipid,
-        .reason = f_reason};
-    publishEvent(akashi::KickIssuedEvent::id, akashi::eventToMap(l_event));
-}
-
-ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long long f_duration_secs, const QString &f_reason, const QString &f_moderator, const QString &f_perma_text, const std::function<QString(int f_ban_id, const QString &f_until)> &f_notice)
-{
-    DbManager::BanInfo l_ban;
-    l_ban.ipid = f_ipid;
-    l_ban.reason = f_reason;
-    l_ban.moderator = f_moderator;
-    l_ban.duration = f_duration_secs;
-    l_ban.time = QDateTime::currentSecsSinceEpoch();
-
-    const QString l_duration_text = l_ban.untilText(f_perma_text);
-
-    BanResult l_result;
-    const QList<akashi::ClientSession *> l_targets = clientsByIpid(f_ipid);
-    if (l_targets.isEmpty()) {
-        const std::optional<int> l_id = db_manager->addBan(l_ban);
-        l_result.ban_id = l_id.value_or(-1);
-        l_result.saved = l_id.has_value();
-    }
-
-    // One row per distinct hardware id, so every machine behind the IPID
-    // is covered.
-    QStringList l_banned_hwids;
-    for (akashi::ClientSession *l_client : l_targets) {
-        if (l_banned_hwids.contains(l_client->hwid())) {
-            continue;
-        }
-        l_banned_hwids.append(l_client->hwid());
-        l_ban.ip = l_client->remoteIp();
-        l_ban.hdid = l_client->hwid();
-        if (const std::optional<int> l_id = db_manager->addBan(l_ban)) {
-            l_result.ban_id = *l_id;
-        }
-        else {
-            l_result.saved = false;
-        }
-    }
-    l_result.clients_kicked = l_targets.size();
-
-    const QString l_notice = f_notice ? f_notice(l_result.ban_id, l_duration_text) : f_reason;
-    for (akashi::ClientSession *l_client : l_targets) {
-        l_client->sendPacket(ao2::BanToClient{.reason = l_notice}.write());
-        l_client->closeSocket();
-    }
-
-    m_log_service->log({.type = akashi::log_type::Ban,
-                        .message = f_reason,
-                        .moderator = f_moderator,
-                        .target_ipid = f_ipid,
-                        .duration = l_duration_text});
-
-    const akashi::BanIssuedEvent l_event{
-        .ban_id = l_result.ban_id,
-        .moderator = f_moderator,
-        .target_ipid = f_ipid,
-        .duration = l_duration_text,
-        .reason = f_reason};
-    publishEvent(akashi::BanIssuedEvent::id, akashi::eventToMap(l_event));
-
-    return l_result;
+    m_broadcaster->toArea(packet, area_index);
 }
 
 void ServerContext::broadcast(const akashi::Packet &packet)
 {
-    const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
-    for (akashi::ClientSession *l_client : l_client_list) {
-        l_client->sendPacket(packet);
-    }
-}
-
-void ServerContext::broadcast(const akashi::Packet &packet, TARGET_TYPE target)
-{
-    const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
-    for (akashi::ClientSession *l_client : l_client_list) {
-        switch (target) {
-        case TARGET_TYPE::MODCHAT:
-            if (l_client->canPerform(akashi::permission::chat_moderator)) {
-                l_client->sendPacket(packet);
-            }
-            break;
-        case TARGET_TYPE::ADVERT:
-            if (l_client->isAdvertEnabled()) {
-                l_client->sendPacket(packet);
-            }
-            break;
-        default:
-            break;
-        }
-    }
-}
-
-void ServerContext::broadcast(const akashi::Packet &packet, const akashi::Packet &other_packet, TARGET_TYPE target)
-{
-    switch (target) {
-    case TARGET_TYPE::AUTHENTICATED:
-    {
-        // The privileged variant carries the sender's IPID, so it goes to
-        // whoever may see IPIDs, not to "whoever is logged in".
-        const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
-        for (akashi::ClientSession *l_client : l_client_list) {
-            if (l_client->isGlobalEnabled()) {
-                if (l_client->canPerform(akashi::permission::see_ipids)) {
-                    l_client->sendPacket(other_packet);
-                }
-                else {
-                    l_client->sendPacket(packet);
-                }
-            }
-        }
-        break;
-    }
-    default:
-        // Unimplemented, so not handled.
-        break;
-    }
+    m_broadcaster->toAll(packet);
 }
 
 void ServerContext::unicast(const akashi::Packet &f_packet, int f_client_id)
@@ -1769,24 +1362,12 @@ void ServerContext::unicast(const akashi::Packet &f_packet, int f_client_id)
 
 QList<akashi::ClientSession *> ServerContext::clientsByIpid(QString ipid) const
 {
-    QList<akashi::ClientSession *> return_clients;
-    const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
-    for (akashi::ClientSession *l_client : l_client_list) {
-        if (l_client->ipid() == ipid)
-            return_clients.append(l_client);
-    }
-    return return_clients;
+    return m_player_directory.clientsByIpid(ipid);
 }
 
 QList<akashi::ClientSession *> ServerContext::clientsByHwid(QString f_hwid) const
 {
-    QList<akashi::ClientSession *> return_clients;
-    const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
-    for (akashi::ClientSession *l_client : l_client_list) {
-        if (l_client->hwid() == f_hwid)
-            return_clients.append(l_client);
-    }
-    return return_clients;
+    return m_player_directory.clientsByHwid(f_hwid);
 }
 
 akashi::ClientSession *ServerContext::clientById(int id) const
@@ -1796,40 +1377,22 @@ akashi::ClientSession *ServerContext::clientById(int id) const
 
 int ServerContext::playerCount() const
 {
-    return m_player_count;
+    return m_player_directory.joinedCount();
 }
 
 QStringList ServerContext::characters() const
 {
-    return m_characters;
+    return m_characters.names();
 }
 
 int ServerContext::characterCount() const
 {
-    return m_characters.size();
-}
-
-QString ServerContext::characterById(int f_chr_id) const
-{
-    QString l_chr;
-
-    if (f_chr_id >= 0 && f_chr_id < m_characters.size()) {
-        l_chr = m_characters.at(f_chr_id);
-    }
-
-    return l_chr;
+    return m_characters.count();
 }
 
 int ServerContext::characterId(QString char_name) const
 {
-    const QString l_needle = char_name.toLower();
-    for (int i = 0; i < m_characters.size(); i++) {
-        if (m_characters[i].toLower() == l_needle) {
-            return i;
-        }
-    }
-
-    return -1; // character does not exist
+    return m_characters.idOf(char_name);
 }
 
 QVector<akashi::Area *> ServerContext::areas() const
@@ -1844,21 +1407,44 @@ akashi::LogService *ServerContext::logService() const
 
 void ServerContext::publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_player_state_id, int f_client_session_id)
 {
-    akashi::RuleContext l_ctx;
-    l_ctx.player_state_id = f_player_state_id;
-    l_ctx.client_session_id = f_client_session_id;
-    l_ctx.area_id = -1;
-    l_ctx.floor_id = -1;
-    l_ctx.services = m_services;
-    l_ctx.payload = f_payload;
-    m_rule_registry->notifyObservers(f_id, l_ctx);
+    m_rule_registry->publish(f_id, f_payload, m_services, f_player_state_id, f_client_session_id);
 }
 
-void ServerContext::flushModcallLog(const QString &f_area_name)
+akashi::ServerParts ServerContext::parts()
 {
-    if (loggingMode() == QStringLiteral("modcall") && m_text_writer) {
-        m_text_writer->writeReport(QStringLiteral("modcall"), f_area_name, m_log_service->recent(f_area_name));
-    }
+    return {.world = m_world,
+            .players = &m_player_directory,
+            .broadcaster = m_broadcaster.get(),
+            .characters = &m_characters,
+            .settings = m_server_settings,
+            .music = m_music.get(),
+            .ooc_chat = m_ooc_chat.get(),
+            .rules = m_rule_registry,
+            .text_filters = m_text_filter_registry,
+            .permissions = m_permission_registry,
+            .commands = m_command_registry,
+            .moderation = m_moderation.get(),
+            .database = db_manager,
+            .authenticators = m_authenticator_registry,
+            .auth_throttle = m_auth_throttle,
+            .log = m_log_service,
+            .text_log = m_text_writer.get(),
+            .area_updates = m_arup_broadcaster,
+            .player_updates = &m_player_state_observer,
+            .floodguard = &m_message_floodguard,
+            .timer = timer,
+            .packets = m_packets,
+            .services = m_services};
+}
+
+akashi::Broadcaster *ServerContext::broadcaster() const
+{
+    return m_broadcaster.get();
+}
+
+akashi::CoreModerationService *ServerContext::moderation() const
+{
+    return m_moderation.get();
 }
 
 void ServerContext::refreshFloorClients(int f_floor_id)
@@ -1901,11 +1487,6 @@ QStringList ServerContext::musicList() const
     return m_world->defaultFloor().music_ordered;
 }
 
-QStringList ServerContext::backgrounds() const
-{
-    return m_backgrounds;
-}
-
 DbManager *ServerContext::databaseManager() const
 {
     return db_manager;
@@ -1914,11 +1495,6 @@ DbManager *ServerContext::databaseManager() const
 akashi::ServiceRegistry *ServerContext::services() const
 {
     return m_services;
-}
-
-std::shared_ptr<akashi::PacketService> ServerContext::packets() const
-{
-    return m_packets;
 }
 
 akashi::AclRolesHandler *ServerContext::aclRolesHandler() const
@@ -1938,9 +1514,6 @@ void ServerContext::removeClient(akashi::ClientSession *f_client)
     l_event.ooc_name = f_client->oocName();
 
     const bool l_was_joined = f_client->isJoined();
-    if (l_was_joined) {
-        decreasePlayerCount();
-    }
     m_player_directory.removeClient(f_client->clientId());
     // Withdraw the client's presence while it is alive, then delete it - the
     // destructor never does the real teardown.
@@ -1954,18 +1527,6 @@ void ServerContext::removeClient(akashi::ClientSession *f_client)
 
     // The player is fully gone; plugins clean up whatever they keyed on them.
     publishEvent(akashi::PlayerDisconnectedEvent::id, akashi::eventToMap(l_event), l_event.player_state_id, l_event.client_session_id);
-}
-
-void ServerContext::increasePlayerCount()
-{
-    m_player_count++;
-    Q_EMIT playerCountUpdated(m_player_count);
-}
-
-void ServerContext::decreasePlayerCount()
-{
-    m_player_count--;
-    Q_EMIT playerCountUpdated(m_player_count);
 }
 
 bool ServerContext::isIPBanned(QHostAddress f_remote_IP)
@@ -1991,29 +1552,17 @@ QString ServerContext::configPath(const QString &f_file) const
 
 QString ServerContext::serverNickname() const
 {
-    QString l_tag = m_server_settings->server_nickname();
-    return l_tag.isEmpty() ? m_server_settings->server_name() : l_tag;
-}
-
-QUrl ServerContext::assetUrl() const
-{
-    QByteArray l_url = m_server_settings->asset_url().toUtf8();
-    if (QUrl(l_url).isValid()) {
-        return QUrl(l_url);
-    }
-    qWarning("asset_url is not a valid url!");
-    return QUrl(nullptr);
+    return m_server_settings->nickname();
 }
 
 AuthType ServerContext::authType() const
 {
-    const bool l_advanced = m_server_settings->auth().compare(QLatin1String("advanced"), Qt::CaseInsensitive) == 0;
-    return l_advanced ? AuthType::ADVANCED : AuthType::SIMPLE;
+    return m_server_settings->authType();
 }
 
 QString ServerContext::loggingMode() const
 {
-    return m_server_settings->logging().toLower();
+    return m_server_settings->loggingMode();
 }
 
 void ServerContext::setMotd(const QString &f_motd)
@@ -2022,7 +1571,6 @@ void ServerContext::setMotd(const QString &f_motd)
 }
 
 QStringList ServerContext::gimpList() const { return m_text_data.gimps; }
-QStringList ServerContext::cdnList() const { return m_text_data.cdns; }
 QString ServerContext::randomPraise() const { return akashi::randomEntry(m_text_data.praises); }
 QString ServerContext::randomReprimand() const { return akashi::randomEntry(m_text_data.reprimands); }
 QStringList ServerContext::magic8BallAnswers() const { return m_text_data.magic_8ball; }
@@ -2234,7 +1782,7 @@ std::optional<QString> ServerContext::loadFloor(const QString &f_name)
                                {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
     }
     for (int l_area_id : std::as_const(l_floor->area_ids)) {
-        updateCharsTaken(m_world->areaById(l_area_id));
+        m_broadcaster->takenCharacters(*m_world->areaById(l_area_id));
     }
     return std::nullopt;
 }
@@ -2281,7 +1829,7 @@ std::optional<QString> ServerContext::reloadWorld()
     }
     const QVector<akashi::Area *> l_areas = m_world->areas();
     for (akashi::Area *l_area : l_areas) {
-        updateCharsTaken(l_area);
+        m_broadcaster->takenCharacters(*l_area);
     }
     return std::nullopt;
 }

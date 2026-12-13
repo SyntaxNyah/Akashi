@@ -20,6 +20,7 @@
 // Protocol regression tests. Starts the real server and compares network traffic against recorded output.
 // Set AKASHI_RECORD_PACKETS=1 to print received packets when the recordings need updating.
 
+#include <QDirIterator>
 #include <QProcess>
 #include <QSettings>
 #include <QTcpServer>
@@ -192,6 +193,8 @@ class ProtocolTest : public QObject
     void songsComeFromTheListTheCommandAndTheJukebox();
     void backgroundBringsItsAmbience();
     void aPluginPlaysASongForAPlayer();
+    void messagesReachWhoTheyAreFor();
+    void moderatorsAreCalledAndKick();
     void liftingASanctionHoldsFromEveryAddress();
     void commandsDoNotClaimWhatTheyDidNotDo();
     void comingBackTakesTheOldPlace();
@@ -1271,6 +1274,41 @@ void ProtocolTest::backgroundBringsItsAmbience()
     QCOMPARE(l_packets[2], QStringLiteral("MC#~stop.mp3#-1##1#1#%"));
 }
 
+void ProtocolTest::moderatorsAreCalledAndKick()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    TestClient player;
+    joinServer(player, 1);
+    // Skips everything up to a packet of this kind, nothing when none comes.
+    const auto l_next = [](TestClient &f_client, const QString &f_header) {
+        QString l_packet;
+        do {
+            l_packet = f_client.takeNext();
+        } while (!l_packet.isEmpty() && !l_packet.startsWith(f_header + QLatin1Char('#')));
+        return l_packet;
+    };
+    answerTo(player, QStringLiteral("words before the call"));
+    player.send(QStringLiteral("ZZ#They are rude#-1#%"));
+    QVERIFY(!l_next(mod, QStringLiteral("ZZ")).isEmpty());
+
+    // The report holds what was said in the area before.
+    QString l_report;
+    QDirIterator l_files(m_workdir->path() + "/logs", QDir::Files, QDirIterator::Subdirectories);
+    while (l_files.hasNext()) {
+        QFile l_file(l_files.next());
+        QVERIFY(l_file.open(QIODevice::ReadOnly));
+        l_report += QString::fromUtf8(l_file.readAll());
+    }
+    QVERIFY2(l_report.contains(QStringLiteral("words before the call")) && l_report.contains(QStringLiteral("[MODCALL]")), qPrintable(l_report));
+
+    // Both come from the same address, so both go.
+    mod.send(QStringLiteral("MA#%1#0#Enough#%").arg(player.player_id));
+    QCOMPARE(l_next(player, QStringLiteral("KK")), QStringLiteral("KK#Enough#%"));
+    QCOMPARE(l_next(mod, QStringLiteral("KK")), QStringLiteral("KK#Enough#%"));
+}
+
 void ProtocolTest::aPluginPlaysASongForAPlayer()
 {
     const QString l_plugin = QStringLiteral(PLAY_ONCE_PLUGIN);
@@ -1293,6 +1331,62 @@ void ProtocolTest::aPluginPlaysASongForAPlayer()
     const QString l_blocked = answerTo(mod, QStringLiteral("/play_once own.opus"));
     QVERIFY2(l_blocked.contains(QStringLiteral("You are blocked from changing the music.")), qPrintable(l_blocked));
     QVERIFY(!l_blocked.contains(QStringLiteral("MC#")));
+}
+
+void ProtocolTest::messagesReachWhoTheyAreFor()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    TestClient player;
+    joinServer(player, 1);
+    const auto l_drain = [](TestClient &f_client) {
+        QStringList l_chat;
+        f_client.waitForIdle();
+        while (f_client.pendingCount() > 0) {
+            const QString l_packet = f_client.takeNext();
+            if (l_packet.startsWith(QStringLiteral("CT#"))) {
+                l_chat.append(l_packet);
+            }
+        }
+        return l_chat;
+    };
+    // What each of the two gets to read when one of them types something.
+    QStringList l_mod;
+    QStringList l_player;
+    const auto l_type = [&](TestClient &f_client, const QString &f_line) {
+        l_drain(mod);
+        l_drain(player);
+        f_client.send(QStringLiteral("CT#%1#%2#%").arg(&f_client == &mod ? "Mod" : "Anna", f_line));
+        l_mod = l_drain(mod);
+        l_player = l_drain(player);
+    };
+
+    l_type(player, QStringLiteral("hello"));
+    QCOMPARE(l_player, QStringList("CT#Anna#hello#0#%"));
+    QCOMPARE(l_mod, l_player);
+    const QRegularExpression l_with_ipid(QStringLiteral("^CT#\\[G\\]\\[[0-9a-f]+\\]\\[Basement\\]Anna#hello all#%$"));
+    l_type(player, QStringLiteral("/g hello all"));
+    QCOMPARE(l_player, QStringList("CT#[G][Basement]Anna#hello all#%"));
+    QCOMPARE(l_mod.size(), 1);
+    QVERIFY2(l_with_ipid.match(l_mod.first()).hasMatch(), qPrintable(l_mod.first()));
+    l_type(player, QStringLiteral("/pm %1 psst").arg(mod.player_id));
+    QCOMPARE(l_mod.size(), 1);
+    QVERIFY(l_mod.first().contains(QStringLiteral("Message from Anna (%1): psst#1#%").arg(player.player_id)));
+    QCOMPARE(l_player.size(), 1);
+    QVERIFY(l_player.first().contains(QStringLiteral("PM sent to %1. Message: psst").arg(mod.player_id)));
+    l_type(mod, QStringLiteral("/m staff only"));
+    QCOMPARE(l_mod, QStringList("CT#[M]Mod#staff only#%"));
+    QVERIFY(l_player.isEmpty());
+    l_type(mod, QStringLiteral("/lm order"));
+    QCOMPARE(l_player, QStringList("CT#[Mod][M]#order#%"));
+
+    // A mute covers the chat and the commands of a player.
+    l_type(mod, QStringLiteral("/ooc_mute %1").arg(player.player_id));
+    l_type(player, QStringLiteral("/g can you hear me"));
+    QVERIFY(l_mod.isEmpty());
+    QCOMPARE(l_player.size(), 1);
+    QVERIFY(l_player.first().contains(QStringLiteral("You are OOC muted")));
 }
 
 void ProtocolTest::songsComeFromTheListTheCommandAndTheJukebox()

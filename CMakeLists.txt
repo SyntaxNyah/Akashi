@@ -55,6 +55,13 @@ set(AKASHI_SOURCES
   src/core/include/core/actions.h
   src/core/backgrounds.cpp
   src/core/backgrounds.h
+  src/core/ooc_chat.cpp
+  src/core/ooc_chat.h
+  src/core/broadcaster.cpp
+  src/core/broadcaster.h
+  src/core/character_list.cpp
+  src/core/character_list.h
+  src/core/server_parts.h
   src/core/music/music.cpp
   src/core/music/music.h
   src/core/include/core/config_service.h

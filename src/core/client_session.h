@@ -6,6 +6,7 @@
 #include "core/command_service.h"
 #include "core/permission_registry.h"
 #include "core/player_state.h"
+#include "core/server_parts.h"
 #include "packets/packet_context.h"
 #include "packets/packet_service.h"
 #include "protocol/ao2_format.h"
@@ -22,8 +23,6 @@
 
 #include <memory>
 #include <optional>
-
-class ServerContext;
 
 namespace akashi {
 
@@ -60,7 +59,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // Takes ownership of the connection. The session outlives any one socket:
     // its signals are the stable surface the server connects to, so a
     // reconnect can bind a fresh connection to the same session.
-    ClientSession(ServerContext *f_server, Connection *f_connection, int f_id, QObject *parent = nullptr);
+    ClientSession(const ServerParts &f_parts, Connection *f_connection, int f_id, QObject *parent = nullptr);
 
     // Runs leave() as a safety net; the server normally calls it explicitly.
     ~ClientSession() override;
@@ -108,7 +107,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QString session_ipid;
 
     // The server's packet pipeline.
-    std::shared_ptr<PacketService> packets;
 
     // Authentication.
     bool authenticated = false;
@@ -167,7 +165,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     bool isJoined() const override;
     bool isAuthenticated() const override;
     void calculateIpid();
-    ServerContext *server() const;
     int clientId() const override;
 
     QString name() const;
@@ -205,8 +202,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void loginAttempt(QString message);
 
     // Applies an authentication outcome to this session: the AUTH verdict
-    // packet, the messages, the throttle record and the login log. The
-    // server delivers outcomes here through deliverAuthOutcome.
+    // packet, the messages, the throttle record and the login log.
     void onAuthOutcome(const akashi::AuthOutcome &f_outcome);
     void changeArea(int new_area) override;
     int floorCount() const override;
@@ -258,7 +254,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // still exists - ids get reused, so delivery is never id-based.
     void authenticate(const QStringList &f_args) override;
     void runCommand(const QString &f_command, const QStringList &f_arguments) override;
-    void broadcastOoc(const QString &f_message) override;
+    void sayOoc(const QString &f_message) override;
     int evidenceCount() const override;
     void deleteEvidence(int f_index) override;
     void replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image) override;
@@ -381,6 +377,9 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // The person completed the join handshake.
     void joined();
 
+    // The hardware id came in, so now it is certain who this is.
+    void identityKnown();
+
     // Every packet that arrives, and the end of the connection.
     void packetReceived(const akashi::Packet &f_packet);
     void connectionClosed(akashi::DisconnectKind f_kind);
@@ -392,9 +391,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
   private:
     // The one place a resolution query is assembled from session state.
     akashi::PermissionQuery buildPermissionQuery(const QString &f_permission, int f_area_id) const;
-
-    // Runs a command, with the functions that plugins put in front of it.
-    void dispatchCommand(const QString &f_command, const QStringList &f_arguments, QList<akashi::CommandShadow> f_shadows);
 
     // Where the connection stands in its lifecycle; advanceStage moves it.
     SessionStage m_stage = SessionStage::Connected;
@@ -410,7 +406,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // acting slot, character folder and OOC name. Site keys win.
     QVariantMap withActorIdentity(QVariantMap f_payload) const;
 
-    ServerContext *m_server;
+    ServerParts m_parts;
 
     // Turns text from the connection into packets. Text that cannot be read
     // becomes a null packet, so it still counts towards the message limit.

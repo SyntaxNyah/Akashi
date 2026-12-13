@@ -97,7 +97,7 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual QString activeAuthSystemId() const = 0;
     virtual void authenticate(const QStringList &f_args) = 0;
     virtual void runCommand(const QString &f_command, const QStringList &f_arguments) = 0;
-    virtual void broadcastOoc(const QString &f_message) = 0;
+    virtual void sayOoc(const QString &f_message) = 0;
 
     // Evidence in the client's area. The hidden-CM owner tagging happens
     // inside the session's evidence paths, where the area is known.

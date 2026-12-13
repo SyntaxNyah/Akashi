@@ -34,7 +34,7 @@ struct Person
     explicit Person(int id)
     {
         transport = new FakeConnection(true);
-        session = new akashi::ClientSession(nullptr, transport, id);
+        session = new akashi::ClientSession({}, transport, id);
     }
     ~Person() { delete session; }
     akashi::PlayerState *player() const { return session->active_player; }

@@ -43,4 +43,21 @@ void PlayerState::setAreaId(int f_area_id)
     }
 }
 
+PlayerState::State PlayerState::state() const
+{
+    return {m_showname, iniswap, pos, offset, flipping, emote, pairing_with, last_message};
+}
+
+void PlayerState::restore(const State &f_state)
+{
+    setShowname(f_state.showname);
+    iniswap = f_state.iniswap;
+    pos = f_state.pos;
+    offset = f_state.offset;
+    flipping = f_state.flipping;
+    emote = f_state.emote;
+    pairing_with = f_state.pairing_with;
+    last_message = f_state.last_message;
+}
+
 } // namespace akashi

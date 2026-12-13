@@ -24,8 +24,8 @@ class tst_Chat : public QObject
     void oocSlashRunsACommand();
     void oocBroadcastsPlainMessages();
     void oocOversizedMessageDropsQuietly();
-    void oocBeforeRuleChecksPlainChat();
-    void oocRunsTheOocFilterChain();
+    void oocCommandsAreNoChat();
+    void oocCommandsGoThroughTheFilters();
     void evidenceDeleteChecksAccessAndBounds();
     void evidenceEditChecksAccessAndBounds();
     void evidenceEditPassesDescriptionThrough();
@@ -116,9 +116,6 @@ void tst_Chat::oocBroadcastsPlainMessages()
     FakeContext l_context;
     run(Packet("CT", {"someone", "an ordinary chat line"}), l_context);
     QCOMPARE(l_context.ooc_broadcasts, QStringList({"an ordinary chat line"}));
-    // The ooc_message_sent rules check before the broadcast and react after.
-    QVERIFY(l_context.calls.indexOf("checkBeforeRule:ooc_message_sent") < l_context.calls.indexOf("broadcastOoc"));
-    QVERIFY(l_context.calls.indexOf("broadcastOoc") < l_context.calls.indexOf("runAfterRule:ooc_message_sent"));
 
     FakeContext l_empty;
     run(Packet("CT", {"someone", ""}), l_empty);
@@ -134,14 +131,8 @@ void tst_Chat::oocOversizedMessageDropsQuietly()
     QCOMPARE(l_context.calls, QStringList({"setOocName"}));
 }
 
-void tst_Chat::oocBeforeRuleChecksPlainChat()
+void tst_Chat::oocCommandsAreNoChat()
 {
-    FakeContext l_blocked;
-    l_blocked.before_rule_block = "The gallery is silent.";
-    run(Packet("CT", {"someone", "hello"}), l_blocked);
-    QVERIFY(l_blocked.ooc_broadcasts.isEmpty());
-    QCOMPARE(l_blocked.calls, QStringList({"setOocName", "applyTextFilters:ooc", "checkBeforeRule:ooc_message_sent", "message:The gallery is silent."}));
-
     // Commands are not chat lines; the rule never sees them.
     FakeContext l_command;
     l_command.before_rule_block = "The gallery is silent.";
@@ -160,10 +151,9 @@ void tst_Chat::oocBeforeRuleChecksPlainChat()
     QVERIFY(l_unknown.ooc_broadcasts.isEmpty());
 }
 
-void tst_Chat::oocRunsTheOocFilterChain()
+void tst_Chat::oocCommandsGoThroughTheFilters()
 {
-    // The word filter registers for both channels in core; OOC redacts
-    // through the same registry chain IC uses.
+    // They can carry chat, like /g. Plain chat is filtered by OocChat.
     akashi::TextFilterRegistry l_registry;
     l_registry.registerFilter(
         "word-filter", 100, [](const QString &f_text) -> std::optional<QString> {
@@ -178,10 +168,14 @@ void tst_Chat::oocRunsTheOocFilterChain()
     FakeContext l_context;
     l_context.text_filter_registry = &l_registry;
     l_context.active_filter_ids = {"gimped"};
-    run(Packet("CT", {"someone", "a Bad word"}), l_context);
+    run(Packet("CT", {"someone", "/g a Bad word"}), l_context);
 
-    QCOMPARE(l_context.ooc_broadcasts, QStringList({"a ❌ word"}));
-    QVERIFY(l_context.calls.indexOf("applyTextFilters:ooc") < l_context.calls.indexOf("broadcastOoc"));
+    QCOMPARE(l_context.commands_run, QStringList({"g|a,❌,word"}));
+
+    // One that takes the text away takes the command.
+    l_registry.registerFilter("silence", 300, [](const QString &) -> std::optional<QString> { return std::nullopt; }, true, "test", {akashi::TextChannel::Ooc});
+    run(Packet("CT", {"someone", "/g again"}), l_context);
+    QCOMPARE(l_context.commands_run.size(), 1);
 }
 
 void tst_Chat::evidenceDeleteChecksAccessAndBounds()

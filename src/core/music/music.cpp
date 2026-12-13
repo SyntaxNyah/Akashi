@@ -12,10 +12,24 @@
 
 namespace akashi {
 
-static const ActionKind PLAY_MUSIC{.name = QStringLiteral("play_music"), .rule = AreaEvents::MusicChanged};
-static const ActionKind PLAY_AMBIENCE{.name = QStringLiteral("play_ambience"), .rule = AreaEvents::AmbienceChanged};
+// These are functions because the names of the events are not there yet when
+// the variables of a file are set up.
+static const ActionKind &playMusicKind()
+{
+    static const ActionKind s_kind{.name = QStringLiteral("play_music"), .rule = AreaEvents::MusicChanged};
+    return s_kind;
+}
+static const ActionKind &playAmbienceKind()
+{
+    static const ActionKind s_kind{.name = QStringLiteral("play_ambience"), .rule = AreaEvents::AmbienceChanged};
+    return s_kind;
+}
 // Others are only told when the song plays.
-static const ActionKind REQUEST_SONG{.name = QStringLiteral("request_song"), .rule = AreaEvents::MusicChanged, .only_asks = true};
+static const ActionKind &requestSongKind()
+{
+    static const ActionKind s_kind{.name = QStringLiteral("request_song"), .rule = AreaEvents::MusicChanged, .only_asks = true};
+    return s_kind;
+}
 
 static Refusal mayChangeMusic(const ClientSession &f_client)
 {
@@ -31,9 +45,9 @@ Music::Music(Actions &f_actions, const World &f_world) :
     m_actions(f_actions),
     m_world(f_world)
 {
-    m_actions.add<Song>(PLAY_MUSIC, std::bind_front(&Music::play, this));
-    m_actions.add<Sound>(PLAY_AMBIENCE, std::bind_front(&Music::playAmbience, this));
-    m_actions.add<SongRequest>(REQUEST_SONG, std::bind_front(&Music::request, this));
+    m_actions.add<Song>(playMusicKind(), std::bind_front(&Music::play, this));
+    m_actions.add<Sound>(playAmbienceKind(), std::bind_front(&Music::playAmbience, this));
+    m_actions.add<SongRequest>(requestSongKind(), std::bind_front(&Music::request, this));
 }
 
 // A name in the music list was put there by the owner. What a player types
@@ -60,14 +74,14 @@ Outcome Music::play(const Actor &f_actor, int f_area_id, Song f_song)
         f_action.log(log_type::Music, f_song.song);
         return std::nullopt;
     };
-    const auto l_packets = [&](const Song &f_seen) -> QList<Packet> {
+    const auto l_packets = [&](const Song &f_seen, const ClientSession &) -> QList<Packet> {
         ao2::MusicToClient l_music{.song = f_seen.song, .character = f_actor.character_id, .showname = f_seen.showname, .loops = f_seen.loops, .channel = 0};
         if (f_seen.effects >= 0) {
             l_music.effects = f_seen.effects;
         }
         return {l_music.write()};
     };
-    return m_actions.run(PLAY_MUSIC, f_actor, f_area_id, f_song, mayChangeMusic, l_change, l_packets);
+    return m_actions.run(playMusicKind(), f_actor, f_area_id, f_song, mayChangeMusic, l_change, l_packets);
 }
 
 Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
@@ -82,12 +96,12 @@ Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
         f_action.area().changeAmbience(f_sound.song);
         return std::nullopt;
     };
-    const auto l_packets = [&](const Sound &f_seen) -> QList<Packet> {
+    const auto l_packets = [&](const Sound &f_seen, const ClientSession &) -> QList<Packet> {
         return {ao2::MusicToClient{.song = f_seen.song, .showname = f_seen.showname, .loops = true, .channel = 1}.write()};
     };
     // Whoever may change the background gets the sound that belongs to it.
     const bool l_is_free = f_sound.source == music::Source::Background;
-    return m_actions.run(PLAY_AMBIENCE, f_actor, f_area_id, f_sound, l_is_free ? noPermissionNeeded : mayChangeAmbience, l_change, l_packets);
+    return m_actions.run(playAmbienceKind(), f_actor, f_area_id, f_sound, l_is_free ? noPermissionNeeded : mayChangeAmbience, l_change, l_packets);
 }
 
 Outcome Music::request(const Actor &f_actor, int f_area_id, SongRequest f_wish)
@@ -96,7 +110,7 @@ Outcome Music::request(const Actor &f_actor, int f_area_id, SongRequest f_wish)
         f_action.answer(f_action.area().jukebox()->queueSong(f_actor.client_id, f_wish.song));
         return std::nullopt;
     };
-    return m_actions.run(REQUEST_SONG, f_actor, f_area_id, f_wish, mayChangeMusic, l_change, nobodyIsTold);
+    return m_actions.run(requestSongKind(), f_actor, f_area_id, f_wish, mayChangeMusic, l_change, nobodyIsTold);
 }
 
 } // namespace akashi

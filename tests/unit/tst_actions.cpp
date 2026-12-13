@@ -59,7 +59,7 @@ struct Rig
         players.setCapacity(5);
         for (int i = 0; i < 2; ++i) {
             connections.append(new akashi::FakeConnection(true));
-            clients.append(new akashi::ClientSession(nullptr, connections.last(), players.takeId()));
+            clients.append(new akashi::ClientSession({}, connections.last(), players.takeId()));
             clients.last()->setAreaId(0);
             players.addClient(i, clients.last());
         }
@@ -83,7 +83,7 @@ struct Rig
             const auto l_on_change = std::exchange(on_change, nullptr);
             return l_on_change ? l_on_change() : std::nullopt;
         };
-        const auto l_packets = [&](const Write &f_seen) -> QList<akashi::Packet> { return {akashi::Packet("TEST", {f_actor.displayName(), f_seen.text})}; };
+        const auto l_packets = [&](const Write &f_seen, const akashi::ClientSession &) -> QList<akashi::Packet> { return {akashi::Packet("TEST", {f_actor.displayName(), f_seen.text})}; };
         return actions.run(WRITE, f_actor, f_area_id, f_write, l_permission, l_change, l_packets);
     }
     Refusal write(const Actor &f_actor, int f_area_id, const Write &f_write)
@@ -126,6 +126,8 @@ class tst_Actions : public QObject
     void aFailedActionTakesBackWhatItStarted();
     void manyAreasAtOnce();
     void pluginsCanNameThePlayerOfASong();
+    void checksSeeWhatWasAskedFor();
+    void aFailedActionPutsThePlayerBack();
     void theAreaCanDisappear();
     void aPluginMayRemoveTheAreaWhileAsked();
 };
@@ -451,6 +453,40 @@ void tst_Actions::pluginsCanNameThePlayerOfASong()
     l_rig.actions.addChange("play_music", 0, [](const ActionInfo &, QVariantMap &f_values) { f_values["showname"] = "DJ"; }, "test");
     QVERIFY(l_music.play(Actor::server("Bot"), 0, {.song = "b.opus"}).is_done);
     QCOMPARE(l_rig.world.areaById(0)->musicPlayerBy(), QString("DJ"));
+}
+
+void tst_Actions::checksSeeWhatWasAskedFor()
+{
+    Rig l_rig;
+    l_rig.actions.addChange("write", 0, [](const ActionInfo &, QVariantMap &f_values) { f_values["text"] = "nice"; }, "test");
+    l_rig.actions.addCheck("write", 0, [](const ActionInfo &f_info) -> Refusal { return f_info.values["text"] == "nice" && f_info.original["text"] == "rude" ? Refusal("I saw that.") : std::nullopt; }, "test");
+    QCOMPARE(l_rig.write(l_rig.server, 0, Write{"rude"}), Refusal("I saw that."));
+    QCOMPARE(l_rig.write(l_rig.server, 0, Write{"fine"}), Refusal());
+}
+
+void tst_Actions::aFailedActionPutsThePlayerBack()
+{
+    Rig l_rig;
+    akashi::PlayerState *l_player = l_rig.clients[0]->active_player;
+    l_player->pos = "wit";
+    l_player->setShowname("Nick");
+    l_player->pairing_with = 3;
+    bool l_fails = true;
+    const auto l_move = [&]() -> Refusal {
+        l_player->pos = "def";
+        l_player->setShowname("Somebody");
+        l_player->pairing_with = -1;
+        return l_fails ? Refusal("No.") : std::nullopt;
+    };
+    l_rig.on_change = l_move;
+    QCOMPARE(l_rig.write({.client_id = 0}, 0, Write{"x"}), Refusal("No."));
+    QCOMPARE(l_player->pos, QString("wit"));
+    QCOMPARE(l_player->showname(), QString("Nick"));
+    QCOMPARE(l_player->pairing_with, 3);
+    l_fails = false;
+    l_rig.on_change = l_move;
+    QCOMPARE(l_rig.write({.client_id = 0}, 0, Write{"x"}), Refusal());
+    QCOMPARE(l_player->pos, QString("def"));
 }
 
 void tst_Actions::theAreaCanDisappear()

@@ -177,10 +177,10 @@ Outcome Actions::perform(const Actor &f_actor, int f_area_id, const QString &f_a
 }
 
 Outcome Actions::runValues(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, const ActionValues &f_values,
-                           const ActionPermission &f_permission, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets)
+                           const ActionPermission &f_permission, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives)
 {
     Run l_run{.kind = f_kind,
-              .info = {f_kind.name, f_actor, f_area_id, f_values.read()},
+              .info = {f_kind.name, f_actor, f_area_id, f_values.read(), f_values.read()},
               .area = m_world.areaById(f_area_id),
               .client = m_players.clientById(f_actor.client_id),
               .depth = m_running + m_told_depth};
@@ -191,7 +191,7 @@ Outcome Actions::runValues(const ActionKind &f_kind, const Actor &f_actor, int f
 
     ++m_running;
     const Refusal l_refusal = ask(l_run, f_values, f_permission);
-    const Outcome l_outcome = l_refusal ? Outcome{false, *l_refusal} : change(l_run, f_values, f_change, f_packets);
+    const Outcome l_outcome = l_refusal ? Outcome{false, *l_refusal} : change(l_run, f_values, f_change, f_packets, f_receives);
     --m_running;
     if (m_running == 0) {
         m_before.clear();
@@ -219,18 +219,19 @@ Refusal Actions::ask(Run &f_run, const ActionValues &f_values, const ActionPermi
     return findMissing(f_run);
 }
 
-Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets)
+Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives)
 {
     const qsizetype l_waiting = m_waiting.size();
     const qsizetype l_before = m_before.size();
     // It keeps its place in front of what it sets off.
     m_waiting.append(f_run);
-    m_before.append({f_run.area, f_run.area->state()});
+    PlayerState *l_player = f_run.client ? f_run.client->active_player : nullptr;
+    m_before.append({f_run.area, f_run.area->state(), l_player, l_player ? l_player->state() : PlayerState::State()});
 
     Action l_action(*f_run.area);
     Refusal l_refusal = f_change(l_action);
     if (!l_refusal) {
-        l_refusal = makePackets(f_run, f_values, f_packets);
+        l_refusal = makePackets(f_run, f_values, f_packets, f_receives);
     }
     if (!l_refusal) {
         f_run.log = l_action.m_log;
@@ -242,6 +243,9 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
         const Before l_last = m_before.takeLast();
         if (isThere(l_last.area)) {
             l_last.area->restore(l_last.state);
+        }
+        if (l_last.player) {
+            l_last.player->restore(l_last.player_state);
         }
     }
     m_waiting.resize(l_waiting);
@@ -281,7 +285,7 @@ Refusal Actions::letPluginsCheck(const Run &f_run) const
 }
 
 // What the old rules and observers get to see.
-static RuleContext ruleContext(const ActionInfo &f_info, const Area &f_area, ServiceRegistry *f_services)
+static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_info, const Area &f_area, ServiceRegistry *f_services)
 {
     RuleContext l_context;
     l_context.client_session_id = f_info.actor.client_id;
@@ -295,6 +299,9 @@ static RuleContext ruleContext(const ActionInfo &f_info, const Area &f_area, Ser
         l_context.payload.insert(QStringLiteral("player_state_id"), f_info.actor.player_id);
         l_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
         l_context.payload.insert(QStringLiteral("ooc_name"), f_info.actor.ooc_name);
+        if (f_kind.tells_ipid) {
+            l_context.payload.insert(QStringLiteral("ipid"), f_info.actor.ipid);
+        }
     }
     return l_context;
 }
@@ -306,18 +313,19 @@ Refusal Actions::askRules(const Run &f_run) const
     }
     const Area &l_area = *f_run.area;
     const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const RuleVerdict l_verdict = RuleRegistry::checkBefore(f_run.kind.rule, ruleContext(f_run.info, l_area, m_services), l_area.beforeRules(),
+    const RuleVerdict l_verdict = RuleRegistry::checkBefore(f_run.kind.rule, ruleContext(f_run.kind, f_run.info, l_area, m_services), l_area.beforeRules(),
                                                             l_floor ? l_floor->before_rules : QVector<BeforeRuleEntry>());
     return l_verdict.allowed ? std::nullopt : Refusal(l_verdict.reason);
 }
 
-Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets) const
+Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets, const ActionReceivers &f_receives) const
 {
     f_run.info.values = f_values.read();
+    f_run.only_area = !f_receives;
     const QVector<ClientSession *> l_clients = m_players.clients();
     const QList<QPointer<ClientSession>> l_receivers(l_clients.begin(), l_clients.end());
     for (const QPointer<ClientSession> &l_client : l_receivers) {
-        if (!l_client || l_client->areaId() != f_run.area->id()) {
+        if (!l_client || !(f_receives ? f_receives(*l_client) : l_client->areaId() == f_run.area->id())) {
             continue;
         }
         QVariantMap l_seen = f_run.info.values;
@@ -329,8 +337,8 @@ Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const Pac
         if (l_failure) {
             return l_failure;
         }
-        if (!l_is_hidden) {
-            f_run.receivers.append({l_client, f_packets(l_seen)});
+        if (!l_is_hidden && l_client) {
+            f_run.receivers.append({l_client, f_packets(l_seen, *l_client)});
         }
     }
     return findMissing(f_run);
@@ -356,7 +364,7 @@ void Actions::tell(Run f_run) const
         // Areas are numbered by their place, which may have moved by now.
         f_run.info.area_id = f_run.area->id();
         for (const Receiver &l_receiver : std::as_const(f_run.receivers)) {
-            if (!l_receiver.client || l_receiver.client->areaId() != f_run.info.area_id) {
+            if (!l_receiver.client || (f_run.only_area && l_receiver.client->areaId() != f_run.info.area_id)) {
                 continue;
             }
             for (const Packet &l_packet : l_receiver.packets) {
@@ -396,7 +404,7 @@ void Actions::tellRules(const Run &f_run) const
     }
     const Area &l_area = *f_run.area;
     const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const RuleContext l_context = ruleContext(f_run.info, l_area, m_services);
+    const RuleContext l_context = ruleContext(f_run.kind, f_run.info, l_area, m_services);
     RuleRegistry::runAfter(f_run.kind.rule, l_context, l_area.afterRules(), l_floor ? l_floor->after_rules : QVector<AfterRuleEntry>());
     m_rules.notifyObservers(f_run.kind.rule, l_context);
 }

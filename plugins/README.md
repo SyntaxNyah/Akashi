@@ -96,6 +96,7 @@ a native plugin can join a step or start an action itself:
 | `request_song` | `song`, `source`: a player asks the jukebox |
 | `play_ambience` | `song`, `source` (`play`, `background` or `plugin`), `showname` |
 | `change_background` | `background` |
+| `say_ooc` | `message`, `name`, `to`, `channel`: `area`, `cm` (`/a`), `ownedAreas` (`/s`), `global`, `advert`, `pm` (only to the player `to`), `moderators` (`/m`), `globalModerator` (`/gm`) or `areaModerator` (`/lm`) |
 
 ```cpp
 f_context.addActionCheck("play_music", 0, [](const akashi::ActionInfo &f_info) -> akashi::Refusal {
@@ -110,13 +111,19 @@ Pass on what a player typed with the source `play`. Only then the approved
 servers and the free play setting of the area count. `samples/play-once` does
 this.
 
+`values` is what the action consists of now, `original` what it was before any
+plugin or filter changed it. `name` in `say_ooc` is only the name, the server
+adds things like `[G]` around it. Whether a player may use a channel is up to
+whoever starts the action; it only checks that they are not muted, and that a
+CM owns the area.
+
 An action is done completely or not at all. If a function of a plugin throws
 or gives values that the action cannot have, the area stays as it was, nobody
 is told, and the player and the server log get the name of the plugin. This does
 not count for `addActionDone`, because by then it has happened. What a function
 did by itself, like another action it started while it was asked, stays.
 
-Only music and backgrounds work this way so far. Everything else still goes through `rules`
+Only music, backgrounds and OOC chat work this way so far. Everything else still goes through `rules`
 and `text-filters`, and scripts cannot use actions yet.
 
 With `internals` in `uses`, a native plugin also gets the server's own

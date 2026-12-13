@@ -47,6 +47,8 @@ struct ActionInfo
     int area_id = -1;
     // What the action consists of, by name. Each action lists its own.
     QVariantMap values;
+    // The same before any plugin changed it.
+    QVariantMap original;
 };
 
 // Gives values new contents before anybody checks them. An unknown name or

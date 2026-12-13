@@ -7,6 +7,7 @@
 #include "akashi/action.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
+#include "core/player_state.h"
 #include "protocol/packet.h"
 #include "shared/owned_registry.h"
 #include "world/area.h"
@@ -37,6 +38,8 @@ struct ActionKind
     // the rules and observers of the same event are told, unless it only asks.
     QString rule = {};
     bool only_asks = false;
+    // The event carries the IPID of the player.
+    bool tells_ipid = false;
 };
 
 // The entry of an action in the server log.
@@ -57,6 +60,9 @@ struct Outcome
 // Says why a player may not do something. The server and plugins are not asked.
 using ActionPermission = std::function<Refusal(const ClientSession &f_client)>;
 AKASHI_CORE_EXPORT Refusal noPermissionNeeded(const ClientSession &f_client);
+
+// Picks who is told, out of everyone on the server.
+using ActionReceivers = std::function<bool(const ClientSession &f_client)>;
 
 // The values of an action, whatever their type. The properties of the type are
 // what plugins see and change; an enum is a word to them, like "play".
@@ -96,7 +102,7 @@ class AKASHI_CORE_EXPORT Action
 };
 
 // For an action that the players in the area do not need to hear of.
-inline constexpr auto nobodyIsTold = [](const auto &) { return QList<Packet>(); };
+inline constexpr auto nobodyIsTold = [](const auto &, const ClientSession &) { return QList<Packet>(); };
 
 // The one way to change something in an area. The actions themselves are
 // ordinary functions that call run(), like Music::play().
@@ -115,8 +121,10 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     //  3. plugins and the area rules may refuse it;
     //  4. f_change checks the values and changes the area, or returns why not;
     //  5. f_packets makes what a client in the area is sent, with the values
-    //     that this client may see.
-    // When one of these refuses or fails, the area goes back to how it was.
+    //     that this client may see. f_receives picks others than those in the
+    //     area.
+    // When one of these refuses or fails, the area and the player go back to
+    // how they were.
     // Only then the clients, the log, the rules and the plugins are told.
     //
     // All functions are called before run() returns, so they can use
@@ -128,14 +136,15 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     template <typename T>
     Outcome run(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, T &f_values, const ActionPermission &f_permission,
                 const std::function<Refusal(Action &f_action)> &f_change,
-                const std::type_identity_t<std::function<QList<Packet>(const T &f_seen)>> &f_packets)
+                const std::type_identity_t<std::function<QList<Packet>(const T &f_seen, const ClientSession &f_receiver)>> &f_packets,
+                const ActionReceivers &f_receives = {})
     {
-        const auto l_packets = [&](const QVariantMap &f_seen) {
+        const auto l_packets = [&](const QVariantMap &f_seen, const ClientSession &f_receiver) {
             T l_seen = f_values;
             ActionValues{&T::staticMetaObject, &l_seen}.write(f_seen);
-            return f_packets(l_seen);
+            return f_packets(l_seen, f_receiver);
         };
-        return runValues(f_kind, f_actor, f_area_id, {&T::staticMetaObject, &f_values}, f_permission, f_change, l_packets);
+        return runValues(f_kind, f_actor, f_area_id, {&T::staticMetaObject, &f_values}, f_permission, f_change, l_packets, f_receives);
     }
 
     // Starts an action by its name.
@@ -174,7 +183,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     template <typename Function>
     using Hooks = QHash<QString, QList<Hook<Function>>>;
 
-    using PacketMaker = std::function<QList<Packet>(const QVariantMap &f_seen)>;
+    using PacketMaker = std::function<QList<Packet>(const QVariantMap &f_seen, const ClientSession &f_receiver)>;
 
     struct Receiver
     {
@@ -193,6 +202,8 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
         // How many actions led to this one.
         int depth = 0;
         QList<Receiver> receivers;
+        // They have to be in the area still when they are told.
+        bool only_area = true;
         std::optional<ActionLog> log;
     };
 
@@ -200,6 +211,9 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     {
         QPointer<Area> area;
         Area::State state;
+        // Null when the server or a plugin does it.
+        QPointer<PlayerState> player;
+        PlayerState::State player_state;
     };
 
     template <typename Function>
@@ -210,7 +224,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     static Refusal callEach(const Hooks<Function> &f_hooks, const QString &f_action, const std::function<Refusal(const Hook<Function> &)> &f_call, bool f_calls_all = false);
 
     Outcome runValues(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, const ActionValues &f_values,
-                      const ActionPermission &f_permission, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets);
+                      const ActionPermission &f_permission, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives);
 
     // Steps 1 to 3.
     Refusal ask(Run &f_run, const ActionValues &f_values, const ActionPermission &f_permission) const;
@@ -218,8 +232,8 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     Refusal letPluginsCheck(const Run &f_run) const;
     Refusal askRules(const Run &f_run) const;
     // Steps 4 and 5.
-    Outcome change(Run &f_run, const ActionValues &f_values, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets);
-    Refusal makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets) const;
+    Outcome change(Run &f_run, const ActionValues &f_values, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives);
+    Refusal makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets, const ActionReceivers &f_receives) const;
 
     Refusal findMissing(const Run &f_run) const;
     bool isThere(const Area *f_area) const;
@@ -244,7 +258,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 
     // Actions that nobody was told about yet.
     QList<Run> m_waiting;
-    // How the areas were before the actions that can still be taken back.
+    // How the areas and players were before the actions that can still be taken back.
     QList<Before> m_before;
     // How many actions are being done right now, one started by the other. The
     // outermost one also tells everybody of all of them.

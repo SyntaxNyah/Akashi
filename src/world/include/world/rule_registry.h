@@ -103,6 +103,9 @@ class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
     void registerObserver(const QString &f_event, int f_order, ObserverFunction f_fn, const QString &f_owner = {});
     void unregisterObservers(const QString &f_owner);
     void notifyObservers(const QString &f_event, const RuleContext &f_context);
+    // The same for something that happened in no area. The ids are those of
+    // whoever did it, -1 when nobody did.
+    void publish(const QString &f_event, const QVariantMap &f_payload, ServiceRegistry *f_services, int f_player_state_id = -1, int f_client_session_id = -1);
 
     // --- Introspection ---
 

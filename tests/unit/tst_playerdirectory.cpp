@@ -39,7 +39,7 @@ class tst_PlayerDirectory : public QObject
 
 akashi::ClientSession *tst_PlayerDirectory::makeClient(int f_id)
 {
-    return new akashi::ClientSession(nullptr, new FakeConnection(true), f_id);
+    return new akashi::ClientSession({}, new FakeConnection(true), f_id);
 }
 
 akashi::ClientSession *tst_PlayerDirectory::makeClientWithIp(int f_id, const QString &f_ip)
@@ -47,7 +47,7 @@ akashi::ClientSession *tst_PlayerDirectory::makeClientWithIp(int f_id, const QSt
     auto *l_connection = new FakeConnection(true);
     // The session reads the peer address once at construction.
     l_connection->setPeerAddress(QHostAddress(f_ip));
-    return new akashi::ClientSession(nullptr, l_connection, f_id);
+    return new akashi::ClientSession({}, l_connection, f_id);
 }
 
 void tst_PlayerDirectory::handsOutLowestIdsFirst()

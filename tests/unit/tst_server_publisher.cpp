@@ -1,4 +1,5 @@
 // AI-generated: written by Claude.
+#include "core/player_directory.h"
 #include "core/server_publisher.h"
 #include "core/server_settings.h"
 #include "settings/config_store.h"
@@ -40,7 +41,7 @@ void tst_ServerPublisher::successfulAdvertiseSaysSo()
     QVERIFY(l_settings.declare());
     l_settings.ms_ip.set(l_receiver.url(QStringLiteral("/servers")).toString());
 
-    int l_players = 0;
+    const akashi::PlayerDirectory l_players;
     QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("Successfully advertised")));
     ServerPublisher l_publisher(27016, &l_players, &l_settings);
     waitForReply(l_receiver);
@@ -61,7 +62,7 @@ void tst_ServerPublisher::masterserverErrorReportReachesTheLog()
     QVERIFY(l_settings.declare());
     l_settings.ms_ip.set(l_receiver.url(QStringLiteral("/servers")).toString());
 
-    int l_players = 0;
+    const akashi::PlayerDirectory l_players;
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Failed to advertise to the serverlist")));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("HTTP status code: 500")));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("invalid_port.*port unreachable")));

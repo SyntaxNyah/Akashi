@@ -70,29 +70,19 @@ class OocHandler : public PacketHandler
             return;
         }
 
-        // The registry chain guards OOC too; only filters registered for
-        // the OOC channel run here, which is the word filter by default.
-        const auto l_filtered = f_context.applyTextFilters(l_message, TextChannel::Ooc);
-        if (!l_filtered) {
-            return;
-        }
-        l_message = *l_filtered;
-
-        if (l_message.at(0) == '/') {
-            QStringList l_arguments = l_message.split(" ", Qt::SkipEmptyParts);
-            const QString l_command = l_arguments.takeFirst().trimmed().toLower().mid(1);
-            f_context.runCommand(l_command, l_arguments);
+        if (!l_message.startsWith(QLatin1Char('/'))) {
+            f_context.sayOoc(l_message);
             return;
         }
 
-        // Commands returned above; only plain chat lines are checked by rules.
-        if (const auto l_rule_block = f_context.checkBeforeRule(AreaEvents::OocMessageSent, {{QStringLiteral("message"), l_message}})) {
-            f_context.sendServerMessage(*l_rule_block);
+        // Commands can carry chat too, so the filters see what was typed.
+        const QString l_line = f_context.applyTextFilters(l_message, TextChannel::Ooc).value_or(QString());
+        if (!l_line.startsWith(QLatin1Char('/'))) {
             return;
         }
-
-        f_context.broadcastOoc(l_message);
-        f_context.runAfterRule(AreaEvents::OocMessageSent, {{QStringLiteral("message"), l_message}});
+        QStringList l_arguments = l_line.split(" ", Qt::SkipEmptyParts);
+        const QString l_command = l_arguments.takeFirst().trimmed().toLower().mid(1);
+        f_context.runCommand(l_command, l_arguments);
     }
 };
 

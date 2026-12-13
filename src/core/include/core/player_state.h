@@ -70,6 +70,22 @@ class AKASHI_CORE_EXPORT PlayerState : public QObject
     // The character's last IC line, for doublepost detection.
     QString last_message;
 
+    // Everything that speaking changes about a player. An action that fails
+    // puts it back.
+    struct State
+    {
+        QString showname;
+        QString iniswap;
+        QString pos;
+        QString offset;
+        QString flipping;
+        QString emote;
+        int pairing_with = -1;
+        QString last_message;
+    };
+    State state() const;
+    void restore(const State &f_state);
+
   Q_SIGNALS:
     void nameChanged(const QString &f_name);
     void characterChanged(const QString &f_character);
