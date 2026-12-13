@@ -72,7 +72,10 @@ class TestClient : public QObject
     {
         for (int i = 0; i < attempts; i++) {
             QSignalSpy connected(&m_socket, &QWebSocket::connected);
-            m_socket.open(QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(port)));
+            QNetworkRequest request(QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(port)));
+            if (!address.isEmpty())
+                request.setRawHeader("x-real-ip", address.toUtf8());
+            m_socket.open(request);
             if (connected.wait(300))
                 return true;
             m_socket.abort();
@@ -134,6 +137,19 @@ class TestClient : public QObject
         m_socket.close();
     }
 
+    // Drops the connection without a goodbye, like a network that fails.
+    void breakOff()
+    {
+        m_socket.abort();
+    }
+
+    // Who this client says it is. The server takes the address from a proxy
+    // on the same computer.
+    QString address;
+    QString hardware_id = QStringLiteral("TESTHWID");
+    // Filled by the handshake.
+    QString player_id;
+
   private Q_SLOTS:
     void onFrame(const QString &frame)
     {
@@ -172,6 +188,12 @@ class ProtocolTest : public QObject
     void lockedAreasRefuseEntryThroughTheEnterOffer();
     void whyExplainsResolutionAndDumpGrantsLists();
     void commandsSayWhatIsWrongWithTheirArguments();
+    void removingAnAreaLeavesTheOthersAlone();
+    void liftingASanctionHoldsFromEveryAddress();
+    void commandsDoNotClaimWhatTheyDidNotDo();
+    void comingBackTakesTheOldPlace();
+    void shuttingDownTellsThePlayers();
+    void checkingTheConfigurationChangesNothing();
     void modsListsPresenceWithoutTheRadar();
     void everyoneSectionEditsTheOrdinaryBaseline();
     void dynamicFloorsAndAreas();
@@ -194,6 +216,10 @@ class ProtocolTest : public QObject
     void performHandshake(TestClient &client, int expectedPlayers = 0);
     // Handshake plus RD, ignoring the join packets.
     void joinServer(TestClient &client, int expectedPlayers = 0);
+    // Ends the server and starts it with one setting changed.
+    void restartWith(const QString &key, const QVariant &value, const QStringList &arguments = {});
+    // Everything the client gets after an OOC line, one packet per line.
+    QString answerTo(TestClient &client, const QString &line);
     // Takes a character and logs in with the fixture modpass.
     void loginAsModerator(TestClient &client);
     void loginAsModeratorWith(TestClient &client, const QString &modpass);
@@ -254,11 +280,12 @@ void ProtocolTest::performHandshake(TestClient &client, int expectedPlayers)
     // Sent on connect; fantacrypt is always disabled.
     QCOMPARE(client.takeNext(), QStringLiteral("decryptor#NOENCRYPT#%"));
 
-    client.send(QStringLiteral("HI#TESTHWID#%"));
+    client.send(QStringLiteral("HI#%1#%").arg(client.hardware_id));
     const QString id = client.takeNext();
     QVERIFY2(id.startsWith(QStringLiteral("ID#")) && id.endsWith(QStringLiteral("#akashi#kumquat (2.0)#%")),
              qPrintable("unexpected ID: " + id));
 
+    client.player_id = id.section(QLatin1Char('#'), 1, 1);
     client.send(QStringLiteral("ID#AO2#2.10.0#%"));
     QCOMPARE(client.takeNext(),
              QStringLiteral("PN#%1#100#This is a placeholder server description. Tell the world of AO who you are here!#%")
@@ -879,11 +906,11 @@ void ProtocolTest::plainSanctionSurvivesReconnect()
     QVERIFY(sawNoRow);
 
     // ... and lifting by hand frees everything across the fresh session.
-    reborn.send(QStringLiteral("CT#Tester#/unmute 0#%"));
+    reborn.send(QStringLiteral("CT#Tester#/unmute %1#%").arg(reborn.player_id));
     drain(reborn);
-    reborn.send(QStringLiteral("CT#Tester#/uncharcurse 0#%"));
+    reborn.send(QStringLiteral("CT#Tester#/uncharcurse %1#%").arg(reborn.player_id));
     drain(reborn);
-    reborn.send(QStringLiteral("CT#Tester#/ooc_unmute 0#%"));
+    reborn.send(QStringLiteral("CT#Tester#/ooc_unmute %1#%").arg(reborn.player_id));
     drain(reborn);
     sendIc(reborn, QStringLiteral("speech returns"));
     QVERIFY(reborn.waitForIdle());
@@ -1106,20 +1133,26 @@ void ProtocolTest::whyExplainsResolutionAndDumpGrantsLists()
     QVERIFY(output.contains(QStringLiteral("send_notice -> everyone @ area Courtroom 1 [config]")));
 }
 
+QString ProtocolTest::answerTo(TestClient &client, const QString &line)
+{
+    client.waitForIdle();
+    while (client.pendingCount() > 0) {
+        client.takeNext();
+    }
+    client.send(QStringLiteral("CT#Tester#") + line + QStringLiteral("#%"));
+    client.waitForIdle();
+    QStringList l_packets;
+    while (client.pendingCount() > 0) {
+        l_packets.append(client.takeNext());
+    }
+    return l_packets.join(QLatin1Char('\n'));
+}
+
 void ProtocolTest::commandsSayWhatIsWrongWithTheirArguments()
 {
     TestClient client;
     joinServer(client);
     loginAsModerator(client);
-    const auto l_run = [&client](const QString &f_line) {
-        client.send(QStringLiteral("CT#Tester#") + f_line + QStringLiteral("#%"));
-        client.waitForIdle();
-        QStringList l_lines;
-        while (client.pendingCount() > 0) {
-            l_lines.append(client.takeNext());
-        }
-        return l_lines.join(QLatin1Char('\n'));
-    };
     const QStringList l_wrong = {
         QStringLiteral("/mute"), QStringLiteral("The id is missing."),
         QStringLiteral("/mute me"), QStringLiteral("That does not look like a valid ID."),
@@ -1132,12 +1165,197 @@ void ProtocolTest::commandsSayWhatIsWrongWithTheirArguments()
         QStringLiteral("/timer 1 sing"), QStringLiteral("A timer takes a time"),
         QStringLiteral("/help mute"), QStringLiteral("/mute <id> [until]")};
     for (int i = 0; i < l_wrong.size(); i += 2) {
-        const QString l_answer = l_run(l_wrong.at(i));
+        const QString l_answer = answerTo(client, l_wrong.at(i));
         QVERIFY2(l_answer.contains(l_wrong.at(i + 1)), qPrintable(l_wrong.at(i) + QStringLiteral(" -> ") + l_answer));
     }
     // Nothing of that muted anyone, and a date with a space in it works.
-    QVERIFY(l_run(QStringLiteral("/unmute 0")).contains(QStringLiteral("not muted")));
-    QVERIFY(l_run(QStringLiteral("/mute 0 01.01.2099 18:00")).contains(QStringLiteral("2099-01-01 18:00")));
+    QVERIFY(answerTo(client, QStringLiteral("/unmute 0")).contains(QStringLiteral("not muted")));
+    QVERIFY(answerTo(client, QStringLiteral("/mute 0 01.01.2099 18:00")).contains(QStringLiteral("2099-01-01 18:00")));
+}
+
+void ProtocolTest::removingAnAreaLeavesTheOthersAlone()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    TestClient player;
+    joinServer(player, 1);
+
+    // Courtroom 1 moves from place 1 to 0, and the new area from 2 to 1.
+    answerTo(mod, QStringLiteral("/createarea Attic"));
+    answerTo(mod, QStringLiteral("/area 1"));
+    answerTo(player, QStringLiteral("/area 1"));
+    const QString l_removed = answerTo(mod, QStringLiteral("/removearea 0"));
+    QVERIFY2(l_removed.contains(QStringLiteral("Attic")) || l_removed.contains(QStringLiteral("emoved")), qPrintable(l_removed));
+
+    // Only Courtroom 1 lets everyone use /notice.
+    const auto l_can_notify = [&](const QString &f_area) {
+        answerTo(player, QStringLiteral("/area ") + f_area);
+        return !answerTo(player, QStringLiteral("/notice hi")).contains(QStringLiteral("permission"));
+    };
+    QVERIFY(!l_can_notify(QStringLiteral("1")));
+    QVERIFY(l_can_notify(QStringLiteral("0")));
+
+    // A song goes to the area it was added in, and is still there after the
+    // files were read again.
+    QVERIFY(answerTo(mod, QStringLiteral("/addmusic own.opus, own.opus, 60")).contains(QStringLiteral("#own.opus")));
+    QVERIFY(answerTo(mod, QStringLiteral("/reload")).contains(QStringLiteral("#own.opus")));
+    QVERIFY(!l_can_notify(QStringLiteral("1")));
+    QVERIFY(l_can_notify(QStringLiteral("0")));
+
+    // Saving keeps what the server does not manage, also what somebody wrote
+    // into the file just now.
+    const QString l_path = m_workdir->path() + QStringLiteral("/config/areas.json");
+    const auto l_read = [&l_path] {
+        QFile l_file(l_path);
+        return l_file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(l_file.readAll()).object() : QJsonObject();
+    };
+    QJsonObject l_root = l_read();
+    QJsonObject l_section = l_root.value(QStringLiteral("1:Courtroom 1")).toObject();
+    const QJsonObject l_grants = l_section.value(QStringLiteral("grants")).toObject();
+    QVERIFY(!l_grants.isEmpty());
+    l_section[QStringLiteral("note")] = QStringLiteral("mine");
+    l_root[QStringLiteral("1:Courtroom 1")] = l_section;
+    l_root[QStringLiteral("about")] = QStringLiteral("the whole file");
+    QFile l_file(l_path);
+    QVERIFY(l_file.open(QIODevice::WriteOnly));
+    l_file.write(QJsonDocument(l_root).toJson());
+    l_file.close();
+    answerTo(mod, QStringLiteral("/medievalmode"));
+    answerTo(mod, QStringLiteral("/saveworld"));
+    l_root = l_read();
+    QCOMPARE(l_root.keys(), QStringList({QStringLiteral("0:Courtroom 1"), QStringLiteral("1:Attic"), QStringLiteral("about"), QStringLiteral("floors")}));
+    l_section = l_root.value(QStringLiteral("0:Courtroom 1")).toObject();
+    QCOMPARE(l_section.value(QStringLiteral("grants")).toObject(), l_grants);
+    QCOMPARE(l_section.value(QStringLiteral("note")).toString(), QStringLiteral("mine"));
+    QCOMPARE(l_section.value(QStringLiteral("medieval_mode")).toString(), QStringLiteral("true"));
+
+    // And what was saved means the same when it is read again.
+    answerTo(mod, QStringLiteral("/loadworld"));
+    QVERIFY(!l_can_notify(QStringLiteral("1")));
+    QVERIFY(l_can_notify(QStringLiteral("0")));
+
+    // A file that cannot be read is not written over.
+    QVERIFY(l_file.open(QIODevice::WriteOnly));
+    l_file.write("{ half an edit");
+    l_file.close();
+    QVERIFY(answerTo(mod, QStringLiteral("/saveworld")).contains(QStringLiteral("cannot be read")));
+    QVERIFY(l_file.open(QIODevice::ReadOnly));
+    QCOMPARE(l_file.readAll(), QByteArray("{ half an edit"));
+}
+
+void ProtocolTest::liftingASanctionHoldsFromEveryAddress()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+
+    // Joins as the same person from the given address, runs a command on them,
+    // and leaves again.
+    const auto l_visit = [&](const QString &f_address, const QString &f_command) {
+        TestClient player;
+        player.address = f_address;
+        player.hardware_id = QStringLiteral("OTHERHWID");
+        joinServer(player, 1);
+        const QString l_answer = answerTo(mod, f_command + QStringLiteral(" ") + player.player_id);
+        player.close();
+        player.waitForDisconnect();
+        mod.waitForIdle();
+        return l_answer;
+    };
+    QVERIFY(l_visit(QStringLiteral("10.0.0.1"), QStringLiteral("/mute")).contains(QStringLiteral("Muted player.")));
+    QVERIFY(l_visit(QStringLiteral("10.0.0.2"), QStringLiteral("/mute")).contains(QStringLiteral("already muted")));
+    QVERIFY(l_visit(QStringLiteral("10.0.0.2"), QStringLiteral("/unmute")).contains(QStringLiteral("Unmuted player.")));
+    QVERIFY(l_visit(QStringLiteral("10.0.0.2"), QStringLiteral("/unmute")).contains(QStringLiteral("not muted")));
+    QVERIFY(l_visit(QStringLiteral("10.0.0.1"), QStringLiteral("/unmute")).contains(QStringLiteral("not muted")));
+}
+
+void ProtocolTest::commandsDoNotClaimWhatTheyDidNotDo()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    QVERIFY(answerTo(mod, QStringLiteral("/update_ban 999 reason because")).contains(QStringLiteral("error")));
+    QVERIFY(answerTo(mod, QStringLiteral("/ban 1234abcd 1h away")).contains(QStringLiteral("Banned 1234abcd")));
+    QVERIFY(answerTo(mod, QStringLiteral("/update_ban 1 reason because")).contains(QStringLiteral("Ban updated.")));
+    QVERIFY(answerTo(mod, QStringLiteral("/bans")).contains(QStringLiteral("because")));
+
+    for (const QString &l_wrong : {QStringLiteral("abc"), QStringLiteral("2d"), QStringLiteral("2d6-"), QStringLiteral("d")}) {
+        const QString l_answer = answerTo(mod, QStringLiteral("/roll ") + l_wrong);
+        QVERIFY2(l_answer.contains(QStringLiteral("Invalid dice notation")), qPrintable(l_wrong + QStringLiteral(": ") + l_answer));
+    }
+    QVERIFY(answerTo(mod, QStringLiteral("/roll 0d6")).contains(QStringLiteral("out of bounds")));
+    QVERIFY(answerTo(mod, QStringLiteral("/roll d1")).contains(QStringLiteral("1d1. Results: 1")));
+    QVERIFY(answerTo(mod, QStringLiteral("/roll 2d1-3")).contains(QStringLiteral("2d1-3. Results: -2 -2")));
+}
+
+void ProtocolTest::comingBackTakesTheOldPlace()
+{
+    restartWith(QStringLiteral("Options/reconnect_grace"), 60);
+    {
+        TestClient lost;
+        joinServer(lost);
+        lost.breakOff();
+    }
+    // Somebody else still finds them there, and they themselves do not.
+    TestClient other;
+    other.hardware_id = QStringLiteral("OTHERHWID");
+    joinServer(other, 1);
+    other.close();
+    other.waitForDisconnect();
+    TestClient back;
+    performHandshake(back, 0);
+}
+
+void ProtocolTest::shuttingDownTellsThePlayers()
+{
+    TestClient client;
+    joinServer(client);
+    // The console menu: "shut down", and yes.
+    m_server->write("8\n1\n");
+    QVERIFY(client.waitForDisconnect());
+    QString l_seen;
+    while (client.pendingCount() > 0) {
+        l_seen += client.takeNext();
+    }
+    QVERIFY2(l_seen.contains(QStringLiteral("shutting down")), qPrintable(l_seen));
+    QVERIFY(m_server->waitForFinished(10000));
+    QCOMPARE(m_server->exitStatus(), QProcess::NormalExit);
+    QCOMPARE(m_server->exitCode(), 0);
+}
+
+void ProtocolTest::checkingTheConfigurationChangesNothing()
+{
+    restartWith(QStringLiteral("Options/modpass"), QString(), {QStringLiteral("--check-config")});
+    QVERIFY(m_server->waitForFinished(30000));
+    QVERIFY(!m_server->readAll().contains("Modpass:"));
+    QFile l_config(m_workdir->path() + QStringLiteral("/config/config.json"));
+    QVERIFY(l_config.open(QIODevice::ReadOnly));
+    const QJsonObject l_root = QJsonDocument::fromJson(l_config.readAll()).object();
+    QVERIFY(!l_root.isEmpty());
+    QCOMPARE(l_root.value(QStringLiteral("Options")).toObject().value(QStringLiteral("modpass")).toString(), QString());
+}
+
+void ProtocolTest::restartWith(const QString &key, const QVariant &value, const QStringList &arguments)
+{
+    {
+        TestClient l_started;
+        QVERIFY(l_started.connectTo(m_port));
+        l_started.close();
+    }
+    m_server->kill();
+    QVERIFY(m_server->waitForFinished(5000));
+    m_server->readAll();
+    // Converted from config.ini again.
+    QVERIFY(QFile::remove(m_workdir->path() + "/config/config.json"));
+    {
+        QSettings config(m_workdir->path() + "/config/config.ini", QSettings::IniFormat);
+        config.setValue(key, value);
+        config.sync();
+        QCOMPARE(config.status(), QSettings::NoError);
+    }
+    m_server->start(QStringLiteral(AKASHI_BINARY_PATH), arguments);
+    QVERIFY2(m_server->waitForStarted(10000), "akashi binary failed to restart");
 }
 
 void ProtocolTest::modsListsPresenceWithoutTheRadar()

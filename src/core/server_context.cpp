@@ -274,8 +274,11 @@ ExitCode ServerContext::start()
     if (!resolveActiveAuthenticator()) {
         return ExitCode::InvalidConfig;
     }
-    bootstrapRootAccount();
-    bootstrapModpass();
+    // Looking at the configuration must not create an account or write into it.
+    if (!QCoreApplication::arguments().contains(QStringLiteral("--check-config"))) {
+        bootstrapRootAccount();
+        bootstrapModpass();
+    }
 
     setStage(Stage::Listening);
     setStage(Stage::Running);
