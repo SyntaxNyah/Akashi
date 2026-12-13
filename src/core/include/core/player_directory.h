@@ -98,12 +98,9 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
 
     // How many connected clients share the given IP - an O(1) tally kept
     // as clients are added and removed, so the multiclient-limit check no
-    // longer scans every client on each arrival. IPv4 and IPv4-mapped IPv6
-    // count as the same origin (matching the old tolerant comparison).
+    // longer scans every client on each arrival. See addressOwner() for what
+    // counts as the same.
     int sameIpCount(const QHostAddress &f_ip) const;
-
-    // The tally key for an address, exposed so the grouping is testable.
-    static QString ipKey(const QHostAddress &f_ip);
 
     // Forgets all clients and IDs without deleting anything; the caller
     // owns the objects. Used for the server's shutdown sequence.

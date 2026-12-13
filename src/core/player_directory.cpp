@@ -2,6 +2,7 @@
 
 #include "core/client_identity.h"
 #include "core/client_session.h"
+#include "shared/address.h"
 
 #include <algorithm>
 #include <functional>
@@ -91,7 +92,7 @@ void PlayerDirectory::addSession(akashi::ClientSession *f_client)
     for (ClientIdentity *l_identity : std::as_const(f_client->identities)) {
         addIdentity(l_identity);
     }
-    ++m_ip_counts[ipKey(f_client->remoteIp())];
+    ++m_ip_counts[addressOwner(f_client->remoteIp())];
 }
 
 void PlayerDirectory::addIdentity(ClientIdentity *f_identity)
@@ -111,7 +112,7 @@ void PlayerDirectory::removeSession(int f_id)
         m_identities.remove(l_identity->id());
         freeId(l_identity->id());
     }
-    const auto l_it = m_ip_counts.find(ipKey(l_client->remoteIp()));
+    const auto l_it = m_ip_counts.find(addressOwner(l_client->remoteIp()));
     if (l_it != m_ip_counts.end() && --l_it.value() <= 0) {
         m_ip_counts.erase(l_it);
     }
@@ -153,18 +154,7 @@ QList<ClientSession *> PlayerDirectory::clientsOfPerson(const QString &f_ipid, c
 
 int PlayerDirectory::sameIpCount(const QHostAddress &f_ip) const
 {
-    return m_ip_counts.value(ipKey(f_ip));
-}
-
-QString PlayerDirectory::ipKey(const QHostAddress &f_ip)
-{
-    // IPv4 and IPv4-mapped IPv6 collapse to one key so the same origin
-    // counts once, matching the old isEqual tolerant comparison; a real
-    // IPv6 address keys by its own text.
-    bool l_is_v4 = false;
-    const quint32 l_v4 = f_ip.toIPv4Address(&l_is_v4);
-    return l_is_v4 ? QStringLiteral("v4:") + QString::number(l_v4)
-                   : QStringLiteral("v6:") + f_ip.toString();
+    return m_ip_counts.value(addressOwner(f_ip));
 }
 
 akashi::ClientSession *PlayerDirectory::sessionById(int f_id) const

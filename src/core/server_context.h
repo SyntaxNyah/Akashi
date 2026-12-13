@@ -224,7 +224,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     /**
      * @brief Checks if an IP is in a subnet of the IPBanlist.
      **/
-    bool isIPBanned(QHostAddress f_remote_IP);
+    bool isIPBanned(const QHostAddress &f_address);
 
     /**
      * @brief Returns the list of areas in the server.
@@ -423,11 +423,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @brief Returns a pointer to ACL role handler.
      */
     akashi::AclRolesHandler *aclRolesHandler() const;
-
-    /**
-     * @brief Attempts to parse a IPv6 mapped IPv4 to an IPv4.
-     */
-    QHostAddress parseToIPv4(QHostAddress f_remote_ip) const;
 
     akashi::ConsoleMenu *consoleMenu() const;
 

@@ -16,6 +16,7 @@ endif()
 
 add_library(akashi_shared STATIC
     api/akashi/library_export.h
+    include/shared/address.h
     include/shared/convert.h
     include/shared/crypto_helper.h
     include/shared/files.h
@@ -24,6 +25,7 @@ add_library(akashi_shared STATIC
     include/shared/stop_signals.h
     include/shared/text.h
     include/shared/thread_assert.h
+    address.cpp
     convert.cpp
     files.cpp
     random.cpp

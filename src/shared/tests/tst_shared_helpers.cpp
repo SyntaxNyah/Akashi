@@ -1,4 +1,5 @@
 // AI-generated: written by Claude.
+#include "shared/address.h"
 #include "shared/convert.h"
 #include "shared/files.h"
 #include "shared/owned_registry.h"
@@ -20,6 +21,8 @@ class tst_SharedHelpers : public QObject
     Q_OBJECT
 
   private Q_SLOTS:
+    void ownersOfAddresses_data();
+    void ownersOfAddresses();
     void convertValue_data();
     void convertValue();
     void splitsLists();
@@ -275,6 +278,36 @@ void tst_SharedHelpers::insertsByOrder()
         l_sequence.append(l_entry.owner_id);
     }
     QCOMPARE(l_sequence, QStringList({"front", "first", "second", "back"}));
+}
+
+void tst_SharedHelpers::ownersOfAddresses_data()
+{
+    QTest::addColumn<QString>("address");
+    QTest::addColumn<QString>("owner");
+    QTest::newRow("IPv4") << "203.0.113.7" << "203.0.113.7";
+    QTest::newRow("IPv4 written as IPv6") << "::ffff:203.0.113.7" << "203.0.113.7";
+    QTest::newRow("6to4") << "2002:cb00:7107:1234::99" << "203.0.113.7";
+    // The example of RFC 4380.
+    QTest::newRow("Teredo") << "2001:0:4136:e378:8000:63bf:3fff:fdd2" << "192.0.2.45";
+    QTest::newRow("NAT64") << "64:ff9b::203.0.113.7" << "203.0.113.7";
+    // Everybody behind such an address has the same one, so it stays IPv6.
+    QTest::newRow("6to4 of a private address") << "2002:c0a8:0101:5::1" << "2002:c0a8:101:5::/64";
+    QTest::newRow("6to4 of a shared address") << "2002:6440:1:5::1" << "2002:6440:1:5::/64";
+    QTest::newRow("a home network") << "2001:db8:1:2:aaaa::1" << "2001:db8:1:2::/64";
+    QTest::newRow("its other address") << "2001:db8:1:2:bbbb:cccc::9" << "2001:db8:1:2::/64";
+    QTest::newRow("the neighbours") << "2001:db8:1:3::1" << "2001:db8:1:3::/64";
+    QTest::newRow("with a scope") << "fe80::1%eth0" << "fe80::/64";
+    QTest::newRow("this computer") << "::1" << "::1";
+    QTest::newRow("private IPv4 written as IPv6") << "::ffff:192.168.1.5" << "192.168.1.5";
+}
+
+void tst_SharedHelpers::ownersOfAddresses()
+{
+    QFETCH(QString, address);
+    QFETCH(QString, owner);
+    const QHostAddress l_address(address);
+    QVERIFY(!l_address.isNull());
+    QCOMPARE(akashi::addressOwner(l_address), owner);
 }
 
 } // namespace unittests

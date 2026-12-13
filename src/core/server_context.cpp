@@ -85,6 +85,7 @@
 #include "server_commands/roleplay_commands.h"
 #include "server_commands/rule_commands.h"
 #include "settings/setting_notifier.h"
+#include "shared/address.h"
 #include "shared/crypto_helper.h"
 #include "shared/files.h"
 #include "shared/random.h"
@@ -1147,12 +1148,7 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
         return;
     }
 
-    QHostAddress l_remote_ip = client->remoteIp();
-    if (l_remote_ip.protocol() == QAbstractSocket::IPv6Protocol) {
-        l_remote_ip = parseToIPv4(l_remote_ip);
-    }
-
-    if (isIPBanned(l_remote_ip)) {
+    if (isIPBanned(client->remoteIp())) {
         client->write(ao2::DisconnectToClient{.reason = "Your IP has been banned by a moderator."}.write());
         m_player_directory.returnId(user_id);
         connect(f_connection, &akashi::Connection::closed, client, &QObject::deleteLater);
@@ -1199,17 +1195,6 @@ void ServerContext::onClientConnectionClosed(akashi::ClientSession *f_client, ak
         return;
     }
     removeSession(f_client);
-}
-
-QHostAddress ServerContext::parseToIPv4(QHostAddress f_remote_ip) const
-{
-    bool l_ok;
-    QHostAddress l_remote_ip = f_remote_ip;
-    QHostAddress l_temp_remote_ip = QHostAddress(f_remote_ip.toIPv4Address(&l_ok));
-    if (l_ok) {
-        l_remote_ip = l_temp_remote_ip;
-    }
-    return l_remote_ip;
 }
 
 akashi::ConsoleMenu *ServerContext::consoleMenu() const
@@ -1508,17 +1493,26 @@ void ServerContext::removeSession(akashi::ClientSession *f_client)
     publishEvent(akashi::PlayerDisconnectedEvent::id, akashi::eventToMap(l_event), l_event.client_identity_id, l_event.client_session_id);
 }
 
-bool ServerContext::isIPBanned(QHostAddress f_remote_IP)
+bool ServerContext::isIPBanned(const QHostAddress &f_address)
 {
-    for (const auto &l_subnet : std::as_const(m_ipban_subnets)) {
-        if (f_remote_IP.isInSubnet(l_subnet.first, l_subnet.second)) {
+    QList<QHostAddress> l_addresses{f_address};
+    if (const auto l_ipv4 = akashi::ipv4Inside(f_address)) {
+        // Through a tunnel it is still the same network.
+        l_addresses.append(*l_ipv4);
+    }
+    for (const QHostAddress &l_address : std::as_const(l_addresses)) {
+        for (const auto &l_subnet : std::as_const(m_ipban_subnets)) {
+            if (l_address.isInSubnet(l_subnet.first, l_subnet.second)) {
+                return true;
+            }
+        }
+        // The address is banned when the network it belongs to is owned by a banned ASN.
+        const quint32 l_asn = m_asn_reader.asnForAddress(l_address);
+        if (l_asn != 0 && m_banned_asns.contains(l_asn)) {
             return true;
         }
     }
-
-    // The address is banned when the network it belongs to is owned by a banned ASN.
-    const quint32 l_asn = m_asn_reader.asnForAddress(f_remote_IP);
-    return l_asn != 0 && m_banned_asns.contains(l_asn);
+    return false;
 }
 
 akashi::ConfigStore *ServerContext::configStore() const { return m_config_store; }

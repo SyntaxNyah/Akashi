@@ -29,7 +29,6 @@ class tst_PlayerDirectory : public QObject
     void removingAClientFreesItsId();
     void listsClientsOldestFirst();
     void resolvesAsAServiceFromTheRegistry();
-    void ipKeyGroupsIpv4AndMappedIpv6();
     void countsConnectionsPerIp();
     void everyIdentityHasItsOwnId();
 
@@ -246,19 +245,6 @@ void tst_PlayerDirectory::resolvesAsAServiceFromTheRegistry()
     QCOMPARE(l_player.name(), QStringLiteral("Phoenix"));
 
     delete l_client;
-}
-
-void tst_PlayerDirectory::ipKeyGroupsIpv4AndMappedIpv6()
-{
-    // IPv4 and its IPv4-mapped IPv6 form are the same origin, so they must
-    // key identically (the old scan used isEqual's tolerant comparison).
-    QCOMPARE(PlayerDirectory::ipKey(QHostAddress(QStringLiteral("1.2.3.4"))),
-             PlayerDirectory::ipKey(QHostAddress(QStringLiteral("::ffff:1.2.3.4"))));
-    // Different addresses key apart; a real IPv6 keys apart from IPv4.
-    QVERIFY(PlayerDirectory::ipKey(QHostAddress(QStringLiteral("1.2.3.4"))) !=
-            PlayerDirectory::ipKey(QHostAddress(QStringLiteral("1.2.3.5"))));
-    QVERIFY(PlayerDirectory::ipKey(QHostAddress(QStringLiteral("::1"))) !=
-            PlayerDirectory::ipKey(QHostAddress(QStringLiteral("1.2.3.4"))));
 }
 
 void tst_PlayerDirectory::countsConnectionsPerIp()
