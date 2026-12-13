@@ -233,6 +233,10 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      */
     void kickClients(const QList<akashi::ClientSession *> &f_targets, const QString &f_target_ipid, const QString &f_reason, const QString &f_moderator);
 
+    // Drops what is left of earlier connections of the same person, the same
+    // address and hardware id, that only wait for a reconnect.
+    void removeWaitingSessions(const akashi::ClientSession *f_returning);
+
     struct BanResult
     {
         int ban_id = -1;

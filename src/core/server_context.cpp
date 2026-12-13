@@ -1344,6 +1344,18 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     connect(client, &akashi::ClientSession::joined, this, &ServerContext::increasePlayerCount);
 }
 
+void ServerContext::removeWaitingSessions(const akashi::ClientSession *f_returning)
+{
+    const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
+    for (akashi::ClientSession *l_client : l_clients) {
+        if (l_client != f_returning && l_client->isWaitingForReconnect() &&
+            l_client->ipid() == f_returning->ipid() && l_client->hwid() == f_returning->hwid()) {
+            l_client->cancelReconnectWait();
+            removeClient(l_client);
+        }
+    }
+}
+
 void ServerContext::onClientConnectionClosed(akashi::ClientSession *f_client, akashi::DisconnectKind f_kind)
 {
     // A lost connection may be a network problem the person comes right

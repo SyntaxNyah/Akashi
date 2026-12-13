@@ -721,6 +721,10 @@ bool ClientSession::isIdentified() const
 void ClientSession::setHwid(const QString &f_hwid)
 {
     session_hwid = f_hwid;
+    // Whoever comes back needs neither the old connection nor its character.
+    if (m_server) {
+        m_server->removeWaitingSessions(this);
+    }
     // A sanction stored against this hardware id only becomes findable
     // now; the IPID pass at connect ran before the client announced it.
     if (m_server) {
