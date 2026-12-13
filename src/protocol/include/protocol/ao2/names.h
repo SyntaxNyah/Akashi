@@ -15,6 +15,9 @@ inline constexpr char HEADER_CC[] = "CC";
 
 // The chat family.
 inline constexpr char HEADER_CT[] = "CT";
+// Not from AO2: a command, and the list of commands.
+inline constexpr char HEADER_CMD[] = "CMD";
+inline constexpr char HEADER_CML[] = "CML";
 inline constexpr char HEADER_DE[] = "DE";
 inline constexpr char HEADER_EE[] = "EE";
 inline constexpr char HEADER_MS[] = "MS";
@@ -67,6 +70,10 @@ inline constexpr char HEADER_ST[] = "ST";
 // PR adds or removes a player list entry, PU updates one player's data.
 inline constexpr char HEADER_PR[] = "PR";
 inline constexpr char HEADER_PU[] = "PU";
+
+// Not from AO2: one more player over the same connection, and its end.
+inline constexpr char HEADER_AP[] = "AP";
+inline constexpr char HEADER_RP[] = "RP";
 
 enum PlayerListUpdate
 {

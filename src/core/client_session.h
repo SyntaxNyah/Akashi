@@ -57,7 +57,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     ~ClientSession() override;
 
     // Sends a packet, or holds it while the connection is down so a returning
-    // client gets it replayed. All outgoing packets go through here.
+    // client gets it replayed. All outgoing packets go through here. The packet
+    // is for every player of the client; sendPacket() is for the active one.
     void write(const Packet &f_packet);
 
     // Adopts a new connection for this session, replacing and deleting the
@@ -79,11 +80,11 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // Adds an identity. PlayerDirectory has the numbers and has to know it.
     ClientIdentity *addIdentity(int f_id);
 
-    // The first one is there from the start, with the number of the session.
-    // No client can ask for another one yet.
+    // The first one is there from the start, with the number of the session, and
+    // stays to the end.
     QList<ClientIdentity *> identities;
 
-    // The one that AO2 packets are about.
+    // The one that the packet being handled is about, and otherwise the first.
     ClientIdentity *active_identity = nullptr;
 
     Connection *connection = nullptr;
@@ -126,15 +127,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QList<int> charcurse_list;
 
     bool hasSanction(const QString &f_id) const { return sanctions.contains(f_id); }
-    void setSanction(const QString &f_id, bool f_active)
-    {
-        if (f_active) {
-            sanctions.insert(f_id);
-        }
-        else {
-            sanctions.remove(f_id);
-        }
-    }
+    void setSanction(const QString &f_id, bool f_active);
 
     // Receive-preferences: what this person wants delivered to them.
     bool advert_enabled = true;
@@ -155,6 +148,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     bool isJoined() const override;
     bool isAuthenticated() const override;
     int sessionId() const override;
+    int playerId() const override;
 
     // These are about the active identity.
     QString name() const;
@@ -196,6 +190,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QString software() const { return m_software; }
     void markJoined() override;
     void finishJoin() override;
+    bool addPlayer() override;
+    void removePlayer() override;
     void logConnectionAttempt() override;
     std::optional<BanRecord> hardwareBan() const override;
     QString serverNickname() const override;
@@ -223,6 +219,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // still exists - ids get reused, so delivery is never id-based.
     void authenticate(const QStringList &f_args) override;
     void runCommand(const QString &f_command, const QStringList &f_arguments) override;
+    void sendCommandList() override;
     void sayIc(const ao2::IcToServer &f_message) override;
     void sayOoc(const QString &f_message) override;
     void setCasingPreferences(const QList<bool> &f_preferences) override;
@@ -311,6 +308,9 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // Tells the player why something was not done, or the answer.
     void tellOutcome(const Outcome &f_outcome);
     void tellEvidenceOutcome(const Outcome &f_outcome);
+
+    // After a login or a punishment, which changes what they can use.
+    void checkCommandLists();
 
     // Set once leave() has run, making it idempotent.
     bool m_left = false;

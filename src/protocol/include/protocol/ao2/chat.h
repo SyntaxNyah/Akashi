@@ -24,6 +24,35 @@ struct PROTOCOL_EXPORT ChatToServer
     akashi::Packet write() const;
 };
 
+// CMD: a command without its slash. Each argument has its own value, so one can
+// have spaces in it. The name is the one a CT would have.
+struct PROTOCOL_EXPORT CommandToServer
+{
+    QString name;
+    QString command;
+    QStringList arguments;
+
+    static std::optional<CommandToServer> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
+// CML: the client wants the list of commands, now and whenever it changes.
+struct PROTOCOL_EXPORT CommandListToServer
+{
+    static std::optional<CommandListToServer> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
+// CML: the commands a player can use. Each value is one command as a JSON
+// object; CommandRegistry::describe() says what is in it.
+struct PROTOCOL_EXPORT CommandListToClient
+{
+    QStringList commands;
+
+    static std::optional<CommandListToClient> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
 // CT: a chat line. Clients show lines from the server in another colour.
 struct PROTOCOL_EXPORT ChatToClient
 {

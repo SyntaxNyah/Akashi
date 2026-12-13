@@ -216,6 +216,10 @@ class ProtocolTest : public QObject
     void advancedBootCreatesARootAccount();
     void emptyModpassBootGeneratesOne();
     void oocRoundtrip();
+    void commandPacketsRunCommands();
+    void theCommandListFollowsWhatAPlayerMayDo();
+    void oneConnectionPlaysTwoPlayers();
+    void morePlayersAreRefusedWhenFull();
     void areaMessageRejectsOutOfRangeAreaId();
     void randomCharAssignsAFreeCharacter();
     void randomCharRefusesWhenEveryCharacterIsTaken();
@@ -230,6 +234,8 @@ class ProtocolTest : public QObject
     void joinServer(TestClient &client, int expectedPlayers = 0);
     // Ends the server and starts it with one setting changed.
     void restartWith(const QString &key, const QVariant &value, const QStringList &arguments = {});
+    // All packets that came by the time the server goes quiet.
+    static QStringList takeAll(TestClient &client);
     // Everything the client gets after an OOC line, one packet per line.
     QString answerTo(TestClient &client, const QString &line);
     // Takes a character and logs in with the fixture modpass.
@@ -307,7 +313,7 @@ void ProtocolTest::performHandshake(TestClient &client, int expectedPlayers)
     QCOMPARE(client.takeNext(),
              QStringLiteral("FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#"
                             "evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#"
-                            "effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#auth_password#%"));
+                            "effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ASS#http://attorneyoffline.de/base/#%"));
 
     client.send(QStringLiteral("askchaa#%"));
@@ -2280,6 +2286,158 @@ void ProtocolTest::oocRoundtrip()
     // setName() sends a player list update before the OOC message is broadcast.
     QCOMPARE(client.takeNext(), QStringLiteral("PU#0#0#Tester#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("CT#Tester#hello akashi#0#%"));
+}
+
+QStringList ProtocolTest::takeAll(TestClient &client)
+{
+    client.waitForIdle();
+    QStringList l_packets;
+    while (client.pendingCount() > 0)
+        l_packets.append(client.takeNext());
+    return l_packets;
+}
+
+void ProtocolTest::commandPacketsRunCommands()
+{
+    TestClient client;
+    joinServer(client);
+
+    client.send(QStringLiteral("CMD#Tester#a#99999#hello there#%"));
+    QVERIFY(takeAll(client).join('\n').contains(QStringLiteral("valid AreaID")));
+    client.send(QStringLiteral("CMD#Tester#ban#0#1d#x#%"));
+    QVERIFY(takeAll(client).join('\n').contains(QStringLiteral("You do not have permission to use that command.")));
+}
+
+void ProtocolTest::theCommandListFollowsWhatAPlayerMayDo()
+{
+    TestClient client;
+    joinServer(client);
+    // The names in the only command list among the packets.
+    const auto l_names = [](const QStringList &packets) {
+        QStringList l_found;
+        const QStringList l_lists = packets.filter(QRegularExpression("^CML#"));
+        if (l_lists.size() != 1)
+            return QStringList{QString("%1 lists").arg(l_lists.size())};
+        QStringList l_fields = l_lists.first().chopped(2).split('#').mid(1);
+        for (QString &l_field : l_fields) {
+            l_field.replace("<num>", "#").replace("<percent>", "%").replace("<dollar>", "$").replace("<and>", "&");
+            l_found.append(QJsonDocument::fromJson(l_field.toUtf8())["name"].toString());
+        }
+        return l_found;
+    };
+
+    // Nobody gets a list who did not ask for it.
+    client.send(QStringLiteral("MC#Courtroom 1#-1#%"));
+    QCOMPARE(l_names(takeAll(client)), QStringList{"0 lists"});
+    client.send(QStringLiteral("MC#Basement#-1#%"));
+    takeAll(client);
+
+    client.send(QStringLiteral("CML#%"));
+    QStringList l_list = l_names(takeAll(client));
+    QVERIFY(l_list.contains("pm"));
+    QVERIFY(!l_list.contains("notice"));
+    QVERIFY(!l_list.contains("ban"));
+
+    // This area offers /notice to everybody, and more to its CM.
+    client.send(QStringLiteral("MC#Courtroom 1#-1#%"));
+    l_list = l_names(takeAll(client));
+    QVERIFY(l_list.contains("notice"));
+    QVERIFY(!l_list.contains("area_lock"));
+    client.send(QStringLiteral("CMD#Tester#cm#%"));
+    QVERIFY(l_names(takeAll(client)).contains("area_lock"));
+    client.send(QStringLiteral("MC#Basement#-1#%"));
+    QVERIFY(!l_names(takeAll(client)).contains("area_lock"));
+
+    // Something that changes nothing sends nothing.
+    client.send(QStringLiteral("CT#Tester#hello#%"));
+    QCOMPARE(l_names(takeAll(client)), QStringList{"0 lists"});
+
+    client.send(QStringLiteral("CMD#Tester#login#%"));
+    takeAll(client);
+    client.send(QStringLiteral("CT#Tester#changeme#%"));
+    QVERIFY(l_names(takeAll(client)).contains("ban"));
+    client.send(QStringLiteral("CMD#Tester#logout#%"));
+    QVERIFY(!l_names(takeAll(client)).contains("ban"));
+}
+
+void ProtocolTest::oneConnectionPlaysTwoPlayers()
+{
+    TestClient client;
+    joinServer(client);
+    TestClient l_other;
+    l_other.hardware_id = QStringLiteral("OTHER");
+    joinServer(l_other, 1);
+    client.send(QStringLiteral("CC#0#1#TESTHWID#%"));
+    client.send(QStringLiteral("CT#Tester#hello#%"));
+    takeAll(client);
+    takeAll(l_other);
+
+    client.send(QStringLiteral("AP#%"));
+    QStringList l_packets = takeAll(client);
+    // The answer is for the one who asked, and then comes what joining shows.
+    const QString l_first = "@" + client.player_id + "#";
+    QVERIFY2(l_packets.first().startsWith(l_first + "AP#"), qPrintable(l_packets.join('\n')));
+    const QString l_id = l_packets.first().section('#', 2, 2);
+    const QString l_second = "@" + l_id + "#";
+    QVERIFY(l_packets.contains(l_second + "CharsCheck#0#-1#0#%"));
+    QVERIFY(l_packets.contains(l_second + "DONE#%"));
+    QVERIFY(l_packets.contains(l_second + "FA#Basement#Courtroom 1#%"));
+    QVERIFY(l_packets.contains("PR#" + l_id + "#0#%"));
+    QVERIFY(l_packets.contains(l_second + "ARUP#0#3#0#%"));
+    QVERIFY(l_packets.contains(l_first + "ARUP#0#3#0#%"));
+    QVERIFY(takeAll(l_other).contains("PR#" + l_id + "#0#%"));
+
+    // Each has its own character, name and area.
+    client.send(l_second + "CC#0#2#TESTHWID#%");
+    client.send(l_second + "CT#Second#hi#%");
+    l_packets = takeAll(client);
+    QVERIFY(l_packets.contains(l_second + "PV#" + l_id + "#CID#2#%"));
+    QVERIFY(l_packets.contains(l_first + "CT#Second#hi#0#%"));
+    QVERIFY(l_packets.contains(l_second + "CT#Second#hi#0#%"));
+    // Somebody else gets it once, and without a number.
+    QCOMPARE(takeAll(l_other).filter("CT#Second"), QStringList{"CT#Second#hi#0#%"});
+
+    client.send(l_second + "MC#Courtroom 1#2#%");
+    QVERIFY(takeAll(client).contains("PU#" + l_id + "#3#1#%"));
+    client.send(QStringLiteral("CT#Tester#still here#%"));
+    QCOMPARE(takeAll(client).filter("still here"), QStringList{l_first + "CT#Tester#still here#0#%"});
+    // What a command answers goes to the one who ran it.
+    client.send(l_second + "CMD#Second#a#99999#x#%");
+    QVERIFY(takeAll(client).filter("valid AreaID").value(0).startsWith(l_second + "CT#"));
+
+    // The login is the same for both.
+    client.send(l_second + "CMD#Second#login#%");
+    takeAll(client);
+    client.send(l_second + "CT#Second#changeme#%");
+    QVERIFY(takeAll(client).contains(QStringLiteral("AUTH#1#%")));
+
+    // The first one stays as long as the connection.
+    client.send(QStringLiteral("RP#%"));
+    QVERIFY(takeAll(client).isEmpty());
+    client.send(l_second + "RP#%");
+    QVERIFY(takeAll(client).contains("PR#" + l_id + "#1#%"));
+    QVERIFY(takeAll(l_other).contains("PR#" + l_id + "#1#%"));
+    client.send(l_second + "CT#Second#gone#%");
+    client.send(QStringLiteral("CT#Tester#alone again#%"));
+    QCOMPARE(takeAll(client).filter("CT#"), QStringList{"CT#Tester#alone again#0#%"});
+
+    // Both leave with the connection.
+    client.send(QStringLiteral("AP#%"));
+    takeAll(client);
+    takeAll(l_other);
+    client.close();
+    QCOMPARE(takeAll(l_other).filter(QRegularExpression("^PR#\\d+#1#%$")).size(), 2);
+}
+
+void ProtocolTest::morePlayersAreRefusedWhenFull()
+{
+    restartWith(QStringLiteral("Options/max_players"), 1);
+    TestClient client;
+    QVERIFY(client.connectTo(m_port));
+    client.send(QStringLiteral("HI#TESTHWID#%ID#AO2#2.10.0#%RD#%"));
+    takeAll(client);
+    client.send(QStringLiteral("AP#%"));
+    QCOMPARE(takeAll(client), QStringList{"AP#-1#The server is full.#%"});
 }
 
 void ProtocolTest::areaMessageRejectsOutOfRangeAreaId()

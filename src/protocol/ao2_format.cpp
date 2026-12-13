@@ -4,6 +4,9 @@
 
 namespace akashi {
 
+// In front of the number of a player.
+static constexpr QLatin1Char PLAYER_MARK('@');
+
 // One packet without its closing #%.
 static Packet readOne(const QString &f_text)
 {
@@ -11,6 +14,14 @@ static Packet readOne(const QString &f_text)
         return Packet();
     }
     QStringList l_fields = f_text.split(QLatin1Char('#'));
+    int l_player = Packet::NO_PLAYER;
+    if (l_fields.constFirst().startsWith(PLAYER_MARK)) {
+        bool l_is_number = false;
+        l_player = QStringView(l_fields.takeFirst()).mid(1).toInt(&l_is_number);
+        if (!l_is_number || l_player < 0 || l_fields.isEmpty()) {
+            return Packet();
+        }
+    }
     const QString l_header = l_fields.takeFirst();
     // The evidence list splits its values once more, at &, so its escaping has
     // to stay until then.
@@ -19,7 +30,9 @@ static Packet readOne(const QString &f_text)
             l_field = Ao2Format::unescape(l_field);
         }
     }
-    return Packet(l_header, l_fields);
+    Packet l_packet(l_header, l_fields);
+    l_packet.setPlayer(l_player);
+    return l_packet;
 }
 
 QList<Packet> Ao2Format::read(const QString &f_text) const
@@ -46,16 +59,20 @@ QString Ao2Format::write(const Packet &f_packet) const
     if (f_packet.isNull()) {
         return QString();
     }
+    QString l_start = f_packet.header();
+    if (f_packet.player() != Packet::NO_PLAYER) {
+        l_start = PLAYER_MARK + QString::number(f_packet.player()) + QLatin1Char('#') + l_start;
+    }
     // Without values it is "CHECK#%". "CHECK##%" would carry one empty value.
     if (f_packet.fieldCount() == 0) {
-        return f_packet.header() + QStringLiteral("#%");
+        return l_start + QStringLiteral("#%");
     }
     const bool l_is_evidence = f_packet.header() == QLatin1String(ao2::HEADER_LE);
     QStringList l_fields = f_packet.fields();
     for (QString &l_field : l_fields) {
         l_field = escape(l_field, l_is_evidence);
     }
-    return f_packet.header() + QLatin1Char('#') + l_fields.join(QLatin1Char('#')) + QStringLiteral("#%");
+    return l_start + QLatin1Char('#') + l_fields.join(QLatin1Char('#')) + QStringLiteral("#%");
 }
 
 QString Ao2Format::escape(const QString &f_text, bool f_keep_ampersand)

@@ -2,11 +2,14 @@
 
 #include "akashi/command_context.h"
 #include "core/authenticator_registry.h"
+#include "core/client_identity.h"
+#include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
+#include "protocol/ao2/moderation.h"
 #include "shared/crypto_helper.h"
 
 #include <QRegularExpression>
@@ -216,7 +219,7 @@ void cmdLogout(CommandContext &f_context)
     f_context.setAuthenticated(false);
     f_context.setAclRoleId(QString());
     f_context.setModeratorName(QString());
-    f_context.sendPacket(QStringLiteral("AUTH"), {QStringLiteral("-1")});
+    f_context.identity().session()->write(ao2::LoginToClient{.result = QStringLiteral("-1")}.write());
     f_context.reply("Logged out.");
 }
 

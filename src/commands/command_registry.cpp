@@ -4,6 +4,7 @@
 #include "shared/text.h"
 #include "shared/thread_assert.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLoggingCategory>
 
@@ -301,6 +302,86 @@ QString CommandRegistry::help(const QString &f_command_name) const
         l_text += QStringLiteral("\nCannot target holders of ") + l_spec->target_immune_if + QLatin1Char('.');
     }
     return l_text;
+}
+
+static QString typeName(const Argument &f_argument)
+{
+    switch (f_argument.kind) {
+    case Argument::Kind::Text:
+        return QStringLiteral("text");
+    case Argument::Kind::Number:
+        return QStringLiteral("number");
+    case Argument::Kind::YesNo:
+        return QStringLiteral("yes_no");
+    case Argument::Kind::Choice:
+        return QStringLiteral("choice");
+    case Argument::Kind::Duration:
+        return QStringLiteral("duration");
+    case Argument::Kind::Custom:
+        break;
+    }
+    return f_argument.type;
+}
+
+QJsonObject CommandRegistry::describeForm(const QString &f_usage, const QString &f_description, const QList<Argument> &f_arguments) const
+{
+    QJsonArray l_arguments;
+    for (const Argument &l_argument : f_arguments) {
+        QJsonObject l_object{{QStringLiteral("name"), l_argument.name},
+                             {QStringLiteral("type"), typeName(l_argument)},
+                             {QStringLiteral("description"), describe(l_argument)}};
+        if (l_argument.can_be_left_out) {
+            l_object.insert(QStringLiteral("optional"), true);
+        }
+        if (l_argument.takes_the_rest) {
+            l_object.insert(QStringLiteral("rest"), true);
+        }
+        if (l_argument.is_secret) {
+            l_object.insert(QStringLiteral("secret"), true);
+        }
+        if (l_argument.default_value.isValid()) {
+            l_object.insert(QStringLiteral("default"), l_argument.default_value.toString());
+        }
+        if (!l_argument.choices.isEmpty()) {
+            l_object.insert(QStringLiteral("choices"), QJsonArray::fromStringList(l_argument.choices));
+        }
+        if (l_argument.smallest != std::numeric_limits<int>::min()) {
+            l_object.insert(QStringLiteral("min"), l_argument.smallest);
+        }
+        if (l_argument.largest != std::numeric_limits<int>::max()) {
+            l_object.insert(QStringLiteral("max"), l_argument.largest);
+        }
+        l_arguments.append(l_object);
+    }
+    QJsonObject l_form{{QStringLiteral("usage"), f_usage}, {QStringLiteral("arguments"), l_arguments}};
+    if (!f_description.isEmpty()) {
+        l_form.insert(QStringLiteral("description"), f_description);
+    }
+    return l_form;
+}
+
+QJsonObject CommandRegistry::describe(const QString &f_command_name, const std::function<bool(const QString &)> &f_can_perform) const
+{
+    const auto l_spec = spec(f_command_name);
+    if (!l_spec) {
+        return {};
+    }
+    QJsonArray l_forms;
+    if (l_spec->variants.isEmpty() && l_spec->permissions.passes(f_can_perform)) {
+        l_forms.append(describeForm(l_spec->usage, {}, l_spec->arguments));
+    }
+    for (const CommandVariant &l_variant : l_spec->variants) {
+        if (l_variant.permissions.passes(f_can_perform)) {
+            l_forms.append(describeForm(l_variant.usage, l_variant.description, l_variant.arguments));
+        }
+    }
+    if (l_forms.isEmpty()) {
+        return {};
+    }
+    return {{QStringLiteral("name"), l_spec->name},
+            {QStringLiteral("aliases"), QJsonArray::fromStringList(l_spec->aliases)},
+            {QStringLiteral("description"), l_spec->description},
+            {QStringLiteral("forms"), l_forms}};
 }
 
 bool CommandRegistry::registerCommand(const CommandSpec &f_spec, CommandHandler f_handler,

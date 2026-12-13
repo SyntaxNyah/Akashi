@@ -111,7 +111,7 @@ void CoreModerationService::kickClients(const QList<ClientSession *> &f_targets,
         return;
     }
     for (ClientSession *l_client : f_targets) {
-        l_client->sendPacket(ao2::KickToClient{.reason = f_reason}.write());
+        l_client->write(ao2::KickToClient{.reason = f_reason}.write());
         l_client->closeSocket();
     }
     m_log.add(LogEvent{.type = log_type::Kick,
@@ -263,7 +263,7 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const Person 
 
     const QString l_notice = f_notice ? f_notice(l_result.ban_id, l_duration_text) : f_reason;
     for (ClientSession *l_client : l_targets) {
-        l_client->sendPacket(ao2::BanToClient{.reason = l_notice}.write());
+        l_client->write(ao2::BanToClient{.reason = l_notice}.write());
         l_client->closeSocket();
     }
 

@@ -12,6 +12,9 @@ namespace akashi {
 // of values read by position, JSON messages carry named values. A packet
 // holds one or the other and never turns one into the other.
 // A packet without a name stands for text that could not be read.
+//
+// A client that plays several players over one connection also needs to know
+// which of them a packet is about. That is the player of the packet.
 class PROTOCOL_EXPORT Packet
 {
   public:
@@ -22,6 +25,12 @@ class PROTOCOL_EXPORT Packet
     bool isNull() const;
     QString header() const;
     void setHeader(const QString &f_header);
+
+    // The number of the player that this is about, or NO_PLAYER when it is for
+    // the whole connection.
+    static constexpr int NO_PLAYER = -1;
+    int player() const;
+    void setPlayer(int f_player);
 
     // The AO2 contents.
     QStringList fields() const;
@@ -45,6 +54,7 @@ class PROTOCOL_EXPORT Packet
     QString m_header;
     QStringList m_fields;
     QJsonObject m_object;
+    int m_player = NO_PLAYER;
 };
 
 } // namespace akashi

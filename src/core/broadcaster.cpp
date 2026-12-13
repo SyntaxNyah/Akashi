@@ -19,7 +19,7 @@ void Broadcaster::toAll(const Packet &f_packet) const
 {
     const QVector<ClientSession *> l_clients = m_players.sessions();
     for (ClientSession *l_client : l_clients) {
-        l_client->sendPacket(f_packet);
+        l_client->write(f_packet);
     }
 }
 

@@ -114,6 +114,8 @@ set(AKASHI_SOURCES
   src/core/rule_actions.h
   src/core/arup_broadcaster.cpp
   src/core/arup_broadcaster.h
+  src/core/command_list_sender.cpp
+  src/core/command_list_sender.h
   src/core/database_service.cpp
   src/core/exit_code.h
   src/core/network_service.cpp

@@ -39,6 +39,7 @@
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/client_session.h"
+#include "core/command_list_sender.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/console_menu.h"
@@ -414,6 +415,8 @@ void ServerContext::buildCore()
 
     m_permission_registry = new akashi::PermissionRegistry;
     m_command_registry = new akashi::CommandService(this);
+    m_command_list_sender = new akashi::CommandListSender(*m_command_registry, this);
+    m_permission_registry->setGrantsChanged(std::bind_front(&akashi::CommandListSender::checkEverybody, m_command_list_sender));
     // Before anything that uses them, plugins included.
     akashi::commands::registerArgumentTypes(*m_command_registry);
     m_rule_registry = new akashi::RuleRegistry;
@@ -979,6 +982,7 @@ void ServerContext::reconcilePermissions()
     applyConfigGrants();
     applyEveryoneBaseline();
     validateRoles();
+    m_command_list_sender->checkEverybody();
 }
 
 void ServerContext::validateRoles()
@@ -1390,6 +1394,7 @@ akashi::ServerParts ServerContext::parts()
             .permissions = m_permission_registry,
             .roles = acl_roles_handler,
             .commands = m_command_registry,
+            .command_lists = m_command_list_sender,
             .moderation = m_moderation.get(),
             .database = db_manager,
             .authenticators = m_authenticator_registry,
@@ -1425,6 +1430,9 @@ void ServerContext::refreshFloorClients(int f_floor_id)
 
 void ServerContext::onPluginAboutToUnload(const QString &f_plugin_id)
 {
+    // Looked at when its commands are gone.
+    m_command_list_sender->checkEverybody();
+
     const QStringList l_owned = m_rule_registry->actionsOwnedBy(f_plugin_id);
     const QSet<QString> l_actions(l_owned.begin(), l_owned.end());
 
@@ -1887,6 +1895,7 @@ void ServerContext::onAreaBuilt(akashi::Area *f_area)
     if (m_arup_broadcaster) {
         m_arup_broadcaster->addArea(f_area, f_area->floorId());
     }
+    m_command_list_sender->watchArea(f_area);
 }
 
 void ServerContext::onJukeboxMusicListChanged(akashi::Area *f_area)

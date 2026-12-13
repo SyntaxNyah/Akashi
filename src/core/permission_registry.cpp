@@ -94,6 +94,19 @@ void PermissionRegistry::removeGrantsNaming(const QSet<QString> &f_permissions)
     for (const QString &l_permission : f_permissions) {
         m_grants.remove(l_permission);
     }
+    reportGrantsChanged();
+}
+
+void PermissionRegistry::setGrantsChanged(std::function<void()> f_grants_changed)
+{
+    m_grants_changed = std::move(f_grants_changed);
+}
+
+void PermissionRegistry::reportGrantsChanged() const
+{
+    if (m_grants_changed) {
+        m_grants_changed();
+    }
 }
 
 bool PermissionRegistry::isRegistered(const QString &f_permission_id) const
@@ -181,6 +194,7 @@ bool PermissionRegistry::addGrant(const Grant &f_grant)
     // like /permitsaving never stack duplicate entries.
     if (!l_bucket.contains(*l_admitted)) {
         l_bucket.append(*l_admitted);
+        reportGrantsChanged();
     }
     return true;
 }
@@ -196,6 +210,9 @@ bool PermissionRegistry::removeGrant(const Grant &f_grant)
     if (l_bucket->isEmpty()) {
         m_grants.erase(l_bucket);
     }
+    if (l_removed) {
+        reportGrantsChanged();
+    }
     return l_removed;
 }
 
@@ -208,6 +225,7 @@ void PermissionRegistry::removeGrantsByOwner(const QString &f_owner_id)
         });
         it = it->isEmpty() ? m_grants.erase(it) : std::next(it);
     }
+    reportGrantsChanged();
 }
 
 void PermissionRegistry::renumberPlaces(GrantScope f_scope, const QVector<int> &f_mapping)
@@ -221,6 +239,7 @@ void PermissionRegistry::renumberPlaces(GrantScope f_scope, const QVector<int> &
         l_bucket.removeIf([f_scope](const Grant &f_grant) { return f_grant.scope == f_scope && f_grant.place_id < 0; });
     }
     m_grants.removeIf([](const auto &f_entry) { return f_entry.value().isEmpty(); });
+    reportGrantsChanged();
 }
 
 QList<Grant> PermissionRegistry::grants() const

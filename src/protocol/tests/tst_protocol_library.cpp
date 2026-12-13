@@ -68,6 +68,9 @@ void tst_Protocol::countsTextItCannotRead_data()
     QTest::newRow("no ending") << "CT#a#b" << 1 << 0;
     QTest::newRow("no name") << "#a#b#%" << 1 << 0;
     QTest::newRow("old encryption") << "#F%D%E#%" << 1 << 0;
+    QTest::newRow("a player without a packet") << "@12#%" << 1 << 0;
+    QTest::newRow("a player that is no number") << "@a#CH#1#%@#CH#1#%@-1#CH#1#%" << 3 << 0;
+    QTest::newRow("a packet of one player") << "@12#CH#1#%" << 0 << 1;
     QTest::newRow("only endings") << "#%#%#%" << 3 << 0;
     QTest::newRow("two packets") << "CH#1#%CH#1#%" << 0 << 2;
     QTest::newRow("a packet and a rest") << "CH#1#%CT#a" << 1 << 1;
@@ -103,6 +106,15 @@ void tst_Protocol::writesTheExactText_data()
     QTest::newRow("login failed") << ao2::LoginToClient{.result = "0"}.write() << "AUTH#0#%";
     QTest::newRow("timer") << ao2::TimerToClient{.timer = 1, .action = ao2::TIMER_START, .milliseconds = 5000}.write() << "TI#1#0#5000#%";
     QTest::newRow("areas") << ao2::AreaUpdateToClient{.type = 1, .values = {"IDLE", "RP"}}.write() << "ARUP#1#IDLE#RP#%";
+    QTest::newRow("a command") << ao2::CommandToServer{.name = "Anna", .command = "pm", .arguments = {"3", "hi & bye"}}.write() << "CMD#Anna#pm#3#hi <and> bye#%";
+    QTest::newRow("a new player") << ao2::AddPlayerToClient{.player_id = 12}.write() << "AP#12#%";
+    QTest::newRow("no new player") << ao2::AddPlayerToClient{.refusal = "Full."}.write() << "AP#-1#Full.#%";
+    Packet l_for_one = ao2::PositionToClient{.position = "wit"}.write();
+    l_for_one.setPlayer(12);
+    QTest::newRow("for one player") << l_for_one << "@12#SP#wit#%";
+    Packet l_empty_for_one = ao2::JoinToClient{}.write();
+    l_empty_for_one.setPlayer(0);
+    QTest::newRow("for one player, without values") << l_empty_for_one << "@0#DONE#%";
     QTest::newRow("nothing") << Packet() << "";
 }
 
@@ -154,6 +166,14 @@ void tst_Protocol::everyDefinitionReadsWhatItWrites()
     QVERIFY(survives(ao2::PlayerDataToClient{.player_id = 1, .type = ao2::PLAYER_DATA_AREA_ID, .value = "3"}));
     QVERIFY(survives(ao2::ChatToServer{.name = "a", .message = "b"}));
     QVERIFY(survives(ao2::ChatToClient{.name = "a", .message = "b", .from_server = false}));
+    QVERIFY(survives(ao2::CommandToServer{.name = "a", .command = "pm", .arguments = {"3", "", "b c"}}));
+    QVERIFY(survives(ao2::CommandToServer{.name = "a", .command = "help"}));
+    QVERIFY(survives(ao2::CommandListToServer{}));
+    QVERIFY(survives(ao2::CommandListToClient{.commands = {"{\"name\":\"50% & #\"}", "{}"}}));
+    QVERIFY(survives(ao2::AddPlayerToServer{}));
+    QVERIFY(survives(ao2::AddPlayerToClient{.player_id = 12}));
+    QVERIFY(survives(ao2::AddPlayerToClient{.refusal = "Full."}));
+    QVERIFY(survives(ao2::RemovePlayerToServer{}));
     QVERIFY(survives(ao2::NoticeToClient{.message = "line\nline"}));
     QVERIFY(survives(ao2::PositionToClient{.position = "wit"}));
     QVERIFY(survives(ao2::BackgroundToClient{.background = "gs4", .position = ""}));

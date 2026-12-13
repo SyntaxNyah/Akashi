@@ -4,6 +4,7 @@
 #include "shared/owned_registry.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -63,6 +64,14 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     // Usage, description and what each argument is. Empty for an unknown command.
     QString help(const QString &f_command_name) const;
 
+    // What a program needs to help somebody type a command: name, aliases,
+    // description and forms. A form has a usage, a description and arguments.
+    // An argument has a name, type and description, and where they apply
+    // optional, rest, secret, default, choices, min and max. The type is
+    // text, number, yes_no, choice, duration or one from addArgumentType().
+    // Only has the forms that f_can_perform allows, and is empty without any.
+    QJsonObject describe(const QString &f_command_name, const std::function<bool(const QString &)> &f_can_perform) const;
+
     bool registerCommand(const CommandSpec &f_spec, CommandHandler f_handler,
                          const QString &f_owner_id = {});
 
@@ -116,6 +125,7 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     bool complete(const QString &f_command_name, const QList<Argument> &f_arguments, int &f_min_args, QString &f_usage) const;
     bool complete(const QString &f_command_name, CommandVariant &f_variant) const;
     QString describe(const Argument &f_argument) const;
+    QJsonObject describeForm(const QString &f_usage, const QString &f_description, const QList<Argument> &f_arguments) const;
     ArgumentReading read(const Argument &f_argument, const QString &f_text, CommandCall &f_call) const;
 
     QString resolve(const QString &f_name) const;

@@ -54,6 +54,8 @@ class AKASHI_CORE_EXPORT PacketContext
 
     // Who is connected.
     virtual int sessionId() const = 0;
+    // The number of the player that the packet is about.
+    virtual int playerId() const = 0;
     virtual QString hwid() const = 0;
     virtual bool isIdentified() const = 0;
     virtual bool isJoined() const = 0;
@@ -65,7 +67,14 @@ class AKASHI_CORE_EXPORT PacketContext
     // f_software is empty when it did not say. Nothing when it may.
     virtual std::optional<QString> refuseClient(const QString &f_software, const QString &f_version) const = 0;
     virtual void markJoined() = 0;
+    // Puts the player into its area and the player list.
     virtual void finishJoin() = 0;
+
+    // Adds one more player to this connection and tells the client its number,
+    // or why not. The rest of the packet is about the new player then.
+    virtual bool addPlayer() = 0;
+    // Takes the player out of the game. Does nothing for the first one.
+    virtual void removePlayer() = 0;
 
     // Admission bookkeeping.
     virtual void logConnectionAttempt() = 0;
@@ -94,6 +103,8 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual QString activeAuthSystemId() const = 0;
     virtual void authenticate(const QStringList &f_args) = 0;
     virtual void runCommand(const QString &f_command, const QStringList &f_arguments) = 0;
+    // Sends the commands the player can use, now and whenever they change.
+    virtual void sendCommandList() = 0;
     virtual void sayOoc(const QString &f_message) = 0;
 
     // Evidence. An index counts in the list that this client sees, from 0.

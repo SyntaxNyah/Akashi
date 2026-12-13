@@ -4,6 +4,9 @@
 #include "core/command_service.h"
 #include "core/permission_registry.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
@@ -44,6 +47,7 @@ class tst_CommandRegistry : public QObject
 
     void canUseMirrorsTheDispatcher();
     void canUseChecksEveryVariantForm();
+    void describesCommandsForClients();
 
     void variantMatchPicksByArgCount();
     void registerCommandValidatesVariants();
@@ -483,6 +487,43 @@ void tst_CommandRegistry::canUseChecksEveryVariantForm()
     QVERIFY(!l_registry.canUse("uncm", [](const QString &) { return false; }));
     // Any one passing form is enough.
     QVERIFY(l_registry.canUse("uncm", [](const QString &f_permission) { return f_permission == QStringLiteral("remove_gamemaster"); }));
+}
+
+void tst_CommandRegistry::describesCommandsForClients()
+{
+    akashi::CommandService l_registry;
+    QVERIFY(l_registry.addArgumentType("player", "the ID of a player", [](const QString &, akashi::CommandCall &) { return akashi::ArgumentReading{}; }));
+    const auto l_nothing = [](akashi::CommandContext &) {};
+    const akashi::CommandSpec l_roll{
+        .name = "roll",
+        .aliases = {"r"},
+        .description = "Rolls dice.",
+        .arguments = {akashi::Argument::number("sides").between(1, 100).defaultsTo(6), akashi::Argument::rest("note").orNothing()}};
+    QVERIFY(l_registry.registerCommand(l_roll, l_nothing));
+    const akashi::CommandSpec l_cm{
+        .name = "cm",
+        .variants = {
+            {.id = "self", .max_args = 0, .description = "You.", .handler = l_nothing},
+            {.id = "other", .permissions = {QStringLiteral("gm")}, .handler = l_nothing, .arguments = {akashi::Argument::of("player", "who")}},
+        }};
+    QVERIFY(l_registry.registerCommand(l_cm, "core"));
+    QVERIFY(l_registry.registerCommand({.name = "ban", .permissions = {QStringLiteral("ban")}}, l_nothing));
+
+    const auto l_nobody = [](const QString &) { return false; };
+    const auto l_text = [](const QJsonObject &f_object) { return QString::fromUtf8(QJsonDocument(f_object).toJson(QJsonDocument::Compact)); };
+    QCOMPARE(l_text(l_registry.describe("r", l_nobody)),
+             QString(R"({"aliases":["r"],"description":"Rolls dice.","forms":[{"arguments":[)"
+                     R"({"default":"6","description":"a whole number from 1 to 100","max":100,"min":1,"name":"sides","optional":true,"type":"number"},)"
+                     R"({"description":"a text","name":"note","optional":true,"rest":true,"type":"text"}],)"
+                     R"("usage":"/roll [sides] [note]"}],"name":"roll"})"));
+
+    // Only the forms that somebody may use.
+    QCOMPARE(l_registry.describe("cm", l_nobody).value("forms").toArray().size(), 1);
+    const QJsonArray l_forms = l_registry.describe("cm", [](const QString &f_permission) { return f_permission == "gm"; }).value("forms").toArray();
+    QCOMPARE(l_forms.size(), 2);
+    QCOMPARE(l_forms[1]["arguments"][0]["type"].toString(), QString("player"));
+    QVERIFY(l_registry.describe("ban", l_nobody).isEmpty());
+    QVERIFY(l_registry.describe("nosuch", l_nobody).isEmpty());
 }
 
 void tst_CommandRegistry::variantMatchPicksByArgCount()

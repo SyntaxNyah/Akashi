@@ -19,6 +19,7 @@
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_versions.h"
+#include "core/command_list_sender.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/log_service.h"
@@ -33,6 +34,7 @@
 #include "protocol/ao2/moderation.h"
 #include "protocol/ao2/music.h"
 #include "protocol/ao2/names.h"
+#include "protocol/ao2/players.h"
 #include "protocol/packet.h"
 #include "world/area.h"
 #include "world/jukebox.h"
@@ -70,7 +72,7 @@ ClientIdentity *ClientSession::addIdentity(int f_id)
     return identities.last();
 }
 
-// What an AO2 client asks for is meant for its one identity.
+// What the client asks for is meant for the active identity.
 void ClientSession::changeArea(int f_area_id) { tellOutcome(m_parts.movement_actions->changeArea(active_identity->actor(), {f_area_id})); }
 QStringList ClientSession::floorAreaNames() const { return active_identity->floorAreaNames(); }
 std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, const QVariantMap &f_payload) { return active_identity->checkBeforeRule(f_event, f_payload); }
@@ -181,7 +183,7 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
     int soft_limit = m_parts.settings->packet_rate_limit_soft();
 
     if (hard_limit > 0 && packet_count >= hard_limit) {
-        sendPacket(ao2::DisconnectToClient{.reason = "You have been disconnected for sending messages too quickly."}.write());
+        write(ao2::DisconnectToClient{.reason = "You have been disconnected for sending messages too quickly."}.write());
         connection->close();
         return;
     }
@@ -198,12 +200,21 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
         return;
     }
 
-    if (m_parts.packets) {
-        if (const auto l_spec = m_parts.packets->handlers().spec(packet.header())) {
-            handleRegisteredPacket(packet, *l_spec);
-        }
-    }
     // A header nobody registered is dropped.
+    const auto l_spec = m_parts.packets->handlers().spec(packet.header());
+    if (!l_spec) {
+        return;
+    }
+    if (packet.player() != akashi::Packet::NO_PLAYER) {
+        const auto l_player = std::find_if(identities.cbegin(), identities.cend(), [&packet](const ClientIdentity *f_identity) { return f_identity->id() == packet.player(); });
+        // It may have left while the packet was on its way.
+        if (l_player == identities.cend()) {
+            return;
+        }
+        active_identity = *l_player;
+    }
+    handleRegisteredPacket(packet, *l_spec);
+    active_identity = identities.first();
 }
 
 void ClientSession::handleRegisteredPacket(const akashi::Packet &f_packet, const akashi::PacketSpec &f_spec)
@@ -251,7 +262,7 @@ int ClientSession::floorAreaToGlobal(int f_local_index) const
 
 void ClientSession::sendPacket(const akashi::Packet &packet)
 {
-    write(packet);
+    active_identity->sendPacket(packet);
 }
 
 void ClientSession::sendPacket(QString header, QStringList contents)
@@ -299,6 +310,11 @@ bool ClientSession::isAuthenticated() const
 int ClientSession::sessionId() const
 {
     return id;
+}
+
+int ClientSession::playerId() const
+{
+    return active_identity->id();
 }
 
 QString ClientSession::name() const
@@ -434,11 +450,48 @@ void ClientSession::markJoined()
 
 void ClientSession::finishJoin()
 {
-    Q_EMIT joined();
-    for (ClientIdentity *l_identity : std::as_const(identities)) {
-        l_identity->area()->enter(-1, l_identity->id());
-        m_parts.player_list->addIdentity(l_identity);
+    if (active_identity == identities.first()) {
+        Q_EMIT joined();
     }
+    active_identity->area()->enter(-1, active_identity->id());
+    m_parts.player_list->addIdentity(active_identity);
+}
+
+bool ClientSession::addPlayer()
+{
+    const auto l_refuse = [this](const QString &f_reason) {
+        sendPacket(ao2::AddPlayerToClient{.refusal = f_reason}.write());
+        return false;
+    };
+    // Counts like another connection from the same address.
+    if (m_parts.players->sameIpCount(remote_ip) >= m_parts.settings->multiclient_limit() && !remote_ip.isLoopback()) {
+        return l_refuse("You already have as many players here as this server allows.");
+    }
+    const int l_id = m_parts.players->takeId();
+    if (l_id < 0) {
+        return l_refuse("The server is full.");
+    }
+
+    // The answer still goes to the one that asked.
+    ClientIdentity *l_asking = active_identity;
+    active_identity = addIdentity(l_id);
+    m_parts.players->addIdentity(active_identity);
+    l_asking->sendPacket(ao2::AddPlayerToClient{.player_id = l_id}.write());
+    return true;
+}
+
+void ClientSession::removePlayer()
+{
+    ClientIdentity *l_leaving = active_identity;
+    if (l_leaving == identities.first()) {
+        return;
+    }
+    m_parts.movement_actions->leave(*l_leaving);
+    m_parts.player_list->removeIdentity(l_leaving);
+    m_parts.players->removeIdentity(l_leaving);
+    identities.removeOne(l_leaving);
+    active_identity = identities.first();
+    l_leaving->deleteLater();
 }
 
 void ClientSession::logConnectionAttempt()
@@ -547,6 +600,31 @@ void ClientSession::runCommand(const QString &f_command, const QStringList &f_ar
                       .args = m_parts.commands->withoutSecrets(f_command, f_arguments).join(QStringLiteral(" "))});
 
     m_parts.commands->runFor(*active_identity, f_command, f_arguments);
+}
+
+void ClientSession::sendCommandList()
+{
+    m_parts.command_lists->sendTo(*active_identity);
+}
+
+void ClientSession::setSanction(const QString &f_id, bool f_active)
+{
+    if (f_active) {
+        sanctions.insert(f_id);
+    }
+    else {
+        sanctions.remove(f_id);
+    }
+    checkCommandLists();
+}
+
+void ClientSession::checkCommandLists()
+{
+    if (m_parts.command_lists) {
+        for (ClientIdentity *l_identity : std::as_const(identities)) {
+            m_parts.command_lists->checkPlayer(l_identity);
+        }
+    }
 }
 
 void ClientSession::sayOoc(const QString &f_message)
@@ -667,11 +745,13 @@ QString ClientSession::aclRoleId() const
 void ClientSession::setAclRoleId(const QString &f_role_id)
 {
     acl_role_id = f_role_id;
+    checkCommandLists();
 }
 
 void ClientSession::setAuthenticated(bool f_state)
 {
     authenticated = f_state;
+    checkCommandLists();
 }
 
 void ClientSession::setInLoginPrompt(bool f_in_login_prompt)
@@ -753,7 +833,7 @@ void ClientSession::broadcastCaseAlert(const QList<bool> &f_needs, const akashi:
         QSet<bool> l_matches(l_preferences.begin(), l_preferences.end());
         l_matches.intersect(l_needs_set);
         if (!l_matches.isEmpty()) {
-            l_client->sendPacket(f_packet);
+            l_client->write(f_packet);
         }
     }
 }
@@ -779,7 +859,7 @@ void ClientSession::broadcastModerators(const akashi::Packet &f_packet)
     const QVector<ClientSession *> l_clients = m_parts.players->sessions();
     for (ClientSession *l_client : l_clients) {
         if (l_client->canPerform(permission::receive_modcalls)) {
-            l_client->sendPacket(f_packet);
+            l_client->write(f_packet);
         }
     }
 }
@@ -903,32 +983,34 @@ void ClientSession::authenticate(const QStringList &f_args)
 
 void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
 {
+    // The login is the same for all players of the connection.
     akashi::AuthThrottle *l_throttle = m_parts.auth_throttle;
     switch (f_outcome.kind) {
     case akashi::AuthOutcome::Kind::Granted:
         authenticated = true;
         acl_role_id = f_outcome.acl_role_id;
         moderator_name = f_outcome.moderator_name;
-        sendPacket(ao2::LoginToClient{.result = QStringLiteral("1")}.write());
+        checkCommandLists();
+        write(ao2::LoginToClient{.result = QStringLiteral("1")}.write());
         if (!f_outcome.message.isEmpty())
-            sendServerMessage(f_outcome.message);
+            write(serverMessage(*m_parts.settings, f_outcome.message));
         l_throttle->recordSuccess(session_ipid);
         break;
     case akashi::AuthOutcome::Kind::Refused:
-        sendPacket(ao2::LoginToClient{.result = QStringLiteral("0")}.write());
+        write(ao2::LoginToClient{.result = QStringLiteral("0")}.write());
         if (!f_outcome.message.isEmpty())
-            sendServerMessage(f_outcome.message);
+            write(serverMessage(*m_parts.settings, f_outcome.message));
         l_throttle->recordFailure(session_ipid);
         break;
     case akashi::AuthOutcome::Kind::Challenge:
         // The hook for multi-round systems; the fields relay verbatim,
         // with no throttle record and no log - nothing was decided yet.
-        sendPacket(ao2::LoginToClient{.result = QStringLiteral("challenge"), .values = f_outcome.challenge}.write());
+        write(ao2::LoginToClient{.result = QStringLiteral("challenge"), .values = f_outcome.challenge}.write());
         return;
     case akashi::AuthOutcome::Kind::Unavailable:
         // Nobody decided anything, so this is no failed attempt.
-        sendPacket(ao2::LoginToClient{.result = QStringLiteral("0")}.write());
-        sendServerMessage(f_outcome.message);
+        write(ao2::LoginToClient{.result = QStringLiteral("0")}.write());
+        write(serverMessage(*m_parts.settings, f_outcome.message));
         return;
     }
 

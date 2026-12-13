@@ -103,4 +103,44 @@ akashi::Packet PlayerDataToClient::write() const
     return akashi::Packet(QLatin1String(HEADER_PU), {QString::number(player_id), QString::number(type), value});
 }
 
+std::optional<AddPlayerToServer> AddPlayerToServer::read(const akashi::Packet &)
+{
+    return AddPlayerToServer{};
+}
+
+akashi::Packet AddPlayerToServer::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_AP));
+}
+
+std::optional<AddPlayerToClient> AddPlayerToClient::read(const akashi::Packet &f_packet)
+{
+    if (f_packet.fieldCount() < 1) {
+        return std::nullopt;
+    }
+    AddPlayerToClient l_packet;
+    l_packet.player_id = number(f_packet, 0, -1);
+    l_packet.refusal = f_packet.field(1);
+    return l_packet;
+}
+
+akashi::Packet AddPlayerToClient::write() const
+{
+    QStringList l_fields = {QString::number(player_id)};
+    if (player_id < 0) {
+        l_fields.append(refusal);
+    }
+    return akashi::Packet(QLatin1String(HEADER_AP), l_fields);
+}
+
+std::optional<RemovePlayerToServer> RemovePlayerToServer::read(const akashi::Packet &)
+{
+    return RemovePlayerToServer{};
+}
+
+akashi::Packet RemovePlayerToServer::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_RP));
+}
+
 } // namespace ao2

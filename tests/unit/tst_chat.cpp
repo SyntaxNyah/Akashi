@@ -26,6 +26,8 @@ class tst_Chat : public QObject
     void oocOversizedMessageDropsQuietly();
     void oocCommandsAreNoChat();
     void oocCommandsGoThroughTheFilters();
+    void aCommandPacketRunsLikeATypedCommand();
+    void aCommandPacketKeepsToTheRulesOfTheChat();
     void evidenceChangesReachTheAction();
     void casingPreferencesNeedFiveNumbers();
     void caseAnnouncementAlertsMatchingClients();
@@ -174,6 +176,48 @@ void tst_Chat::oocCommandsGoThroughTheFilters()
     l_registry.registerFilter("silence", 300, [](const QString &) -> std::optional<QString> { return std::nullopt; }, true, "test", {akashi::TextChannel::Ooc});
     run(Packet("CT", {"someone", "/g again"}), l_context);
     QCOMPARE(l_context.commands_run.size(), 1);
+}
+
+void tst_Chat::aCommandPacketRunsLikeATypedCommand()
+{
+    FakeContext l_context;
+    // Empty values are the extra spaces of a typed line.
+    run(Packet("CMD", {"some[one]", "BanInfo", "1", "", "hdid"}), l_context);
+    QCOMPARE(l_context.commands_run, QStringList({"baninfo|1,hdid"}));
+    QCOMPARE(l_context.ooc_name, QString("someone"));
+
+    // A value can have spaces.
+    FakeContext l_spaces;
+    run(Packet("CMD", {"someone", "charcurse", "3", "Miles Edgeworth"}), l_spaces);
+    QCOMPARE(l_spaces.commands_run, QStringList({"charcurse|3,Miles Edgeworth"}));
+
+    FakeContext l_list;
+    run(Packet("CML"), l_list);
+    QCOMPARE(l_list.calls, QStringList({"sendCommandList"}));
+}
+
+void tst_Chat::aCommandPacketKeepsToTheRulesOfTheChat()
+{
+    FakeContext l_muted;
+    l_muted.ooc_chat_allowed = false;
+    run(Packet("CMD", {"someone", "pm", "3", "hi"}), l_muted);
+    QVERIFY(l_muted.commands_run.isEmpty());
+    QCOMPARE(l_muted.calls, QStringList({"message:You are OOC muted, and cannot speak."}));
+    run(Packet("CMD", {"someone", "login"}), l_muted);
+    QCOMPARE(l_muted.commands_run, QStringList({"login|"}));
+
+    // A password that starts with a slash is no command, and stays as it is.
+    FakeContext l_prompt;
+    l_prompt.in_login_prompt = true;
+    run(Packet("CMD", {"someone", "Hunter2", "", "x"}), l_prompt);
+    QCOMPARE(l_prompt.login_attempts, QStringList({"/Hunter2  x"}));
+    QVERIFY(l_prompt.commands_run.isEmpty());
+
+    FakeContext l_long;
+    run(Packet("CMD", {"someone", "pm", QString(l_long.max_message_length, 'a')}), l_long);
+    run(Packet("CMD", {"[]", "help"}), l_long);
+    run(Packet("CMD", {"someone", ""}), l_long);
+    QVERIFY(l_long.commands_run.isEmpty());
 }
 
 void tst_Chat::evidenceChangesReachTheAction()

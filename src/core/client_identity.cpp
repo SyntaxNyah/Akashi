@@ -3,6 +3,7 @@
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
 #include "core/actions/evidence_actions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
@@ -43,8 +44,16 @@ Actor ClientIdentity::actor() const
             .ipid = m_session->ipid()};
 }
 
-void ClientIdentity::sendPacket(const Packet &f_packet) { m_session->sendPacket(f_packet); }
-void ClientIdentity::sendServerMessage(const QString &f_message) { m_session->sendServerMessage(f_message); }
+void ClientIdentity::sendPacket(const Packet &f_packet)
+{
+    Packet l_packet = f_packet;
+    if (m_session->identities.size() > 1) {
+        l_packet.setPlayer(m_id);
+    }
+    m_session->write(l_packet);
+}
+
+void ClientIdentity::sendServerMessage(const QString &f_message) { sendPacket(serverMessage(*m_parts.settings, f_message)); }
 Area *ClientIdentity::area() const { return m_parts.world->areaById(m_area_id); }
 
 bool ClientIdentity::isAuthenticated() const { return m_session->isAuthenticated(); }

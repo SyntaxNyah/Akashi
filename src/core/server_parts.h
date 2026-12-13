@@ -22,6 +22,7 @@ class AuthenticatorRegistry;
 class Broadcaster;
 class CharacterActions;
 class CharacterList;
+class CommandListSender;
 class CommandService;
 class CoreModerationService;
 class JudgeActions;
@@ -67,6 +68,7 @@ struct ServerParts
     PermissionRegistry *permissions = nullptr;
     AclRolesHandler *roles = nullptr;
     CommandService *commands = nullptr;
+    CommandListSender *command_lists = nullptr;
     CoreModerationService *moderation = nullptr;
     DbManager *database = nullptr;
 

@@ -31,6 +31,16 @@ void Packet::setHeader(const QString &f_header)
     m_header = f_header;
 }
 
+int Packet::player() const
+{
+    return m_player;
+}
+
+void Packet::setPlayer(int f_player)
+{
+    m_player = f_player;
+}
+
 QStringList Packet::fields() const
 {
     return m_fields;

@@ -130,6 +130,31 @@ class MusicListHandler : public PacketHandler
     }
 };
 
+static void sendTimer(PacketContext &f_context, int f_timer_id, const TimerSnapshot &f_timer)
+{
+    if (f_timer.running) {
+        f_context.sendPacket(ao2::TimerToClient{.timer = f_timer_id, .action = ao2::TIMER_SHOW}.write());
+        f_context.sendPacket(ao2::TimerToClient{.timer = f_timer_id, .action = ao2::TIMER_START, .milliseconds = f_timer.remaining_ms}.write());
+    }
+    else {
+        f_context.sendPacket(ao2::TimerToClient{.timer = f_timer_id, .action = ao2::TIMER_HIDE}.write());
+    }
+}
+
+// Shows a new player the game, up to the end of the loading screen.
+static void showGame(PacketContext &f_context)
+{
+    f_context.announceCharsTaken();
+
+    // The area's state (evidence, penalties, background, timers, music,
+    // floor map) reaches the client through the player_joined after-rules.
+    f_context.runAfterRule(AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
+
+    sendTimer(f_context, 0, f_context.globalTimer());
+    // Here lies OPPASS, the genius of FanatSors who send the modpass to everyone in plain text.
+    f_context.sendPacket(ao2::JoinToClient{}.write());
+}
+
 class JoinHandler : public PacketHandler
 {
   public:
@@ -162,15 +187,7 @@ class JoinHandler : public PacketHandler
         }
 
         f_context.markJoined();
-        f_context.announceCharsTaken();
-
-        // The area's state (evidence, penalties, background, timers, music,
-        // floor map) reaches the client through the player_joined after-rules.
-        f_context.runAfterRule(AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
-
-        sendTimer(f_context, 0, f_context.globalTimer());
-        // Here lies OPPASS, the genius of FanatSors who send the modpass to everyone in plain text.
-        f_context.sendPacket(ao2::JoinToClient{}.write());
+        showGame(f_context);
 
         f_context.sendServerMessage("=== MOTD ===\r\n" + f_context.motd() + "\r\n=============");
 
@@ -181,17 +198,30 @@ class JoinHandler : public PacketHandler
         // Tell everyone there is a new player.
         f_context.broadcastPlayerCount();
     }
+};
 
-  private:
-    static void sendTimer(PacketContext &f_context, int f_timer_id, const TimerSnapshot &f_timer)
+// AP: the person wants to play one more player. They are known already, so it
+// skips the checks and the greeting of joining.
+class AddPlayerHandler : public PacketHandler
+{
+  public:
+    void handle(const Packet &, PacketContext &f_context) const override
     {
-        if (f_timer.running) {
-            f_context.sendPacket(ao2::TimerToClient{.timer = f_timer_id, .action = ao2::TIMER_SHOW}.write());
-            f_context.sendPacket(ao2::TimerToClient{.timer = f_timer_id, .action = ao2::TIMER_START, .milliseconds = f_timer.remaining_ms}.write());
+        if (!f_context.addPlayer()) {
+            return;
         }
-        else {
-            f_context.sendPacket(ao2::TimerToClient{.timer = f_timer_id, .action = ao2::TIMER_HIDE}.write());
-        }
+        showGame(f_context);
+        f_context.finishJoin();
+        f_context.broadcastPlayerCount();
+    }
+};
+
+class RemovePlayerHandler : public PacketHandler
+{
+  public:
+    void handle(const Packet &, PacketContext &f_context) const override
+    {
+        f_context.removePlayer();
     }
 };
 
@@ -248,7 +278,9 @@ QStringList serverFeatures()
         "deskmod", "evidence", "cccc_ic_support",
         "arup", "casing_alerts", "modcall_reason",
         "looping_sfx", "additive", "effects",
-        "y_offset", "expanded_desk_mods", "auth_packet", "custom_blips"};
+        "y_offset", "expanded_desk_mods", "auth_packet", "custom_blips",
+        // Not from AO2: CMD and CML, and AP and RP.
+        "command_packets", "several_players"};
 }
 
 void registerHandshakePackets(PacketRegistry &f_handlers)
@@ -264,6 +296,8 @@ void registerHandshakePackets(PacketRegistry &f_handlers)
     f_handlers.registerHandler({ao2::HEADER_RM, permission::none}, std::make_shared<MusicListHandler>(), l_owner);
     f_handlers.registerHandler({ao2::HEADER_RD, permission::none}, std::make_shared<JoinHandler>(), l_owner);
     f_handlers.registerHandler({ao2::HEADER_CC, permission::user}, std::make_shared<CharacterSelectHandler>(), l_owner);
+    f_handlers.registerHandler({ao2::HEADER_AP, permission::user}, std::make_shared<AddPlayerHandler>(), l_owner);
+    f_handlers.registerHandler({ao2::HEADER_RP, permission::user}, std::make_shared<RemovePlayerHandler>(), l_owner);
     f_handlers.registerHandler({ao2::HEADER_CH, permission::none}, std::make_shared<KeepaliveHandler>(), l_owner);
     f_handlers.registerHandler({ao2::HEADER_PW, permission::user}, std::make_shared<CharacterPasswordHandler>(), l_owner);
 }

@@ -26,8 +26,8 @@ struct ServerParts;
 
 // Somebody in the game: one entry in the player list, with a character, an
 // area and everything that belongs to playing it. A connection has at least
-// one. AO2 has no way to say which of several is meant, so an AO2 client always
-// has exactly one, with the same number as its connection.
+// one, with the same number as the connection. A client can ask for more with
+// AP; AO2 clients do not know that packet and always have one.
 //
 // What belongs to the person behind it, like the login, mutes and the address,
 // is in ClientSession and counts for all of their identities.
@@ -46,6 +46,7 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     // Who this is, for an action.
     Actor actor() const;
 
+    // Says in the packet which player it is about, when the client has several.
     void sendPacket(const Packet &f_packet);
     void sendServerMessage(const QString &f_message);
 

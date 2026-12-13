@@ -104,6 +104,8 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegist
     // Grant storage for every scope. A floor or area offer names its
     // place through the grant's place_id.
     bool addGrant(const Grant &f_grant);
+    // Called after every change of the stored grants.
+    void setGrantsChanged(std::function<void()> f_grants_changed);
     // Removes exactly the matching entry; false when no such grant stands.
     bool removeGrant(const Grant &f_grant);
     void removeGrantsByOwner(const QString &f_owner_id);
@@ -192,6 +194,7 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegist
 
     Resolution resolveInternal(const PermissionQuery &f_query, Mode f_mode) const;
     void removeGrantsNaming(const QSet<QString> &f_permissions);
+    void reportGrantsChanged() const;
 
     QHash<QString, PermissionEntry> m_permissions;
     QHash<QString, QList<Grant>> m_grants;
@@ -199,6 +202,7 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegist
     QHash<QString, QList<MaskEntry>> m_sanction_masks;
     RoleProvider m_role_provider;
     RoleHoldsFn m_role_holds;
+    std::function<void()> m_grants_changed;
     QThread *m_owner_thread;
 };
 

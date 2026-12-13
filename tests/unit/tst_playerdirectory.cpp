@@ -273,6 +273,15 @@ void tst_PlayerDirectory::countsConnectionsPerIp()
     QCOMPARE(l_directory.sameIpCount(l_a), 0);
     QCOMPARE(l_directory.sameIpCount(l_b), 1);
 
+    // Another player of the same client counts too, until it leaves.
+    akashi::ClientIdentity *l_second = l_b1->addIdentity(l_directory.takeId());
+    l_directory.addIdentity(l_second);
+    QCOMPARE(l_directory.sameIpCount(l_b), 2);
+    l_directory.removeIdentity(l_second);
+    QCOMPARE(l_directory.sameIpCount(l_b), 1);
+    QVERIFY(!l_directory.identityById(l_second->id()));
+    QCOMPARE(l_directory.sessionById(2), l_b1);
+
     // clear() forgets every tally.
     l_directory.clear();
     QCOMPARE(l_directory.sameIpCount(l_b), 0);

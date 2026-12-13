@@ -62,6 +62,7 @@ class FakeContext : public akashi::PacketContext
     }
 
     int sessionId() const override { return session_id; }
+    int playerId() const override { return session_id; }
     QString hwid() const override { return stored_hwid; }
     bool isIdentified() const override { return identified; }
     bool isJoined() const override { return joined; }
@@ -93,6 +94,13 @@ class FakeContext : public akashi::PacketContext
     }
 
     void finishJoin() override { calls.append("finishJoin"); }
+    bool may_add_player = true;
+    bool addPlayer() override
+    {
+        calls.append("addPlayer");
+        return may_add_player;
+    }
+    void removePlayer() override { calls.append("removePlayer"); }
     void logConnectionAttempt() override { calls.append("logConnectionAttempt"); }
     std::optional<akashi::BanRecord> hardwareBan() const override { return ban; }
 
@@ -146,6 +154,7 @@ class FakeContext : public akashi::PacketContext
         commands_run.append(f_command + "|" + f_arguments.join(","));
         calls.append("runCommand");
     }
+    void sendCommandList() override { calls.append("sendCommandList"); }
 
     void sayOoc(const QString &f_message) override
     {

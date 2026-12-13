@@ -73,6 +73,8 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     void addSession(akashi::ClientSession *f_client);
     // Files one more identity of a client that is already here.
     void addIdentity(akashi::ClientIdentity *f_identity);
+    // Drops one identity of a client that stays, and gives its ID back.
+    void removeIdentity(akashi::ClientIdentity *f_identity);
 
     // Drops the client with the ID and gives all of its IDs back. Unknown IDs
     // are ignored.
@@ -88,7 +90,8 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     QVector<akashi::ClientSession *> sessions() const;
 
     int clientCount() const;
-    // Only those who finished joining.
+    // How many players there are, counting only those who finished joining. A
+    // client can have several.
     int joinedCount() const;
 
     QList<akashi::ClientSession *> sessionsByIpid(const QString &f_ipid) const;
@@ -96,7 +99,7 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     // Every client of one person, who has this address or this hardware id.
     QList<akashi::ClientSession *> clientsOfPerson(const QString &f_ipid, const QString &f_hwid) const;
 
-    // How many connected clients share the given IP - an O(1) tally kept
+    // How many players of connected clients share the given IP - an O(1) tally kept
     // as clients are added and removed, so the multiclient-limit check no
     // longer scans every client on each arrival. See addressOwner() for what
     // counts as the same.

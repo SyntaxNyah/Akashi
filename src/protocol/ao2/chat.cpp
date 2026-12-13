@@ -21,6 +21,43 @@ akashi::Packet ChatToServer::write() const
     return akashi::Packet(QLatin1String(HEADER_CT), {name, message});
 }
 
+std::optional<CommandToServer> CommandToServer::read(const akashi::Packet &f_packet)
+{
+    if (f_packet.fieldCount() < 2) {
+        return std::nullopt;
+    }
+    CommandToServer l_packet;
+    l_packet.name = f_packet.field(0);
+    l_packet.command = f_packet.field(1);
+    l_packet.arguments = f_packet.fields().mid(2);
+    return l_packet;
+}
+
+akashi::Packet CommandToServer::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_CMD), QStringList{name, command} + arguments);
+}
+
+std::optional<CommandListToServer> CommandListToServer::read(const akashi::Packet &)
+{
+    return CommandListToServer{};
+}
+
+akashi::Packet CommandListToServer::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_CML));
+}
+
+std::optional<CommandListToClient> CommandListToClient::read(const akashi::Packet &f_packet)
+{
+    return CommandListToClient{.commands = f_packet.fields()};
+}
+
+akashi::Packet CommandListToClient::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_CML), commands);
+}
+
 std::optional<ChatToClient> ChatToClient::read(const akashi::Packet &f_packet)
 {
     if (f_packet.fieldCount() < 2) {

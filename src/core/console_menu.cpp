@@ -430,7 +430,7 @@ void ConsoleMenu::openPlayerActions(int f_identity_id)
         {QStringLiteral("kick"), [this, f_identity_id] {
              ClientSession *l_target = m_server->sessionById(f_identity_id);
              if (l_target) {
-                 l_target->sendPacket(ao2::KickToClient{.reason = QStringLiteral("Kicked from the server console.")}.write());
+                 l_target->write(ao2::KickToClient{.reason = QStringLiteral("Kicked from the server console.")}.write());
                  l_target->closeSocket();
                  printOut(QStringLiteral("Kicked."));
              }

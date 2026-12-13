@@ -77,4 +77,32 @@ struct PROTOCOL_EXPORT PlayerDataToClient
     akashi::Packet write() const;
 };
 
+// AP: the client wants one more player over this connection.
+struct PROTOCOL_EXPORT AddPlayerToServer
+{
+    static std::optional<AddPlayerToServer> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
+// AP: the number of the new player, or why there is none. From here on both
+// sides mark packets that are about one player with its number. A packet
+// without one is for all players of the connection, and from the client it is
+// about the first.
+struct PROTOCOL_EXPORT AddPlayerToClient
+{
+    int player_id = -1;
+    QString refusal;
+
+    static std::optional<AddPlayerToClient> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
+// RP: the player that this packet is about leaves. The first one only leaves
+// with the connection.
+struct PROTOCOL_EXPORT RemovePlayerToServer
+{
+    static std::optional<RemovePlayerToServer> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
 } // namespace ao2
