@@ -3,12 +3,12 @@
 #include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
+#include "core/area_evidence.h"
 #include "core/client_session.h"
+#include "core/ooc_chat.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
-#include "protocol/ao2/chat.h"
-#include "protocol/ao2/evidence.h"
 #include "protocol/ao2/judge.h"
 #include "protocol/ao2/names.h"
 #include "protocol/ao2_format.h"
@@ -51,11 +51,6 @@ static QRegularExpressionMatch jumpCommand(const QString &f_text)
 }
 
 static bool isBetween(int f_value, int f_lowest, int f_highest) { return f_value >= f_lowest && f_value <= f_highest; }
-
-static Packet evidenceList(const Area &f_area, const ClientSession &f_client)
-{
-    return ao2::EvidenceListToClient{.evidence = f_area.visibleEvidence(f_client.canPerform(permission::area_cm), f_client.pos())}.write();
-}
 
 IcLine::IcLine()
 {
@@ -142,18 +137,13 @@ IcChat::IcChat(Actions &f_actions, const PlayerDirectory &f_players, const Serve
     m_actions.add<IcLine>(sayKind(), std::bind_front(&IcChat::say, this));
 }
 
-Packet IcChat::serverMessage(const QString &f_text) const
-{
-    return ao2::ChatToClient{.name = m_settings.nickname(), .message = f_text, .from_server = true}.write();
-}
-
 Refusal IcChat::maySpeak(const ClientSession &f_client, const QString &f_text) const
 {
     if (!f_client.canUseIcChat()) {
         return "You cannot speak while muted.";
     }
     // The client keeps the text when nothing comes back.
-    if (!f_client.isIcMessageAllowed() || f_client.isSpectator() || f_client.character().isEmpty() || !f_client.canActInArea()) {
+    if (!f_client.isIcMessageAllowed() || f_client.character().isEmpty() || !f_client.canTakePart()) {
         return QString();
     }
     // Nobody says the same twice, but may go on to the next statement twice.
@@ -264,7 +254,7 @@ Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             if (!l_outcome.is_done) {
                 // The message goes out without it.
                 f_line.evidence = 0;
-                l_shown.tellSpeaker(serverMessage(l_outcome.text));
+                l_shown.tellSpeaker(serverMessage(m_settings, l_outcome.text));
             }
         }
         if (l_has_moved) {
@@ -362,7 +352,7 @@ void IcChat::testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, 
         f_shown.tellArea(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("0")}.write());
     }
     if (f_line.message_text.contains('>') || f_line.message_text.contains('<')) {
-        f_shown.tellSpeaker(serverMessage("Unable to add statements containing '>' or '<'."));
+        f_shown.tellSpeaker(serverMessage(m_settings, "Unable to add statements containing '>' or '<'."));
         return;
     }
 
@@ -373,7 +363,7 @@ void IcChat::testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, 
             l_recorder.record(l_statement);
         }
         else {
-            f_shown.tellSpeaker(serverMessage("Unable to add more statements. The maximum amount of statements has been reached."));
+            f_shown.tellSpeaker(serverMessage(m_settings, "Unable to add more statements. The maximum amount of statements has been reached."));
         }
         return;
     }
@@ -385,12 +375,12 @@ void IcChat::testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, 
         l_recorder.insert(std::max(l_index, 0) + 1, l_statement);
     }
     else if (l_index <= 0 || !l_recorder.statementAt(l_index)) {
-        f_shown.tellSpeaker(serverMessage("Unable to update an empty statement. Please use /add."));
+        f_shown.tellSpeaker(serverMessage(m_settings, "Unable to update an empty statement. Please use /add."));
     }
     else {
         l_recorder.replace(l_index, l_statement);
         f_shown.text_color = 1;
-        f_shown.tellSpeaker(serverMessage("Updated current statement."));
+        f_shown.tellSpeaker(serverMessage(m_settings, "Updated current statement."));
     }
 }
 
@@ -422,16 +412,16 @@ void IcChat::replay(Area &f_area, const Actor &f_actor, PlayerState *f_player, c
 
     const auto l_jump = l_recorder.jumpTo(l_index);
     if (!l_jump) {
-        f_shown.tellSpeaker(serverMessage("There is no testimony to play back."));
+        f_shown.tellSpeaker(serverMessage(m_settings, "There is no testimony to play back."));
         return;
     }
     const auto &[l_statement, l_playback] = *l_jump;
-    f_shown.tellArea(serverMessage((f_actor.ooc_name.isEmpty() ? f_actor.displayName() : f_actor.ooc_name) + " " + l_what));
+    f_shown.tellArea(serverMessage(m_settings, (f_actor.ooc_name.isEmpty() ? f_actor.displayName() : f_actor.ooc_name) + " " + l_what));
     if (l_playback == Playback::Looped) {
-        f_shown.tellArea(serverMessage("Last statement reached. Looping to first statement."));
+        f_shown.tellArea(serverMessage(m_settings, "Last statement reached. Looping to first statement."));
     }
     else if (l_playback == Playback::StayedAtFirst && f_text != ">" && f_text != "=") {
-        f_shown.tellSpeaker(serverMessage("First statement reached."));
+        f_shown.tellSpeaker(serverMessage(m_settings, "First statement reached."));
     }
     // It belongs to nobody, or the client of the one who said it would think
     // that its own message came back.

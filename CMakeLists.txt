@@ -53,10 +53,16 @@ set(AKASHI_SOURCES
   src/include/akashi/action.h
   src/core/actions.cpp
   src/core/include/core/actions.h
+  src/core/area_controls.cpp
+  src/core/area_controls.h
+  src/core/area_evidence.cpp
+  src/core/area_evidence.h
   src/core/backgrounds.cpp
   src/core/backgrounds.h
   src/core/ic_chat.cpp
   src/core/ic_chat.h
+  src/core/judge_controls.cpp
+  src/core/judge_controls.h
   src/core/ooc_chat.cpp
   src/core/ooc_chat.h
   src/core/broadcaster.cpp

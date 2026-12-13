@@ -21,6 +21,15 @@ struct Background
     QString background;
 };
 
+struct BackgroundSide
+{
+    Q_GADGET
+    Q_PROPERTY(QString side MEMBER side)
+
+  public:
+    QString side; // empty lets everybody stand where they want
+};
+
 // Changes what an area looks like.
 class Backgrounds
 {
@@ -31,6 +40,7 @@ class Backgrounds
     void setNames(const QStringList &f_names) { m_names = f_names; }
 
     Outcome change(const Actor &f_actor, int f_area_id, Background f_new);
+    Outcome changeSide(const Actor &f_actor, int f_area_id, BackgroundSide f_new);
 
   private:
     Actions &m_actions;

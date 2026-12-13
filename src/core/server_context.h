@@ -76,6 +76,9 @@ class CoreModerationService;
 class Music;
 class IcChat;
 class OocChat;
+class AreaEvidence;
+class AreaControls;
+class JudgeControls;
 class RuleRegistry;
 class Scheduler;
 class TextFilterRegistry;
@@ -457,6 +460,8 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::Broadcaster *broadcaster() const;
     akashi::Music *music() const { return m_music.get(); }
     akashi::OocChat *oocChat() const { return m_ooc_chat.get(); }
+    akashi::AreaEvidence *areaEvidence() const { return m_area_evidence.get(); }
+    akashi::AreaControls *areaControls() const { return m_area_controls.get(); }
     akashi::Backgrounds *backgroundChanges() const { return m_background_changes.get(); }
 
     akashi::RuleRegistry *ruleRegistry() const;
@@ -628,6 +633,9 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     std::unique_ptr<akashi::Backgrounds> m_background_changes;
     std::unique_ptr<akashi::IcChat> m_ic_chat;
     std::unique_ptr<akashi::OocChat> m_ooc_chat;
+    std::unique_ptr<akashi::AreaEvidence> m_area_evidence;
+    std::unique_ptr<akashi::AreaControls> m_area_controls;
+    std::unique_ptr<akashi::JudgeControls> m_judge_controls;
     std::unique_ptr<akashi::Broadcaster> m_broadcaster;
     std::shared_ptr<akashi::CoreModerationService> m_moderation;
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;

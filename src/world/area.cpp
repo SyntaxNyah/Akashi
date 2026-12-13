@@ -35,23 +35,12 @@ Area::Area(const QString &f_settings_group, int f_id, int f_floor_id, int f_x,
         m_name = QStringLiteral("Unnamed Area");
     }
 
-    const auto l_access_from_string = [](const QString &f_text) {
-        const QString l_text = f_text.toLower();
-        if (l_text == QStringLiteral("mod"))
-            return EvidenceStore::Access::Mod;
-        if (l_text == QStringLiteral("cm"))
-            return EvidenceStore::Access::Cm;
-        if (l_text == QStringLiteral("hidden_cm") || l_text == QStringLiteral("hiddencm"))
-            return EvidenceStore::Access::HiddenCm;
-        return EvidenceStore::Access::FreeForAll;
-    };
-
     f_areas_ini->beginGroup(f_settings_group);
     m_state.settings.background = f_areas_ini->value("background", "gs4").toString();
     m_state.settings.protected_area = f_areas_ini->value("protected_area", "false").toBool();
     m_state.settings.iniswap_allowed = f_areas_ini->value("iniswap_allowed", "true").toBool();
     m_state.settings.background_locked = f_areas_ini->value("bg_locked", "false").toBool();
-    m_state.evidence_store.setAccess(l_access_from_string(f_areas_ini->value("evidence_mod", "ffa").toString()));
+    m_state.evidence_store.setAccess(EvidenceStore::accessNamed(f_areas_ini->value("evidence_mod").toString()).value_or(EvidenceStore::Access::FreeForAll));
     m_state.settings.blankposting_allowed = f_areas_ini->value("blankposting_allowed", "true").toBool();
     m_state.settings.area_message = f_areas_ini->value("area_message").toString();
     m_state.settings.send_area_message_on_join = f_areas_ini->value("send_area_message_on_join", false).toBool();
@@ -147,8 +136,8 @@ bool Area::changeCharacter(int f_from, int f_to)
 
 void Area::addOwner(int f_player_id)
 {
-    if (!m_owners.contains(f_player_id)) {
-        m_owners.append(f_player_id);
+    if (!m_state.owners.contains(f_player_id)) {
+        m_state.owners.append(f_player_id);
         Q_EMIT ownersChanged();
     }
     invite(f_player_id);
@@ -157,14 +146,14 @@ void Area::addOwner(int f_player_id)
 Area::OwnerRemoval Area::removeOwner(int f_player_id)
 {
     // A non-owner has no spot to give up; their invitation stays too.
-    if (!m_owners.contains(f_player_id)) {
+    if (!m_state.owners.contains(f_player_id)) {
         return OwnerRemoval::NotAnOwner;
     }
-    m_owners.removeAll(f_player_id);
+    m_state.owners.removeAll(f_player_id);
     Q_EMIT ownersChanged();
     uninvite(f_player_id);
 
-    if (m_owners.isEmpty() && m_state.lock_state != LockState::Free) {
+    if (m_state.owners.isEmpty() && m_state.lock_state != LockState::Free) {
         setLockState(LockState::Free);
         return OwnerRemoval::RemovedAndUnlocked;
     }
@@ -173,16 +162,16 @@ Area::OwnerRemoval Area::removeOwner(int f_player_id)
 
 bool Area::invite(int f_player_id)
 {
-    if (m_invited.contains(f_player_id)) {
+    if (m_state.invited.contains(f_player_id)) {
         return false;
     }
-    m_invited.append(f_player_id);
+    m_state.invited.append(f_player_id);
     return true;
 }
 
 bool Area::uninvite(int f_player_id)
 {
-    return m_invited.removeAll(f_player_id) > 0;
+    return m_state.invited.removeAll(f_player_id) > 0;
 }
 
 void Area::setLockState(LockState f_state)
@@ -201,6 +190,9 @@ void Area::restore(const State &f_state)
     }
     if (l_now.status != m_state.status) {
         Q_EMIT statusChanged(m_state.status);
+    }
+    if (l_now.owners != m_state.owners) {
+        Q_EMIT ownersChanged();
     }
 }
 

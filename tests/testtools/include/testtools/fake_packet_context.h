@@ -3,6 +3,7 @@
 
 #include "core/text_filter_registry.h"
 #include "packets/packet_context.h"
+#include "protocol/ao2/evidence.h"
 #include "protocol/ao2/ic.h"
 
 #include <QHash>
@@ -41,9 +42,6 @@ class FakeContext : public akashi::PacketContext
     // A false makes selectCharacter refuse like a taken character does.
     bool select_character_result = true;
 
-    int evidence_total = 0;
-    QList<int> deleted_evidence;
-    QStringList replaced_evidence;
     QList<bool> casing_preferences;
 
     void sendPacket(const akashi::Packet &f_packet) override
@@ -96,7 +94,6 @@ class FakeContext : public akashi::PacketContext
     akashi::TimerSnapshot globalTimer() const override { return global_timer; }
 
     void announceCharsTaken() override { calls.append("announceCharsTaken"); }
-    void sendEvidenceList() override { calls.append("sendEvidenceList"); }
     void broadcastPlayerCount() override { calls.append("broadcastPlayerCount"); }
 
     bool selectCharacter(int f_char_id) override
@@ -148,19 +145,9 @@ class FakeContext : public akashi::PacketContext
         calls.append("sayOoc");
     }
 
-    int evidenceCount() const override { return evidence_total; }
-
-    void deleteEvidence(int f_index) override
-    {
-        deleted_evidence.append(f_index);
-        calls.append("deleteEvidence");
-    }
-
-    void replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image) override
-    {
-        replaced_evidence = {QString::number(f_index), f_name, f_description, f_image};
-        calls.append("replaceEvidence");
-    }
+    void addEvidence(const ao2::Evidence &f_evidence) override { calls.append("addEvidence:" + f_evidence.name + "|" + f_evidence.description + "|" + f_evidence.image); }
+    void editEvidence(int f_index, const ao2::Evidence &f_evidence) override { calls.append("editEvidence:" + QString::number(f_index) + "|" + f_evidence.name + "|" + f_evidence.description + "|" + f_evidence.image); }
+    void removeEvidence(int f_index) override { calls.append("removeEvidence:" + QString::number(f_index)); }
 
     void setCasingPreferences(const QList<bool> &f_preferences) override
     {
@@ -168,18 +155,14 @@ class FakeContext : public akashi::PacketContext
         calls.append("setCasingPreferences");
     }
 
-    bool spectator = false;
     QString current_character = "Phoenix";
     int current_character_id = 0;
     QSet<QString> active_filter_ids;
     akashi::TextFilterRegistry *text_filter_registry = nullptr;
-    bool area_act_allowed = true;
     QList<ao2::IcToServer> ic_messages;
 
-    bool isSpectator() const override { return spectator; }
     QString character() const override { return current_character; }
     int characterId() const override { return current_character_id; }
-    bool canActInArea() const override { return area_act_allowed; }
     void sayIc(const ao2::IcToServer &f_message) override { ic_messages.append(f_message); }
 
     std::optional<QString> applyTextFilters(const QString &f_text, akashi::TextChannel f_channel) const override
@@ -191,13 +174,6 @@ class FakeContext : public akashi::PacketContext
         return f_text;
     }
 
-    bool wtce_blocked = false;
-    bool wtce_ready = true;
-    // A set refusal makes the matching verb refuse like a rule block.
-    QString wtce_refusal;
-    QString penalty_refusal;
-    QList<akashi::Packet> area_broadcasts;
-    QStringList added_evidence;
     int changed_area = -100;
     int floor_count = 1;
     struct FloorArea
@@ -214,29 +190,8 @@ class FakeContext : public akashi::PacketContext
         calls.append("pickSong:" + f_entry + "|" + QString::number(f_effects));
     }
 
-    bool isWtceBlocked() const override { return wtce_blocked; }
-
-    bool startWtceCooldown() override
-    {
-        calls.append("startWtceCooldown");
-        return wtce_ready;
-    }
-
-    std::optional<QString> useWtce(const QString &f_splash, const std::optional<QString> &f_variant) override
-    {
-        calls.append("useWtce:" + f_splash + (f_variant ? "|" + *f_variant : QString()));
-        if (!wtce_refusal.isEmpty())
-            return wtce_refusal;
-        return std::nullopt;
-    }
-
-    std::optional<QString> changePenalty(int f_bar, int f_value) override
-    {
-        calls.append("changePenalty:" + QString::number(f_bar) + "|" + QString::number(f_value));
-        if (!penalty_refusal.isEmpty())
-            return penalty_refusal;
-        return std::nullopt;
-    }
+    void showSplash(const QString &f_splash, const QString &f_variant) override { calls.append("showSplash:" + f_splash + "|" + f_variant); }
+    void changePenalty(int f_bar, int f_value) override { calls.append("changePenalty:" + QString::number(f_bar) + "|" + QString::number(f_value)); }
 
     void changeArea(int f_area_index) override
     {
@@ -269,18 +224,6 @@ class FakeContext : public akashi::PacketContext
                 return aid;
         }
         return -1;
-    }
-
-    void addEvidence(const QString &f_name, const QString &f_description, const QString &f_image) override
-    {
-        added_evidence = {f_name, f_description, f_image};
-        calls.append("addEvidence");
-    }
-
-    void broadcastArea(const akashi::Packet &f_packet) override
-    {
-        area_broadcasts.append(f_packet);
-        calls.append("broadcastArea:" + f_packet.header());
     }
 
     QList<bool> case_alert_needs;

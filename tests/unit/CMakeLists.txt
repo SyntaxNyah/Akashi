@@ -14,6 +14,7 @@ set(UNIT_TESTS
     handshake
     chat
     clientsession
+    area_changes
     ic_chat
     ooc_chat
     session_stage

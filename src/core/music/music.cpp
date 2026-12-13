@@ -33,11 +33,17 @@ static const ActionKind &requestSongKind()
 
 static Refusal mayChangeMusic(const ClientSession &f_client)
 {
+    if (!f_client.canTakePart()) {
+        return "Spectators are blocked from changing the music.";
+    }
     return f_client.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the music.");
 }
 
 static Refusal mayChangeAmbience(const ClientSession &f_client)
 {
+    if (!f_client.canTakePart()) {
+        return "Spectators are blocked from changing the ambience.";
+    }
     return f_client.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the ambience.");
 }
 

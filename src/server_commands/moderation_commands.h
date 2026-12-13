@@ -7,6 +7,8 @@ class CommandService;
 class CommandContext;
 class TargetPlayer;
 class ClientSession;
+struct Actor;
+struct Outcome;
 }
 
 namespace akashi::commands {
@@ -59,6 +61,10 @@ void liftSanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_tar
 
 // The client named by its ID in an argument. Tells the caller when there is none.
 akashi::ClientSession *targetClient(akashi::CommandContext &f_context, int f_argument_index = 0);
+// Who uses the command, for an action.
+Actor actorOf(CommandContext &f_context);
+// Tells them why an action was not done, or what it answered.
+void replyWith(CommandContext &f_context, const Outcome &f_outcome);
 
 // A whole sanction command and its opposite. The moderator is told that it was
 // done, or that it changed nothing; the target reads f_told with a random

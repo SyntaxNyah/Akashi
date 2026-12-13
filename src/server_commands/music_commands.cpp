@@ -21,20 +21,12 @@ void cmdPlay(CommandContext &f_context)
         l_self->closeSocket();
         return;
     }
-    const Outcome l_outcome = f_context.server()->music()->play(l_self->actor(), f_context.areaId(), {l_song, music::Source::Play});
-    if (!l_outcome.text.isEmpty()) {
-        f_context.reply(l_outcome.text);
-    }
+    replyWith(f_context, f_context.server()->music()->play(l_self->actor(), f_context.areaId(), {l_song, music::Source::Play}));
 }
 
 void cmdPlayAmbience(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    const QString l_song = f_context.arguments().join(" ");
-    const Outcome l_outcome = f_context.server()->music()->playAmbience(l_self->actor(), f_context.areaId(), {l_song, music::Source::Play});
-    if (!l_outcome.text.isEmpty()) {
-        f_context.reply(l_outcome.text);
-    }
+    replyWith(f_context, f_context.server()->music()->playAmbience(actorOf(f_context), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
 }
 
 void cmdCurrentMusic(CommandContext &f_context)

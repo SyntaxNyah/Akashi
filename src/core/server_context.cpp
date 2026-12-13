@@ -22,6 +22,8 @@
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
 #include "connection/listener.h"
+#include "core/area_controls.h"
+#include "core/area_evidence.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -36,6 +38,7 @@
 #include "core/db_manager.h"
 #include "core/discord_hook.h"
 #include "core/ic_chat.h"
+#include "core/judge_controls.h"
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
@@ -503,6 +506,9 @@ void ServerContext::buildCore()
     m_services->registerService(std::shared_ptr<akashi::AuthenticatorRegistry>(m_authenticator_registry, [](auto *) {}));
     m_ic_chat = std::make_unique<akashi::IcChat>(*m_actions, m_player_directory, *m_server_settings, m_message_floodguard);
     m_ooc_chat = std::make_unique<akashi::OocChat>(*m_actions, *m_world, m_player_directory, *m_server_settings);
+    m_area_evidence = std::make_unique<akashi::AreaEvidence>(*m_actions, m_player_directory);
+    m_area_controls = std::make_unique<akashi::AreaControls>(*m_actions, m_player_directory, *m_server_settings);
+    m_judge_controls = std::make_unique<akashi::JudgeControls>(*m_actions, m_player_directory);
     m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
     m_moderation = std::make_shared<akashi::CoreModerationService>(*db_manager, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
     m_services->registerService(m_moderation);
@@ -1422,6 +1428,8 @@ akashi::ServerParts ServerContext::parts()
             .music = m_music.get(),
             .ic_chat = m_ic_chat.get(),
             .ooc_chat = m_ooc_chat.get(),
+            .evidence = m_area_evidence.get(),
+            .judge = m_judge_controls.get(),
             .rules = m_rule_registry,
             .text_filters = m_text_filter_registry,
             .permissions = m_permission_registry,

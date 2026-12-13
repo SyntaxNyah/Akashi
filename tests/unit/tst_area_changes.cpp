@@ -1,0 +1,400 @@
+// AI-generated: written by Claude.
+#include "akashi/area_rule.h"
+#include "akashi/permissions.h"
+#include "core/area_controls.h"
+#include "core/area_evidence.h"
+#include "core/authenticator_registry.h"
+#include "core/client_session.h"
+#include "core/judge_controls.h"
+#include "core/music/music.h"
+#include "core/permission_registry.h"
+#include "core/player_directory.h"
+#include "core/server_settings.h"
+#include "log/log.h"
+#include "plugins/service_registry.h"
+#include "protocol/ao2/evidence.h"
+#include "settings/config_store.h"
+#include "testtools/fake_connection.h"
+#include "world/area.h"
+#include "world/floor.h"
+#include "world/rule_registry.h"
+#include "world/world.h"
+
+#include <QRegularExpression>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTest>
+
+using akashi::ActionInfo;
+using akashi::Area;
+using akashi::Outcome;
+using akashi::Refusal;
+using Access = akashi::EvidenceStore::Access;
+
+namespace tests {
+namespace unittests {
+
+// Anna and Bob in the first area, Cleo in the second.
+struct Rig
+{
+    QTemporaryDir dir;
+    akashi::ConfigStore config{dir.path()};
+    ServerSettings settings{&config};
+    akashi::ServiceRegistry services;
+    akashi::RuleRegistry rules;
+    QSettings areas_ini{QStringLiteral("tst_area_changes_blank_areas.ini"), QSettings::IniFormat};
+    akashi::World world{&rules, &services, &areas_ini};
+    akashi::PlayerDirectory players;
+    akashi::PermissionRegistry permissions;
+    akashi::AuthenticatorRegistry authenticators;
+    akashi::Log log;
+    akashi::Actions actions{world, players, rules, log, &services};
+    akashi::AreaEvidence evidence{actions, players};
+    akashi::AreaControls controls{actions, players, settings};
+    akashi::JudgeControls judge{actions, players};
+    akashi::Music music{actions, world};
+    QList<akashi::FakeConnection *> connections;
+    QList<akashi::ClientSession *> clients;
+
+    Rig()
+    {
+        settings.declare();
+        world.createFloor("Floor");
+        world.createArea("Second", 0);
+        players.setCapacity(5);
+        for (const QString &l_permission : {akashi::permission::area_cm, akashi::permission::area_enter, akashi::permission::use_wtce, akashi::permission::change_music}) {
+            permissions.registerPermission({.id = l_permission});
+        }
+        const auto l_grants = [this](const akashi::PermissionQuery &f_query) {
+            return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.client_id) : !blocked.contains(f_query.client_id);
+        };
+        permissions.registerGrantSource("test", "test", l_grants, "test", {akashi::permission::area_cm, akashi::permission::use_wtce, akashi::permission::change_music});
+        const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = nullptr, .settings = &settings, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
+            connections.append(new akashi::FakeConnection(true));
+            const int l_id = players.takeId();
+            auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
+            l_client->setName(l_name);
+            l_client->setAreaId(l_id == 2 ? 1 : 0);
+            l_client->active_player->setCharacter(l_name + "'s character");
+            l_client->active_player->spectator = false;
+            world.areaById(l_client->areaId())->addClient(-1, l_id);
+            players.addClient(l_id, l_client);
+            clients.append(l_client);
+        }
+    }
+    ~Rig() { qDeleteAll(clients); }
+
+    QList<int> blocked;
+
+    akashi::Actor actor(int f_client = 0) const
+    {
+        const akashi::ClientSession *l_client = clients[f_client];
+        return {.client_id = f_client, .player_id = f_client, .character = l_client->character(), .ooc_name = l_client->name(), .ipid = "ip"};
+    }
+    Area &area() { return *world.areaById(0); }
+    void addRule(const QString &f_event, const QString &f_reason)
+    {
+        world.floorById(0)->before_rules.append({f_event, "test", [f_reason](const akashi::RuleContext &) -> akashi::RuleVerdict { return {false, f_reason}; }, "test", {}});
+    }
+    // What the area rules and observers were told, with the values as text.
+    QStringList &watch(const QString &f_event, const QStringList &f_keys)
+    {
+        rules.registerObserver(f_event, 0, [this, f_keys](const akashi::RuleContext &f_context) {
+            for (const QString &l_key : f_keys) {
+                events.append(f_context.payload.value(l_key).toString());
+            } });
+        return events;
+    }
+    QStringList events;
+
+    // Everything a player got since the last time, like "CT:Server|Hello|1".
+    QStringList received(int f_client)
+    {
+        QStringList l_texts;
+        for (const akashi::Packet &l_packet : std::as_const(connections[f_client]->written)) {
+            l_texts.append(l_packet.header() + ":" + l_packet.fields().join('|'));
+        }
+        connections[f_client]->written.clear();
+        return l_texts;
+    }
+    QString notice(const QString &f_text) const { return "CT:" + settings.nickname() + "|" + f_text + "|1"; }
+    // The names in the last evidence list that a player got.
+    QStringList evidenceOf(int f_client)
+    {
+        QStringList l_names{"no list"};
+        for (const akashi::Packet &l_packet : std::as_const(connections[f_client]->written)) {
+            if (const auto l_list = ao2::EvidenceListToClient::read(l_packet); l_packet.header() == "LE" && l_list) {
+                l_names.clear();
+                for (const akashi::Evidence &l_item : l_list->evidence) {
+                    l_names.append(l_item.name);
+                }
+            }
+        }
+        connections[f_client]->written.clear();
+        return l_names;
+    }
+};
+
+class tst_AreaChanges : public QObject
+{
+    Q_OBJECT
+
+  private Q_SLOTS:
+    void evidenceComesAndGoes();
+    void everybodyCountsTheirOwnList();
+    void evidenceThatIsNotThere();
+    void rulesGuardTheEvidence();
+    void aNewCmSeesWhatIsHidden();
+    void ownersComeBackWhenItFails();
+    void whoLeftDoesNotComeBackAsOwner();
+    void ownersAreCheckedAgain();
+    void closingInvitesEverybodyInside();
+    void statusAndDocument();
+    void theJudgeNeedsPermission();
+    void splashesNeedABreak();
+    void penaltiesHaveTwoBars();
+    void lookersOnPlayNoMusic();
+    void pluginsCanDoAllOfIt();
+};
+
+void tst_AreaChanges::evidenceComesAndGoes()
+{
+    Rig l_rig;
+    l_rig.watch(akashi::AreaEvents::EvidenceAdded, {"name"});
+    QVERIFY(l_rig.evidence.add(l_rig.actor(), 0, {"Knife", "sharp", "k.png"}).is_done);
+    QVERIFY(l_rig.evidence.add(l_rig.actor(1), 0, {"Gun", "loud", "g.png"}).is_done);
+    QCOMPARE(l_rig.events, QStringList({"Knife", "Gun"}));
+    QCOMPARE(l_rig.evidenceOf(1), QStringList({"Knife", "Gun"}));
+    QVERIFY(l_rig.received(2).isEmpty());
+    QVERIFY(l_rig.evidence.edit(l_rig.actor(), 0, {2, "Pistol", "", ""}).is_done);
+    QCOMPARE(l_rig.evidence.swap(l_rig.actor(), 0, {{0, 1}}).text, QString("The evidence 0 and 1 have been swapped."));
+    QCOMPARE(l_rig.evidenceOf(1), QStringList({"Pistol", "Knife"}));
+    QVERIFY(l_rig.evidence.remove(l_rig.actor(), 0, {1}).is_done);
+    QCOMPARE(l_rig.evidenceOf(0), QStringList({"Knife"}));
+}
+
+void tst_AreaChanges::everybodyCountsTheirOwnList()
+{
+    Rig l_rig;
+    l_rig.area().setEvidenceAccess(Access::HiddenCm);
+    l_rig.area().appendEvidence({"Secret", "<owner=pro>", ""});
+    l_rig.area().appendEvidence({"Knife", "<owner=all>", ""});
+    l_rig.clients[0]->active_player->pos = "def";
+    QVERIFY(l_rig.evidence.edit(l_rig.actor(), 0, {1, "Spoon", "blunt", ""}).is_done);
+    QCOMPARE(l_rig.area().evidence().at(1).name, QString("Spoon"));
+    QCOMPARE(l_rig.area().evidence().at(1).description, QString("<owner=all>\nblunt"));
+    QVERIFY(!l_rig.evidence.remove(l_rig.actor(), 0, {2}).is_done);
+    // The server sees everything.
+    QVERIFY(l_rig.evidence.remove(akashi::Actor::server("Test"), 0, {1}).is_done);
+    QCOMPARE(l_rig.area().evidence().value(0).name, QString("Spoon"));
+}
+
+void tst_AreaChanges::evidenceThatIsNotThere()
+{
+    Rig l_rig;
+    QCOMPARE(l_rig.evidence.swap(l_rig.actor(), 0, {{0, 0}}).text, QString("No evidence in area."));
+    l_rig.area().appendEvidence({"Knife", "", ""});
+    for (const int l_number : {-1, 0, 2}) {
+        QCOMPARE(l_rig.evidence.edit(l_rig.actor(), 0, {l_number, "x", "", ""}).text, QString("There is no such evidence."));
+        QCOMPARE(l_rig.evidence.remove(l_rig.actor(), 0, {l_number}).text, QString("There is no such evidence."));
+    }
+    for (const QVariantList &l_places : {QVariantList{0, 1}, QVariantList{-1, 0}, QVariantList{0}, QVariantList{"x", 0}}) {
+        QCOMPARE(l_rig.evidence.swap(l_rig.actor(), 0, {l_places}).text, QString("Unable to swap evidence. Evidence ID out of range."));
+    }
+    QVERIFY(!l_rig.evidence.changeAccess(l_rig.actor(), 0, {"nobody"}).is_done);
+    QCOMPARE(l_rig.area().evidence().size(), 1);
+    QVERIFY(l_rig.received(1).isEmpty());
+}
+
+void tst_AreaChanges::rulesGuardTheEvidence()
+{
+    Rig l_rig;
+    l_rig.watch(akashi::AreaEvents::EvidenceEdited, {"access"});
+    QCOMPARE(l_rig.evidence.changeAccess(l_rig.actor(), 0, {"mod"}).text, QString("Changed evidence mod."));
+    QCOMPARE(l_rig.area().evidenceAccess(), Access::Mod);
+    l_rig.addRule(akashi::AreaEvents::EvidenceEdited, "Hands off.");
+    QCOMPARE(l_rig.evidence.changeAccess(l_rig.actor(), 0, {"ffa"}).text, QString("Hands off."));
+    QCOMPARE(l_rig.events, QStringList({"mod"}));
+    QVERIFY(l_rig.evidence.add(l_rig.actor(), 0, {"Knife", "", ""}).is_done);
+}
+
+void tst_AreaChanges::aNewCmSeesWhatIsHidden()
+{
+    Rig l_rig;
+    l_rig.area().setEvidenceAccess(Access::HiddenCm);
+    l_rig.area().appendEvidence({"Secret", "<owner=pro>", ""});
+    QVERIFY(l_rig.controls.changeOwner(l_rig.actor(), 0, {0, true}).is_done);
+    QCOMPARE(l_rig.received(1), QStringList({l_rig.notice("Anna is now CM in this area.")}));
+    QCOMPARE(l_rig.evidenceOf(0), QStringList({"Secret"}));
+    QVERIFY(l_rig.controls.changeOwner(l_rig.actor(), 0, {0, false}).is_done);
+    QCOMPARE(l_rig.evidenceOf(0), QStringList());
+}
+
+void tst_AreaChanges::ownersComeBackWhenItFails()
+{
+    Rig l_rig;
+    l_rig.controls.changeOwner(l_rig.actor(), 0, {0, true});
+    l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Locked});
+    l_rig.actions.addView("change_owner", 0, [](const ActionInfo &, int, QVariantMap &f_values) { f_values["owner"] = "nobody"; return true; }, "test");
+    QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("The plugin test failed in change_owner"));
+    QVERIFY(!l_rig.controls.changeOwner(l_rig.actor(), 0, {0, false}).is_done);
+    QCOMPARE(l_rig.area().owners(), QList<int>({0}));
+    QVERIFY(l_rig.area().invited().contains(0));
+    QCOMPARE(l_rig.area().lockState(), Area::LockState::Locked);
+}
+
+void tst_AreaChanges::whoLeftDoesNotComeBackAsOwner()
+{
+    Rig l_rig;
+    l_rig.area().addOwner(1);
+    // Bob leaves the server while a plugin looks at the status.
+    l_rig.actions.addView("change_status", 0, [&](const ActionInfo &, int, QVariantMap &f_values) {
+        l_rig.area().removeOwner(1);
+        l_rig.players.removeClient(1);
+        f_values["nonsense"] = 1;
+        return true; }, "test");
+    QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("The plugin test failed in change_status"));
+    QVERIFY(!l_rig.controls.changeStatus(l_rig.actor(), 0, {"rp"}).is_done);
+    QVERIFY(l_rig.area().owners().isEmpty());
+    QVERIFY(l_rig.area().invited().isEmpty());
+}
+
+void tst_AreaChanges::ownersAreCheckedAgain()
+{
+    Rig l_rig;
+    l_rig.watch(akashi::AreaEvents::OwnerChanged, {"owner", "added"});
+    QCOMPARE(l_rig.controls.changeOwner(l_rig.actor(), 0, {9, true}).text, QString("Unable to find client with ID 9."));
+    QCOMPARE(l_rig.controls.changeOwner(l_rig.actor(), 0, {1, false}).text, QString("That user is not CMed."));
+    QVERIFY(l_rig.controls.changeOwner(l_rig.actor(), 0, {1, true}).is_done);
+    QCOMPARE(l_rig.controls.changeOwner(l_rig.actor(), 0, {1, true}).text, QString("User is already a CM in this area."));
+    QCOMPARE(l_rig.events, QStringList({"1", "true"}));
+}
+
+void tst_AreaChanges::closingInvitesEverybodyInside()
+{
+    Rig l_rig;
+    l_rig.watch(akashi::AreaEvents::LockChanged, {"state"});
+    QCOMPARE(l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Free}).text, QString("This area is not locked."));
+    QVERIFY(l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Locked}).is_done);
+    QCOMPARE(l_rig.area().invited(), QList<int>({0, 1}));
+    QCOMPARE(l_rig.received(1), QStringList({l_rig.notice("This area is now locked.")}));
+    QCOMPARE(l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Locked}).text, QString("This area is already locked."));
+    QVERIFY(l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Spectatable}).is_done);
+    QCOMPARE(l_rig.events, QStringList({"locked", "spectatable"}));
+}
+
+void tst_AreaChanges::statusAndDocument()
+{
+    Rig l_rig;
+    l_rig.watch(akashi::AreaEvents::StatusChanged, {"status"});
+    l_rig.watch(akashi::AreaEvents::DocChanged, {"document"});
+    QVERIFY(l_rig.controls.changeStatus(l_rig.actor(), 0, {"LFP"}).is_done);
+    QCOMPARE(l_rig.area().status(), QString("LOOKING-FOR-PLAYERS"));
+    QVERIFY(l_rig.controls.changeStatus(l_rig.actor(), 0, {"asleep"}).text.startsWith("That does not look like a valid status."));
+    QVERIFY(l_rig.controls.changeDocument(l_rig.actor(), 0, {"link"}).is_done);
+    QCOMPARE(l_rig.area().document(), QString("link"));
+    QVERIFY(l_rig.controls.changeDocument(l_rig.actor(), 0, {}).is_done);
+    QCOMPARE(l_rig.area().document(), QString("No document."));
+    QCOMPARE(l_rig.events, QStringList({"lfp", "link", ""}));
+    QCOMPARE(l_rig.received(1), QStringList({l_rig.notice("Anna's character changed status to LFP"), l_rig.notice("Anna changed the document."), l_rig.notice("Anna cleared the document.")}));
+}
+
+void tst_AreaChanges::theJudgeNeedsPermission()
+{
+    Rig l_rig;
+    const auto l_texts = [&] { return QStringList({l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).text, l_rig.judge.changePenalty(l_rig.actor(), 0, {1, 5}).text}); };
+    const QString l_looking = "Spectators are blocked from using the judge controls.";
+    l_rig.clients[0]->setSpectator(true);
+    QCOMPARE(l_texts(), QStringList({l_looking, l_looking}));
+    l_rig.clients[0]->setSpectator(false);
+    l_rig.area().spectatable();
+    QCOMPARE(l_texts(), QStringList({l_looking, l_looking}));
+    l_rig.area().invite(0);
+    l_rig.blocked = {0};
+    const QString l_blocked = "You are blocked from using the judge controls.";
+    QCOMPARE(l_texts(), QStringList({l_blocked, l_blocked}));
+    QVERIFY(l_rig.received(1).isEmpty());
+    QVERIFY(l_rig.area().judgelog().isEmpty());
+}
+
+void tst_AreaChanges::splashesNeedABreak()
+{
+    Rig l_rig;
+    l_rig.watch(akashi::AreaEvents::WtceUsed, {"kind", "splash"});
+    l_rig.addRule(akashi::AreaEvents::WtceUsed, "Not now.");
+    QCOMPARE(l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).text, QString("Not now."));
+    l_rig.world.floorById(0)->before_rules.clear();
+    // What was refused does not count.
+    QVERIFY(l_rig.judge.showSplash(l_rig.actor(), 0, {"judgeruling", "1"}).is_done);
+    const Outcome l_second = l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"});
+    QVERIFY(!l_second.is_done);
+    QVERIFY(l_second.text.isEmpty());
+    QVERIFY(l_rig.judge.showSplash(l_rig.actor(1), 0, {"testimony1"}).is_done);
+    QCOMPARE(l_rig.received(1), QStringList({"RT:judgeruling|1", "RT:testimony1"}));
+    QCOMPARE(l_rig.events, QStringList({"wtce", "judgeruling", "wtce", "testimony1"}));
+    QCOMPARE(l_rig.area().judgelog().size(), 2);
+    QVERIFY(l_rig.area().judgelog().at(0).endsWith(": [0] Anna's character (ip) WT/CE"));
+}
+
+void tst_AreaChanges::penaltiesHaveTwoBars()
+{
+    Rig l_rig;
+    QVERIFY(l_rig.judge.changePenalty(l_rig.actor(), 0, {1, 4}).is_done);
+    QVERIFY(l_rig.judge.changePenalty(l_rig.actor(), 0, {2, 99}).is_done);
+    QCOMPARE(l_rig.received(1), QStringList({"HP:1|4", "HP:2|10", "HP:1|4", "HP:2|10"}));
+    QVERIFY(!l_rig.judge.changePenalty(l_rig.actor(), 0, {3, 4}).is_done);
+    QCOMPARE(l_rig.area().defHP(), 4);
+}
+
+void tst_AreaChanges::lookersOnPlayNoMusic()
+{
+    Rig l_rig;
+    l_rig.area().spectatable();
+    using akashi::music::Source;
+    for (const Source l_source : {Source::List, Source::Play}) {
+        QCOMPARE(l_rig.music.play(l_rig.actor(), 0, {"song.mp3", l_source}).text, QString("Spectators are blocked from changing the music."));
+    }
+    QCOMPARE(l_rig.music.playAmbience(l_rig.actor(), 0, {"song.mp3", Source::Play}).text, QString("Spectators are blocked from changing the ambience."));
+    QCOMPARE(l_rig.music.request(l_rig.actor(), 0, {"song.mp3", Source::Play}).text, QString("Spectators are blocked from changing the music."));
+    l_rig.area().invite(0);
+    QVERIFY(l_rig.music.play(l_rig.actor(), 0, {"song.mp3", Source::Play}).is_done);
+}
+
+void tst_AreaChanges::pluginsCanDoAllOfIt()
+{
+    Rig l_rig;
+    const akashi::Actor l_server = akashi::Actor::server("Clerk");
+    const QList<std::pair<QString, QVariantMap>> l_all = {
+        {"add_evidence", {{"name", "Knife"}}},
+        {"add_evidence", {{"name", "Gun"}}},
+        {"edit_evidence", {{"number", 1}, {"name", "Spoon"}}},
+        {"swap_evidence", {{"indexes", QVariantList{0, 1}}}},
+        {"remove_evidence", {{"number", 1}}},
+        {"change_evidence_access", {{"access", "cm"}}},
+        {"change_lock", {{"state", "spectatable"}}},
+        {"change_owner", {{"owner", 1}, {"added", true}}},
+        {"change_status", {{"status", "recess"}}},
+        {"change_document", {{"document", "link"}}},
+        {"show_splash", {{"splash", "testimony1"}}},
+        {"change_penalty", {{"bar", 2}, {"value", 3}}},
+    };
+    for (const auto &[l_name, l_values] : l_all) {
+        const Outcome l_outcome = l_rig.actions.perform(l_server, 0, l_name, l_values);
+        QVERIFY2(l_outcome.is_done, qPrintable(l_name + ": " + l_outcome.text));
+    }
+    QCOMPARE(l_rig.area().evidence().size(), 1);
+    QCOMPARE(l_rig.area().evidence().at(0).name, QString("Spoon"));
+    QCOMPARE(l_rig.area().lockState(), Area::LockState::Spectatable);
+    QCOMPARE(l_rig.area().owners(), QList<int>({1}));
+    QVERIFY(l_rig.area().judgelog().at(1).endsWith(": Clerk updated the penalties"));
+    QVERIFY(l_rig.received(0).contains(l_rig.notice("Clerk changed status to RECESS")));
+    QVERIFY(!l_rig.actions.perform(l_server, 0, "change_lock", {{"state", "ajar"}}).is_done);
+}
+
+}
+}
+
+QTEST_GUILESS_MAIN(tests::unittests::tst_AreaChanges)
+
+#include "tst_area_changes.moc"

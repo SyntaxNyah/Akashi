@@ -2,6 +2,7 @@
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
+#include "core/actions.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
@@ -540,6 +541,19 @@ akashi::ClientSession *targetClient(CommandContext &f_context, int f_argument_in
 {
     const auto l_target = f_context.resolveTarget(f_argument_index);
     return l_target ? f_context.server()->clientById(l_target->clientId()) : nullptr;
+}
+
+Actor actorOf(CommandContext &f_context)
+{
+    const ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
+    return l_client ? l_client->actor() : Actor{.client_id = f_context.clientId()};
+}
+
+void replyWith(CommandContext &f_context, const Outcome &f_outcome)
+{
+    if (!f_outcome.text.isEmpty()) {
+        f_context.reply(f_outcome.text);
+    }
 }
 
 void sanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_already, const QString &f_done, const QString &f_told)

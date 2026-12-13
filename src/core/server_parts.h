@@ -9,6 +9,7 @@ class ServerSettings;
 
 namespace akashi {
 
+class AreaEvidence;
 class ArupBroadcaster;
 class AuthThrottle;
 class AuthenticatorRegistry;
@@ -17,6 +18,7 @@ class CharacterList;
 class CommandService;
 class CoreModerationService;
 class Floodguard;
+class JudgeControls;
 class LogService;
 class Music;
 class IcChat;
@@ -43,6 +45,8 @@ struct ServerParts
     Music *music = nullptr;
     IcChat *ic_chat = nullptr;
     OocChat *ooc_chat = nullptr;
+    AreaEvidence *evidence = nullptr;
+    JudgeControls *judge = nullptr;
     RuleRegistry *rules = nullptr;
     TextFilterRegistry *text_filters = nullptr;
     PermissionRegistry *permissions = nullptr;

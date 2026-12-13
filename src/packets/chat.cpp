@@ -96,20 +96,7 @@ class EvidenceDeleteHandler : public PacketHandler
             return;
         }
 
-        // Evidence access is enforced by the check_evidence_access floor rule.
-        auto l_rule_block = f_context.checkBeforeRule(AreaEvents::EvidenceRemoved, {});
-        if (l_rule_block) {
-            f_context.sendServerMessage(*l_rule_block);
-            return;
-        }
-        const bool l_deleted = l_delete->index >= 0 && l_delete->index < f_context.evidenceCount();
-        if (l_deleted) {
-            f_context.deleteEvidence(l_delete->index);
-        }
-        f_context.sendEvidenceList();
-        if (l_deleted) {
-            f_context.runAfterRule(AreaEvents::EvidenceRemoved, {});
-        }
+        f_context.removeEvidence(l_delete->index);
     }
 };
 
@@ -123,20 +110,7 @@ class EvidenceEditHandler : public PacketHandler
             return;
         }
 
-        // Evidence access is enforced by the check_evidence_access floor rule.
-        auto l_rule_block = f_context.checkBeforeRule(AreaEvents::EvidenceEdited, {});
-        if (l_rule_block) {
-            f_context.sendServerMessage(*l_rule_block);
-            return;
-        }
-        if (l_edit->index < 0 || l_edit->index >= f_context.evidenceCount()) {
-            return;
-        }
-
-        // The hidden-CM owner tagging happens inside the evidence path.
-        f_context.replaceEvidence(l_edit->index, l_edit->evidence.name, l_edit->evidence.description, l_edit->evidence.image);
-        f_context.sendEvidenceList();
-        f_context.runAfterRule(AreaEvents::EvidenceEdited, {});
+        f_context.editEvidence(l_edit->index, l_edit->evidence);
     }
 };
 

@@ -88,7 +88,6 @@ class AKASHI_CORE_EXPORT IcChat
     void replay(Area &f_area, const Actor &f_actor, PlayerState *f_player, const QString &f_text, Shown &f_shown) const;
     // Moves the speaker, who then sees other evidence.
     void move(const Area &f_area, PlayerState *f_player, const QString &f_position, Shown &f_shown) const;
-    Packet serverMessage(const QString &f_text) const;
 
     Actions &m_actions;
     const PlayerDirectory &m_players;

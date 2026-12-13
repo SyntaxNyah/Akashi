@@ -18,6 +18,7 @@
 #include <optional>
 
 namespace ao2 {
+struct Evidence;
 struct IcToServer;
 }
 
@@ -75,7 +76,6 @@ class AKASHI_CORE_EXPORT PacketContext
 
     // World changes handlers may trigger.
     virtual void announceCharsTaken() = 0;
-    virtual void sendEvidenceList() = 0;
     virtual void broadcastPlayerCount() = 0;
     virtual bool selectCharacter(int f_char_id) = 0;
 
@@ -93,11 +93,10 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual void runCommand(const QString &f_command, const QStringList &f_arguments) = 0;
     virtual void sayOoc(const QString &f_message) = 0;
 
-    // Evidence in the client's area. The hidden-CM owner tagging happens
-    // inside the session's evidence paths, where the area is known.
-    virtual int evidenceCount() const = 0;
-    virtual void deleteEvidence(int f_index) = 0;
-    virtual void replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image) = 0;
+    // Evidence. An index counts in the list that this client sees, from 0.
+    virtual void addEvidence(const ao2::Evidence &f_evidence) = 0;
+    virtual void editEvidence(int f_index, const ao2::Evidence &f_evidence) = 0;
+    virtual void removeEvidence(int f_index) = 0;
 
     // Casing alerts.
     virtual void setCasingPreferences(const QList<bool> &f_preferences) = 0;
@@ -106,14 +105,11 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual void sayIc(const ao2::IcToServer &f_message) = 0;
 
     // Who is playing.
-    virtual bool isSpectator() const = 0;
     virtual QString character() const = 0;
     virtual int characterId() const = 0;
     // Runs the invoker's active text filters for the given chat surface;
     // no value means the message drops.
     virtual std::optional<QString> applyTextFilters(const QString &f_text, TextChannel f_channel) const = 0;
-
-    virtual bool canActInArea() const = 0;
 
     // Music.
     virtual bool hasSong(const QString &f_name) const = 0;
@@ -122,13 +118,8 @@ class AKASHI_CORE_EXPORT PacketContext
     virtual void pickSong(const QString &f_entry, int f_effects) = 0;
 
     // Judge controls.
-    virtual bool isWtceBlocked() const = 0;
-    // True when the judge controls are off cooldown; stamps the new use.
-    virtual bool startWtceCooldown() = 0;
-    // The judge verbs: rules, the mutation, the broadcasts and the judge
-    // log. Both return the refusal reason, or nothing when done.
-    virtual std::optional<QString> useWtce(const QString &f_splash, const std::optional<QString> &f_variant) = 0;
-    virtual std::optional<QString> changePenalty(int f_bar, int f_value) = 0;
+    virtual void showSplash(const QString &f_splash, const QString &f_variant) = 0;
+    virtual void changePenalty(int f_bar, int f_value) = 0;
 
     // Areas.
     virtual void changeArea(int f_area_index) = 0;
@@ -144,12 +135,6 @@ class AKASHI_CORE_EXPORT PacketContext
     // checkBeforeRule returns the block reason, or nullopt if allowed.
     virtual std::optional<QString> checkBeforeRule(const QString &f_event, const QVariantMap &f_payload = {}) = 0;
     virtual void runAfterRule(const QString &f_event, const QVariantMap &f_payload = {}) = 0;
-
-    // Evidence creation; deletion and edits are further up.
-    virtual void addEvidence(const QString &f_name, const QString &f_description, const QString &f_image) = 0;
-
-    // Sends one finished packet to everyone in the area.
-    virtual void broadcastArea(const Packet &f_packet) = 0;
 
     // Casing: sends the alert to every client whose preferences match a need.
     virtual void broadcastCaseAlert(const QList<bool> &f_needs, const Packet &f_packet) = 0;

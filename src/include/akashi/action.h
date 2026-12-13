@@ -35,6 +35,8 @@ struct Actor
 
     bool isPlayer() const { return client_id >= 0; }
     QString displayName() const { return showname.isEmpty() ? character : showname; }
+    // The character of a player, or the name of the server or plugin.
+    QString characterOrName() const { return isPlayer() ? character : showname; }
 
     // The server or a plugin, under the name that players get to see.
     static Actor server(const QString &f_name) { return {.showname = f_name}; }

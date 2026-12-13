@@ -5,6 +5,7 @@
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
+#include "core/area_evidence.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -13,6 +14,7 @@
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/ic_chat.h"
+#include "core/judge_controls.h"
 #include "core/log_service.h"
 #include "core/moderation_service.h"
 #include "core/music/music.h"
@@ -764,11 +766,6 @@ void ClientSession::announceCharsTaken()
     m_parts.broadcaster->takenCharacters(*m_parts.world->areaById(areaId()));
 }
 
-void ClientSession::sendEvidenceList()
-{
-    sendEvidenceList(m_parts.world->areaById(areaId()));
-}
-
 void ClientSession::sendFullArup()
 {
     m_parts.area_updates->sendFullArup(clientId(), m_parts.world->floorIdForArea(areaId()));
@@ -832,18 +829,12 @@ void ClientSession::runCommand(const QString &f_command, const QStringList &f_ar
 
 void ClientSession::sayOoc(const QString &f_message)
 {
-    const Outcome l_outcome = m_parts.ooc_chat->say(actor(), areaId(), {.message = f_message});
-    if (!l_outcome.text.isEmpty()) {
-        sendServerMessage(l_outcome.text);
-    }
+    tellOutcome(m_parts.ooc_chat->say(actor(), areaId(), {.message = f_message}));
 }
 
 void ClientSession::sayIc(const ao2::IcToServer &f_message)
 {
-    const Outcome l_outcome = m_parts.ic_chat->say(actor(), areaId(), IcLine(f_message));
-    if (!l_outcome.text.isEmpty()) {
-        sendServerMessage(l_outcome.text);
-    }
+    tellOutcome(m_parts.ic_chat->say(actor(), areaId(), IcLine(f_message)));
 }
 
 bool ClientSession::canModifyEvidence() const
@@ -851,34 +842,35 @@ bool ClientSession::canModifyEvidence() const
     return canModifyEvidence(m_parts.world->areaById(areaId()));
 }
 
-int ClientSession::evidenceCount() const
+void ClientSession::tellOutcome(const Outcome &f_outcome)
 {
-    return m_parts.world->areaById(areaId())->evidence().size();
+    if (!f_outcome.text.isEmpty()) {
+        sendServerMessage(f_outcome.text);
+    }
 }
 
-void ClientSession::deleteEvidence(int f_index)
+void ClientSession::tellEvidenceOutcome(const Outcome &f_outcome)
 {
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    // The client counts the list it was shown, which in hidden mode is not
-    // the whole record - every incoming evidence number must be translated
-    // through this viewer's own list, the way tsu3 calculated the positions
-    // by hand. A protocol update replaces this with stable item ids.
-    const int l_real_index = l_area->evidenceIndexByVisibleIndex(f_index + 1, player()->pos, canPerform(permission::area_cm));
-    l_area->deleteEvidence(l_real_index);
+    tellOutcome(f_outcome);
+    // The client may have an old list, or show the change already.
+    if (!f_outcome.is_done) {
+        updateEvidenceList(m_parts.world->areaById(areaId()));
+    }
 }
 
-void ClientSession::replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image)
+void ClientSession::addEvidence(const ao2::Evidence &f_evidence)
 {
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    // Same viewer translation as deleteEvidence; an unknown number maps to
-    // -1 and the store refuses it, so a stale list cannot hit the wrong item.
-    const int l_real_index = l_area->evidenceIndexByVisibleIndex(f_index + 1, player()->pos, canPerform(permission::area_cm));
-    akashi::Evidence l_evidence;
-    l_evidence.name = f_name;
-    // A hidden-CM area writes the <owner=all> tag into untagged items.
-    l_evidence.description = l_area->taggedEvidenceDescription(f_description);
-    l_evidence.image = f_image;
-    l_area->replaceEvidence(l_real_index, l_evidence);
+    tellOutcome(m_parts.evidence->add(actor(), areaId(), {f_evidence.name, f_evidence.description, f_evidence.image}));
+}
+
+void ClientSession::editEvidence(int f_index, const ao2::Evidence &f_evidence)
+{
+    tellEvidenceOutcome(m_parts.evidence->edit(actor(), areaId(), {f_index + 1, f_evidence.name, f_evidence.description, f_evidence.image}));
+}
+
+void ClientSession::removeEvidence(int f_index)
+{
+    tellEvidenceOutcome(m_parts.evidence->remove(actor(), areaId(), {f_index + 1}));
 }
 
 void ClientSession::setCasingPreferences(const QList<bool> &f_preferences)
@@ -1096,6 +1088,11 @@ bool ClientSession::canActInArea() const
     return !(l_area->lockState() == akashi::Area::LockState::Spectatable && !l_area->invited().contains(clientId()) && !canPerform(permission::area_enter));
 }
 
+bool ClientSession::canTakePart() const
+{
+    return !isSpectator() && canActInArea();
+}
+
 bool ClientSession::hasSong(const QString &f_name) const
 {
     return m_parts.world->areaById(areaId())->jukebox()->hasSong(f_name);
@@ -1124,200 +1121,27 @@ void ClientSession::pickSong(const QString &f_entry, int f_effects)
     // A name on the list may stand for another file.
     const auto l_info = l_area->jukebox()->songInfo(l_song);
     const Song l_play{.song = l_info ? l_info->real_name : l_song, .source = music::Source::List, .effects = f_effects};
-    const Outcome l_outcome = m_parts.music->play(actor(), areaId(), l_play);
-    if (!l_outcome.text.isEmpty()) {
-        sendServerMessage(l_outcome.text);
-    }
+    tellOutcome(m_parts.music->play(actor(), areaId(), l_play));
 }
 
-std::optional<QString> ClientSession::changeBackgroundSide(const QString &f_side)
+bool ClientSession::isSplashReady() const
 {
-    const QVariantMap l_payload = {{QStringLiteral("side"), f_side}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::BackgroundChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    l_area->setSide(f_side);
-    broadcastArea(ao2::BackgroundToClient{.background = l_area->background(), .position = f_side}.write());
-
-    runAfterRule(akashi::AreaEvents::BackgroundChanged, l_payload);
-    return std::nullopt;
+    return QDateTime::currentSecsSinceEpoch() - last_splash_time > 5;
 }
 
-std::optional<QString> ClientSession::changeAreaStatus(const QString &f_name)
+void ClientSession::startSplashCooldown()
 {
-    const QString l_name = f_name.toLower();
-    const std::optional<QString> l_status = akashi::Area::canonicalStatus(l_name);
-    if (!l_status) {
-        return QStringLiteral("That does not look like a valid status. Valid statuses are idle, rp, casing, lfp, looking-for-players, recess, gaming");
-    }
-
-    const QVariantMap l_payload = {{QStringLiteral("status"), l_name}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::StatusChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    m_parts.world->areaById(areaId())->setStatus(*l_status);
-    sendServerMessageArea(character() + " changed status to " + l_name.toUpper());
-
-    runAfterRule(akashi::AreaEvents::StatusChanged, l_payload);
-    return std::nullopt;
+    last_splash_time = QDateTime::currentSecsSinceEpoch();
 }
 
-std::optional<QString> ClientSession::changeDocument(const QString &f_text)
+void ClientSession::showSplash(const QString &f_splash, const QString &f_variant)
 {
-    const QVariantMap l_payload = {{QStringLiteral("document"), f_text}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::DocChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    // The classic protocol has no document packet, so the change only shows
-    // through /doc; the verb still centralizes the rules and the notice.
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    if (f_text.isEmpty()) {
-        l_area->changeDoc(QStringLiteral("No document."));
-        sendServerMessageArea(name() + " cleared the document.");
-    }
-    else {
-        l_area->changeDoc(f_text);
-        sendServerMessageArea(name() + " changed the document.");
-    }
-
-    runAfterRule(akashi::AreaEvents::DocChanged, l_payload);
-    return std::nullopt;
+    tellOutcome(m_parts.judge->showSplash(actor(), areaId(), {f_splash, f_variant}));
 }
 
-std::optional<QString> ClientSession::setAreaLock(akashi::Area::LockState f_state)
+void ClientSession::changePenalty(int f_bar, int f_value)
 {
-    QString l_state_name;
-    switch (f_state) {
-    case akashi::Area::LockState::Locked:
-        l_state_name = QStringLiteral("locked");
-        break;
-    case akashi::Area::LockState::Spectatable:
-        l_state_name = QStringLiteral("spectatable");
-        break;
-    case akashi::Area::LockState::Free:
-        l_state_name = QStringLiteral("free");
-        break;
-    }
-
-    const QVariantMap l_payload = {{QStringLiteral("state"), l_state_name}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::LockChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    l_area->setLockState(f_state);
-
-    // Closing the door invites everyone already inside.
-    if (f_state != akashi::Area::LockState::Free) {
-        const QVector<ClientSession *> l_clients = m_parts.players->clients();
-        for (ClientSession *l_client : l_clients) {
-            if (l_client->areaId() == areaId() && l_client->isJoined()) {
-                l_area->invite(l_client->clientId());
-            }
-        }
-    }
-
-    runAfterRule(akashi::AreaEvents::LockChanged, l_payload);
-    return std::nullopt;
-}
-
-std::optional<QString> ClientSession::addAreaOwner(int f_target)
-{
-    const QVariantMap l_payload = {{QStringLiteral("owner"), f_target}, {QStringLiteral("added"), true}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::OwnerChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    m_parts.world->areaById(areaId())->addOwner(f_target);
-
-    runAfterRule(akashi::AreaEvents::OwnerChanged, l_payload);
-    return std::nullopt;
-}
-
-std::optional<QString> ClientSession::removeAreaOwner(int f_target)
-{
-    const QVariantMap l_payload = {{QStringLiteral("owner"), f_target}, {QStringLiteral("added"), false}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::OwnerChanged, l_payload)) {
-        return l_rule_block;
-    }
-
-    m_parts.world->areaById(areaId())->removeOwner(f_target);
-
-    runAfterRule(akashi::AreaEvents::OwnerChanged, l_payload);
-    return std::nullopt;
-}
-
-bool ClientSession::isWtceBlocked() const
-{
-    return !canPerform(permission::use_wtce);
-}
-
-bool ClientSession::startWtceCooldown()
-{
-    const qint64 l_now = QDateTime::currentSecsSinceEpoch();
-    if (l_now - last_wtce_time <= 5) {
-        return false;
-    }
-    last_wtce_time = l_now;
-    return true;
-}
-
-std::optional<QString> ClientSession::useWtce(const QString &f_splash, const std::optional<QString> &f_variant)
-{
-    const QVariantMap l_payload = {{QStringLiteral("kind"), QStringLiteral("wtce")}, {QStringLiteral("splash"), f_splash}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::WtceUsed, l_payload)) {
-        return l_rule_block;
-    }
-
-    broadcastArea(ao2::SplashToClient{.splash = f_splash, .variant = f_variant}.write());
-    updateJudgeLog(m_parts.world->areaById(areaId()), this, QStringLiteral("WT/CE"));
-
-    runAfterRule(akashi::AreaEvents::WtceUsed, l_payload);
-    return std::nullopt;
-}
-
-std::optional<QString> ClientSession::changePenalty(int f_bar, int f_value)
-{
-    const QVariantMap l_payload = {{QStringLiteral("kind"), QStringLiteral("penalty")}, {QStringLiteral("bar"), f_bar}, {QStringLiteral("value"), f_value}};
-    if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::WtceUsed, l_payload)) {
-        return l_rule_block;
-    }
-
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    // An unknown bar changes nothing, but both bars still echo.
-    if (f_bar == 1) {
-        l_area->changeHP(akashi::Area::Side::DEFENCE, f_value);
-    }
-    else if (f_bar == 2) {
-        l_area->changeHP(akashi::Area::Side::PROSECUTOR, f_value);
-    }
-    broadcastArea(ao2::PenaltyToClient{.bar = 1, .value = l_area->defHP()}.write());
-    broadcastArea(ao2::PenaltyToClient{.bar = 2, .value = l_area->proHP()}.write());
-    updateJudgeLog(l_area, this, QStringLiteral("updated the penalties"));
-
-    runAfterRule(akashi::AreaEvents::WtceUsed, l_payload);
-    return std::nullopt;
-}
-
-void ClientSession::addEvidence(const QString &f_name, const QString &f_description, const QString &f_image)
-{
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    akashi::Evidence l_evidence;
-    l_evidence.name = f_name;
-    // A hidden-CM area writes the <owner=all> tag into untagged items.
-    l_evidence.description = l_area->taggedEvidenceDescription(f_description);
-    l_evidence.image = f_image;
-    l_area->appendEvidence(l_evidence);
-    sendEvidenceList(l_area);
-}
-
-void ClientSession::broadcastArea(const akashi::Packet &f_packet)
-{
-    m_parts.broadcaster->toArea(f_packet, areaId());
+    tellOutcome(m_parts.judge->changePenalty(actor(), areaId(), {f_bar, f_value}));
 }
 
 void ClientSession::broadcastCaseAlert(const QList<bool> &f_needs, const akashi::Packet &f_packet)
@@ -1476,9 +1300,7 @@ void ClientSession::sendEvidenceList(akashi::Area *area) const
 
 void ClientSession::updateEvidenceList(akashi::Area *area)
 {
-    // The store applies the hidden-items rules; the same filter also drives
-    // the visible-index translation, so the two can never disagree.
-    sendPacket(ao2::EvidenceListToClient{.evidence = area->visibleEvidence(canPerform(permission::area_cm), player()->pos)}.write());
+    sendPacket(evidenceList(*area, *this));
 }
 
 bool ClientSession::canModifyEvidence(akashi::Area *area) const
@@ -1493,17 +1315,6 @@ bool ClientSession::canModifyEvidence(akashi::Area *area) const
         return canPerform(permission::modify_evidence);
     }
     return false;
-}
-
-void ClientSession::updateJudgeLog(akashi::Area *area, ClientSession *client, QString action)
-{
-    QString l_timestamp = QTime::currentTime().toString("hh:mm:ss");
-    QString l_uid = QString::number(client->clientId());
-    QString l_char_name = client->character();
-    QString l_ipid = client->ipid();
-    QString l_message = action;
-    QString l_logmessage = QString("[%1]: [%2] %3 (%4) %5").arg(l_timestamp, l_uid, l_char_name, l_ipid, l_message);
-    area->appendJudgelog(l_logmessage);
 }
 
 // The prompt speaks only the two core dialects; /login refuses to open it

@@ -26,9 +26,7 @@ class tst_Chat : public QObject
     void oocOversizedMessageDropsQuietly();
     void oocCommandsAreNoChat();
     void oocCommandsGoThroughTheFilters();
-    void evidenceDeleteChecksAccessAndBounds();
-    void evidenceEditChecksAccessAndBounds();
-    void evidenceEditPassesDescriptionThrough();
+    void evidenceChangesReachTheAction();
     void casingPreferencesNeedFiveNumbers();
     void caseAnnouncementAlertsMatchingClients();
     void caseAnnouncementNeedsAValidRole();
@@ -178,78 +176,15 @@ void tst_Chat::oocCommandsGoThroughTheFilters()
     QCOMPARE(l_context.commands_run.size(), 1);
 }
 
-void tst_Chat::evidenceDeleteChecksAccessAndBounds()
+void tst_Chat::evidenceChangesReachTheAction()
 {
-    // Evidence access is a floor rule now.
-    FakeContext l_denied;
-    l_denied.before_rule_block = "You are not allowed to modify the evidence here.";
-    l_denied.evidence_total = 3;
-    run(Packet("DE", {"1"}), l_denied);
-    QVERIFY(l_denied.deleted_evidence.isEmpty());
-    QCOMPARE(l_denied.calls, QStringList({"checkBeforeRule:evidence_removed", "message:You are not allowed to modify the evidence here."}));
-
+    // What is not a number must not become the first piece of evidence.
     FakeContext l_context;
-    l_context.evidence_total = 3;
     run(Packet("DE", {"1"}), l_context);
-    QCOMPARE(l_context.deleted_evidence, QList<int>({1}));
-    // The rules check first, the delete lands before the fresh list, and the
-    // after-rules only run because something was actually removed.
-    QCOMPARE(l_context.calls, QStringList({"checkBeforeRule:evidence_removed", "deleteEvidence", "sendEvidenceList", "runAfterRule:evidence_removed"}));
-
-    // Out of range or unreadable indexes still refresh the list, but no
-    // evidence_removed after-rule fires for them.
-    FakeContext l_out_of_range;
-    l_out_of_range.evidence_total = 3;
-    run(Packet("DE", {"7"}), l_out_of_range);
-    QVERIFY(l_out_of_range.deleted_evidence.isEmpty());
-    QCOMPARE(l_out_of_range.calls, QStringList({"checkBeforeRule:evidence_removed", "sendEvidenceList"}));
-
-    FakeContext l_garbage;
-    l_garbage.evidence_total = 3;
-    run(Packet("DE", {"first"}), l_garbage);
-    QVERIFY(l_garbage.deleted_evidence.isEmpty());
-    QCOMPARE(l_garbage.calls, QStringList({"checkBeforeRule:evidence_removed", "sendEvidenceList"}));
-}
-
-void tst_Chat::evidenceEditChecksAccessAndBounds()
-{
-    // Evidence access is a floor rule now, and the denial carries its reason.
-    FakeContext l_denied;
-    l_denied.before_rule_block = "You are not allowed to modify the evidence here.";
-    l_denied.evidence_total = 3;
-    run(Packet("EE", {"1", "Knife", "Sharp.", "knife.png"}), l_denied);
-    QVERIFY(l_denied.replaced_evidence.isEmpty());
-    QCOMPARE(l_denied.calls, QStringList({"checkBeforeRule:evidence_edited", "message:You are not allowed to modify the evidence here."}));
-
-    FakeContext l_out_of_range;
-    l_out_of_range.evidence_total = 3;
-    run(Packet("EE", {"5", "Knife", "Sharp.", "knife.png"}), l_out_of_range);
-    QVERIFY(l_out_of_range.replaced_evidence.isEmpty());
-    QCOMPARE(l_out_of_range.calls, QStringList({"checkBeforeRule:evidence_edited"}));
-
-    FakeContext l_context;
-    l_context.evidence_total = 3;
-    run(Packet("EE", {"1", "Knife", "Sharp.", "knife.png"}), l_context);
-    QCOMPARE(l_context.replaced_evidence, QStringList({"1", "Knife", "Sharp.", "knife.png"}));
-    QCOMPARE(l_context.calls, QStringList({"checkBeforeRule:evidence_edited", "replaceEvidence", "sendEvidenceList", "runAfterRule:evidence_edited"}));
-
-    // An unreadable index must be rejected, not silently edit slot 0.
-    FakeContext l_garbage;
-    l_garbage.evidence_total = 3;
-    run(Packet("EE", {"first", "Knife", "Sharp.", "knife.png"}), l_garbage);
-    QVERIFY(l_garbage.replaced_evidence.isEmpty());
-    QCOMPARE(l_garbage.calls, QStringList({"checkBeforeRule:evidence_edited"}));
-}
-
-void tst_Chat::evidenceEditPassesDescriptionThrough()
-{
-    // The hidden-CM owner tagging lives in the session's evidence path
-    // (EvidenceStore::taggedDescription, covered by tst_area); the handler
-    // forwards the description verbatim.
-    FakeContext l_context;
-    l_context.evidence_total = 3;
+    run(Packet("DE", {"first"}), l_context);
     run(Packet("EE", {"1", "Knife", "<owner=def>\nSharp.", "knife.png"}), l_context);
-    QCOMPARE(l_context.replaced_evidence.at(2), QString("<owner=def>\nSharp."));
+    run(Packet("EE", {"first", "Knife", "Sharp.", "knife.png"}), l_context);
+    QCOMPARE(l_context.calls, QStringList({"removeEvidence:1", "removeEvidence:-1", "editEvidence:1|Knife|<owner=def>\nSharp.|knife.png", "editEvidence:-1|Knife|Sharp.|knife.png"}));
 }
 
 void tst_Chat::casingPreferencesNeedFiveNumbers()

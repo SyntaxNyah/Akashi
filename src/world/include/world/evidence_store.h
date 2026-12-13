@@ -10,6 +10,8 @@
 #include <QList>
 #include <QString>
 
+#include <optional>
+
 namespace akashi {
 
 using ao2::Evidence;
@@ -32,6 +34,10 @@ class AKASHI_CORE_EXPORT EvidenceStore
         // is shown only to the listed sides; a case manager sees everything.
         HiddenCm,
     };
+
+    // The names in areas.json and /evidence_mod: ffa, mod, cm and hidden_cm.
+    static QString nameOf(Access f_access);
+    static std::optional<Access> accessNamed(const QString &f_name);
 
     Access access() const { return m_access; }
     void setAccess(Access f_access) { m_access = f_access; }

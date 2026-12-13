@@ -27,6 +27,7 @@
 namespace akashi {
 
 class TextFilterRegistry;
+struct Outcome;
 struct AuthOutcome;
 struct PacketSpec;
 
@@ -150,7 +151,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QList<bool> casing_preferences = {false, false, false, false, false};
 
     // Misc person-level state.
-    long last_wtce_time = 0;
+    qint64 last_splash_time = 0;
 
     // The character id AO uses for "no character": a spectator.
     const int SPECTATOR_ID = -1;
@@ -176,7 +177,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     int areaId() const;
     void setAreaId(const int f_area_id);
 
-    bool isSpectator() const override;
+    bool isSpectator() const;
     void setSpectator(bool f_spectator);
 
     // --- Game verbs ---
@@ -211,7 +212,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     int floorAreaToGlobal(int f_local_index) const override;
     std::optional<QString> checkBeforeRule(const QString &f_event, const QVariantMap &f_payload = {}) override;
     void runAfterRule(const QString &f_event, const QVariantMap &f_payload = {}) override;
-    void updateJudgeLog(Area *area, ClientSession *client, QString action);
 
     // --- The PacketContext surface the packet handlers use ---
 
@@ -236,7 +236,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QStringList musicList() const override;
     TimerSnapshot globalTimer() const override;
     void announceCharsTaken() override;
-    void sendEvidenceList() override;
     void broadcastPlayerCount() override;
     bool selectCharacter(int f_char_id) override;
     bool canUseOocChat() const override;
@@ -253,9 +252,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void runCommand(const QString &f_command, const QStringList &f_arguments) override;
     void sayIc(const ao2::IcToServer &f_message) override;
     void sayOoc(const QString &f_message) override;
-    int evidenceCount() const override;
-    void deleteEvidence(int f_index) override;
-    void replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image) override;
     void setCasingPreferences(const QList<bool> &f_preferences) override;
     bool canUseIcChat() const;
     int characterId() const override;
@@ -298,38 +294,23 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void changePosition(QString f_new_pos);
     void closeSocket();
     bool isIcMessageAllowed() const;
-    bool canActInArea() const override;
+    bool canActInArea() const;
+    // Has a character and may do more here than look on.
+    bool canTakePart() const;
     bool hasSong(const QString &f_name) const override;
     void pickSong(const QString &f_entry, int f_effects) override;
     // Who this is, for an action.
     Actor actor() const;
 
-    // The scene verbs below are command-only doors: each
-    // owns its rules, the mutation and the broadcasts, and returns the
-    // refusal reason or nothing when done.
+    void addEvidence(const ao2::Evidence &f_evidence) override;
+    void editEvidence(int f_index, const ao2::Evidence &f_evidence) override;
+    void removeEvidence(int f_index) override;
+    void showSplash(const QString &f_splash, const QString &f_variant) override;
+    void changePenalty(int f_bar, int f_value) override;
+    // Five seconds have to pass between two large texts.
+    bool isSplashReady() const;
+    void startSplashCooldown();
 
-    // The background side, checked by the same rules as the background.
-    std::optional<QString> changeBackgroundSide(const QString &f_side);
-
-    // Status: validates against the known names, then rules, the commit
-    // and the area notice. The area-update broadcast follows the change.
-    std::optional<QString> changeAreaStatus(const QString &f_name);
-
-    // The case document; empty text resets it to "No document.".
-    std::optional<QString> changeDocument(const QString &f_text);
-
-    // The area lock; locking or spectating invites everyone present.
-    std::optional<QString> setAreaLock(Area::LockState f_state);
-
-    // Case manager spots. The ownership checks stay with the commands.
-    std::optional<QString> addAreaOwner(int f_target);
-    std::optional<QString> removeAreaOwner(int f_target);
-    bool isWtceBlocked() const override;
-    bool startWtceCooldown() override;
-    std::optional<QString> useWtce(const QString &f_splash, const std::optional<QString> &f_variant) override;
-    std::optional<QString> changePenalty(int f_bar, int f_value) override;
-    void addEvidence(const QString &f_name, const QString &f_description, const QString &f_image) override;
-    void broadcastArea(const Packet &f_packet) override;
     void broadcastCaseAlert(const QList<bool> &f_needs, const Packet &f_packet) override;
     void setCharacterPassword(const QString &f_password) override;
     bool canPerform(const QString &f_permission) const override;
@@ -381,6 +362,10 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     // Where the connection stands in its lifecycle; advanceStage moves it.
     SessionStage m_stage = SessionStage::Connected;
+
+    // Tells the player why something was not done, or the answer.
+    void tellOutcome(const Outcome &f_outcome);
+    void tellEvidenceOutcome(const Outcome &f_outcome);
 
     // Set once leave() has run, making it idempotent.
     bool m_left = false;

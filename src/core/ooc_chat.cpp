@@ -47,6 +47,11 @@ static const ActionKind &kindOf(Channel f_channel)
     }
 }
 
+Packet serverMessage(const ServerSettings &f_settings, const QString &f_text)
+{
+    return ao2::ChatToClient{.name = f_settings.nickname(), .message = f_text, .from_server = true}.write();
+}
+
 OocChat::OocChat(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_world(f_world),

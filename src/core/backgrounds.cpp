@@ -3,7 +3,7 @@
 #include "akashi/area_rule.h"
 #include "core/client_session.h"
 #include "core/music/music.h"
-#include "core/server_settings.h"
+#include "core/ooc_chat.h"
 #include "protocol/ao2/chat.h"
 #include "protocol/ao2/names.h"
 #include "settings/config_store.h"
@@ -16,6 +16,11 @@ namespace akashi {
 static const ActionKind &changeBackgroundKind()
 {
     static const ActionKind s_kind{.name = QStringLiteral("change_background"), .rule = AreaEvents::BackgroundChanged};
+    return s_kind;
+}
+static const ActionKind &changeSideKind()
+{
+    static const ActionKind s_kind{.name = QStringLiteral("change_background_side"), .rule = AreaEvents::BackgroundChanged};
     return s_kind;
 }
 
@@ -31,6 +36,7 @@ Backgrounds::Backgrounds(Actions &f_actions, Music &f_music, ConfigStore &f_conf
     m_settings(f_settings)
 {
     m_actions.add<Background>(changeBackgroundKind(), std::bind_front(&Backgrounds::change, this));
+    m_actions.add<BackgroundSide>(changeSideKind(), std::bind_front(&Backgrounds::changeSide, this));
 }
 
 Outcome Backgrounds::change(const Actor &f_actor, int f_area_id, Background f_new)
@@ -51,12 +57,26 @@ Outcome Backgrounds::change(const Actor &f_actor, int f_area_id, Background f_ne
         return std::nullopt;
     };
     const auto l_packets = [&](const Background &f_seen, const ClientSession &) -> QList<Packet> {
-        const QString l_by = f_actor.isPlayer() ? f_actor.character : f_actor.showname;
-        const QString l_notice = l_by + " changed the background to " + f_seen.background;
         return {ao2::BackgroundToClient{.background = f_seen.background, .position = l_side}.write(),
-                ao2::ChatToClient{.name = m_settings.nickname(), .message = l_notice, .from_server = true}.write()};
+                serverMessage(m_settings, f_actor.characterOrName() + " changed the background to " + f_seen.background)};
     };
     return m_actions.run(changeBackgroundKind(), f_actor, f_area_id, f_new, mayChangeBackground, l_change, l_packets);
+}
+
+Outcome Backgrounds::changeSide(const Actor &f_actor, int f_area_id, BackgroundSide f_new)
+{
+    QString l_background;
+    const auto l_change = [&](Action &f_action) -> Refusal {
+        f_action.area().setSide(f_new.side);
+        l_background = f_action.area().background();
+        return std::nullopt;
+    };
+    const auto l_packets = [&](const BackgroundSide &f_seen, const ClientSession &) -> QList<Packet> {
+        const QString l_what = f_seen.side.isEmpty() ? QStringLiteral(" unlocked the background side") : " locked the background side to " + f_seen.side;
+        return {ao2::BackgroundToClient{.background = l_background, .position = f_seen.side}.write(), serverMessage(m_settings, f_actor.characterOrName() + l_what)};
+    };
+    // Only CMs get the command for it.
+    return m_actions.run(changeSideKind(), f_actor, f_area_id, f_new, noPermissionNeeded, l_change, l_packets);
 }
 
 } // namespace akashi

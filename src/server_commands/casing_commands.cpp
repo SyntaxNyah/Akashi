@@ -1,9 +1,10 @@
 #include "server_commands/casing_commands.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
+#include "core/area_controls.h"
+#include "core/area_evidence.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/server_context.h"
@@ -11,6 +12,7 @@
 #include "protocol/ao2/judge.h"
 #include "protocol/ao2/names.h"
 #include "protocol/packet.h"
+#include "server_commands/moderation_commands.h"
 #include "shared/files.h"
 #include "world/area.h"
 
@@ -21,103 +23,29 @@
 
 namespace akashi::commands {
 
-// Command handlers dispatch area events through the invoking client.
-static void runCasingAfterRule(CommandContext &f_context, const QString &f_event, const QVariantMap &f_payload)
-{
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (l_client) {
-        l_client->runAfterRule(f_event, f_payload);
-    }
-}
-
-// A blocking before-rule returns its reason; a missing client never blocks.
-static std::optional<QString> checkCasingBeforeRule(CommandContext &f_context, const QString &f_event, const QVariantMap &f_payload)
-{
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (l_client) {
-        return l_client->checkBeforeRule(f_event, f_payload);
-    }
-    return std::nullopt;
-}
-
 void cmdDoc(CommandContext &f_context)
 {
     if (f_context.argc() == 0) {
         f_context.reply("Document: " + f_context.server()->areaById(f_context.areaId())->document());
         return;
     }
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (auto l_refusal = l_client->changeDocument(f_context.arguments().join(" "))) {
-        f_context.reply(*l_refusal);
-    }
+    replyWith(f_context, f_context.server()->areaControls()->changeDocument(actorOf(f_context), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdClearDoc(CommandContext &f_context)
 {
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (auto l_refusal = l_client->changeDocument(QString())) {
-        f_context.reply(*l_refusal);
-    }
+    replyWith(f_context, f_context.server()->areaControls()->changeDocument(actorOf(f_context), f_context.areaId(), {}));
 }
 
 void cmdEvidenceMod(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    static const QHash<QString, akashi::EvidenceStore::Access> s_accesses = {
-        {QStringLiteral("ffa"), akashi::EvidenceStore::Access::FreeForAll},
-        {QStringLiteral("cm"), akashi::EvidenceStore::Access::Cm},
-        {QStringLiteral("mod"), akashi::EvidenceStore::Access::Mod},
-        {QStringLiteral("hidden_cm"), akashi::EvidenceStore::Access::HiddenCm},
-    };
-    const QString l_access_name = f_context.text("mod");
-
-    // Changing who may touch the evidence is an edit of the record.
-    const QVariantMap l_payload = {{QStringLiteral("access"), l_access_name}};
-    if (auto l_rule_block = checkCasingBeforeRule(f_context, akashi::AreaEvents::EvidenceEdited, l_payload)) {
-        f_context.reply(*l_rule_block);
-        return;
-    }
-    l_area->setEvidenceAccess(s_accesses.value(l_access_name));
-    f_context.reply("Changed evidence mod.");
-
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    l_self->sendEvidenceList(l_area);
-    runCasingAfterRule(f_context, akashi::AreaEvents::EvidenceEdited, l_payload);
+    replyWith(f_context, f_context.server()->areaEvidence()->changeAccess(actorOf(f_context), f_context.areaId(), {f_context.text("mod")}));
 }
 
 void cmdEvidenceSwap(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    int l_ev_size = l_area->evidence().size() - 1;
-
-    if (l_ev_size < 0) {
-        f_context.reply("No evidence in area.");
-        return;
-    }
-
-    const int l_ev_id1 = f_context.number("id1");
-    const int l_ev_id2 = f_context.number("id2");
-    if (l_ev_id2 <= l_ev_size && l_ev_id1 <= l_ev_size) {
-        const QVariantMap l_payload = {{QStringLiteral("indexes"), QVariantList{l_ev_id1, l_ev_id2}}};
-        if (auto l_rule_block = checkCasingBeforeRule(f_context, akashi::AreaEvents::EvidenceEdited, l_payload)) {
-            f_context.reply(*l_rule_block);
-            return;
-        }
-        l_area->swapEvidence(l_ev_id1, l_ev_id2);
-        akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-        l_self->sendEvidenceList(l_area);
-        f_context.reply("The evidence " + QString::number(l_ev_id1) + " and " + QString::number(l_ev_id2) + " have been swapped.");
-        runCasingAfterRule(f_context, akashi::AreaEvents::EvidenceEdited, l_payload);
-    }
-    else {
-        f_context.reply("Unable to swap evidence. Evidence ID out of range.");
-    }
+    const akashi::EvidenceSwap l_swap{{f_context.number("id1"), f_context.number("id2")}};
+    replyWith(f_context, f_context.server()->areaEvidence()->swap(actorOf(f_context), f_context.areaId(), l_swap));
 }
 
 void cmdTestify(CommandContext &f_context)

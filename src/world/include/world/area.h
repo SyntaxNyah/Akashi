@@ -82,6 +82,9 @@ class AKASHI_CORE_EXPORT Area : public QObject
         // Stays a QMap: the notecard reveal prints these in iteration order, so
         // the listing is deterministically alphabetical by owner.
         QMap<QString, QString> notecards;
+
+        QList<int> owners;
+        QList<int> invited;
     };
     const State &state() const { return m_state; }
     // Goes back to an earlier state.
@@ -171,8 +174,8 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     // --- Case managers and invitations ---
 
-    QList<int> owners() const { return m_owners; }
-    bool hasOwners() const { return !m_owners.isEmpty(); }
+    QList<int> owners() const { return m_state.owners; }
+    bool hasOwners() const { return !m_state.owners.isEmpty(); }
 
     // Becoming an owner includes the invitation.
     void addOwner(int f_player_id);
@@ -190,7 +193,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
     // An owner gives up the spot, invitation included.
     OwnerRemoval removeOwner(int f_player_id);
 
-    QList<int> invited() const { return m_invited; }
+    QList<int> invited() const { return m_state.invited; }
     bool invite(int f_player_id);
     bool uninvite(int f_player_id);
 
@@ -319,17 +322,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     QString evidenceModName() const
     {
-        switch (m_state.evidence_store.access()) {
-        case EvidenceStore::Access::FreeForAll:
-            return QStringLiteral("ffa");
-        case EvidenceStore::Access::Mod:
-            return QStringLiteral("mod");
-        case EvidenceStore::Access::Cm:
-            return QStringLiteral("cm");
-        case EvidenceStore::Access::HiddenCm:
-            return QStringLiteral("hidden_cm");
-        }
-        return QStringLiteral("ffa");
+        return EvidenceStore::nameOf(m_state.evidence_store.access());
     }
 
     QString lockStateName() const
@@ -387,8 +380,6 @@ class AKASHI_CORE_EXPORT Area : public QObject
     QSet<int> m_visible_areas;
     QVector<int> m_players;
     QList<int> m_characters_taken;
-    QList<int> m_owners;
-    QList<int> m_invited;
     State m_state;
     Jukebox *m_jukebox = nullptr;
 

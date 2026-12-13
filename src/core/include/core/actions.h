@@ -40,6 +40,8 @@ struct ActionKind
     bool only_asks = false;
     // The event carries the IPID of the player.
     bool tells_ipid = false;
+    // What the event says besides the values.
+    QVariantMap rule_values = {};
 };
 
 // The entry of an action in the server log.

@@ -96,6 +96,18 @@ a native plugin can join a step or start an action itself:
 | `request_song` | `song`, `source`: a player asks the jukebox |
 | `play_ambience` | `song`, `source` (`play`, `background` or `plugin`), `showname` |
 | `change_background` | `background` |
+| `change_background_side` | `side`, empty unlocks it |
+| `add_evidence` | `name`, `description`, `image` |
+| `edit_evidence` | `number` (the place in the list of the player, 1 for the first), `name`, `description`, `image` |
+| `remove_evidence` | `number` |
+| `swap_evidence` | `indexes`: two places in the whole list, 0 for the first |
+| `change_evidence_access` | `access`: `ffa`, `cm`, `mod` or `hidden_cm` |
+| `change_lock` | `state`: `free`, `spectatable` or `locked` |
+| `change_owner` | `owner` (a client id), `added`: false takes the CM away |
+| `change_status` | `status` |
+| `change_document` | `document`, empty clears it |
+| `show_splash` | `splash`, `variant` (which verdict) |
+| `change_penalty` | `bar` (1 defence, 2 prosecution), `value` |
 | `say_ooc` | `message`, `name`, `to`, `channel`: `area`, `cm` (`/a`), `ownedAreas` (`/s`), `global`, `advert`, `pm` (only to the player `to`), `moderators` (`/m`), `globalModerator` (`/gm`) or `areaModerator` (`/lm`) |
 | `say_ic` | `message`, `char_name`, `showname`, `emote`, `preanim`, `side`, `sfx_name`, `objection_mod`, `evidence` (its number in the list of the speaker, 0 for none), `text_color`, `flip`, `pair` (the character id of the partner), `offset` |
 
@@ -129,8 +141,12 @@ is told, and the player and the server log get the name of the plugin. This does
 not count for `addActionDone`, because by then it has happened. What a function
 did by itself, like another action it started while it was asked, stays.
 
-Only music, backgrounds, OOC chat and IC chat work this way so far. Everything
-else still goes through `rules`, and scripts cannot use actions yet.
+Evidence always reaches the clients as a whole list, so a plugin can keep it
+from a client, but not change it there. The server and plugins count all of the
+evidence, also what is hidden.
+
+Joining, leaving and choosing a character do not work this way yet and still go
+through `rules`. Scripts cannot use actions yet.
 
 With `internals` in `uses`, a native plugin also gets the server's own
 headers (`core/`, `world/`, `packets/`, `protocol/`, `shared/`). They can change with any

@@ -1,6 +1,5 @@
 #include "packets/area_music.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
 #include "packets/packet_registry.h"
 #include "protocol/ao2/evidence.h"
@@ -34,10 +33,6 @@ class MusicChangeHandler : public PacketHandler
             return;
         }
 
-        if (f_context.isSpectator() || !f_context.canActInArea()) {
-            f_context.sendServerMessage("Spectators are blocked from changing the music.");
-            return;
-        }
         f_context.pickSong(l_music->entry, l_music->effects.value_or(0));
     }
 };
@@ -52,24 +47,7 @@ class JudgeSplashHandler : public PacketHandler
             return;
         }
 
-        if (f_context.isSpectator() || !f_context.canActInArea()) {
-            f_context.sendServerMessage("Spectators are blocked from using the judge controls.");
-            return;
-        }
-        if (f_context.isWtceBlocked()) {
-            f_context.sendServerMessage("You are blocked from using the judge controls.");
-            return;
-        }
-        // Still cooling down; dropped silently.
-        if (!f_context.startWtceCooldown()) {
-            return;
-        }
-
-        // The verb owns the wtce_used rules, the broadcast and the log.
-        const auto l_refusal = f_context.useWtce(l_splash->splash, l_splash->variant);
-        if (l_refusal) {
-            f_context.sendServerMessage(*l_refusal);
-        }
+        f_context.showSplash(l_splash->splash, l_splash->variant.value_or(QString()));
     }
 };
 
@@ -83,16 +61,7 @@ class EvidenceAddHandler : public PacketHandler
             return;
         }
 
-        // Evidence access is enforced by the check_evidence_access floor rule.
-        auto l_rule_block = f_context.checkBeforeRule(AreaEvents::EvidenceAdded, {{QStringLiteral("name"), l_evidence->evidence.name}});
-        if (l_rule_block) {
-            f_context.sendServerMessage(*l_rule_block);
-            return;
-        }
-
-        // The hidden-CM owner tagging happens inside the evidence path.
-        f_context.addEvidence(l_evidence->evidence.name, l_evidence->evidence.description, l_evidence->evidence.image);
-        f_context.runAfterRule(AreaEvents::EvidenceAdded, {{QStringLiteral("name"), l_evidence->evidence.name}});
+        f_context.addEvidence(l_evidence->evidence);
     }
 };
 
@@ -106,21 +75,7 @@ class PenaltyHandler : public PacketHandler
             return;
         }
 
-        if (f_context.isSpectator() || !f_context.canActInArea()) {
-            f_context.sendServerMessage("Spectators are blocked from using the judge controls.");
-            return;
-        }
-        if (f_context.isWtceBlocked()) {
-            f_context.sendServerMessage("You are blocked from using the judge controls.");
-            return;
-        }
-
-        // The verb owns the wtce_used rules, the mutation, both HP
-        // broadcasts and the log.
-        const auto l_refusal = f_context.changePenalty(l_penalty->bar, l_penalty->value);
-        if (l_refusal) {
-            f_context.sendServerMessage(*l_refusal);
-        }
+        f_context.changePenalty(l_penalty->bar, l_penalty->value);
     }
 };
 

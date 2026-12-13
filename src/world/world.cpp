@@ -377,27 +377,13 @@ static void putRules(QJsonObject &f_section, const QJsonObject &f_rules)
 static QJsonObject areaToJson(Area *f_area, const QString &f_floor_name, QJsonObject f_section)
 {
     const auto l_bool = [](bool f_value) { return f_value ? QStringLiteral("true") : QStringLiteral("false"); };
-    const auto l_access = [](EvidenceStore::Access f_access) {
-        switch (f_access) {
-        case EvidenceStore::Access::Mod:
-            return QStringLiteral("mod");
-        case EvidenceStore::Access::Cm:
-            return QStringLiteral("cm");
-        case EvidenceStore::Access::HiddenCm:
-            return QStringLiteral("hidden_cm");
-        case EvidenceStore::Access::FreeForAll:
-        default:
-            return QStringLiteral("ffa");
-        }
-    };
-
     QJsonObject &l_entry = f_section;
     l_entry[QStringLiteral("floor")] = f_floor_name;
     l_entry[QStringLiteral("background")] = f_area->background();
     l_entry[QStringLiteral("bg_locked")] = l_bool(f_area->isBgLocked());
     l_entry[QStringLiteral("protected_area")] = l_bool(f_area->isProtected());
     l_entry[QStringLiteral("iniswap_allowed")] = l_bool(f_area->isIniswapAllowed());
-    l_entry[QStringLiteral("evidence_mod")] = l_access(f_area->evidenceAccess());
+    l_entry[QStringLiteral("evidence_mod")] = EvidenceStore::nameOf(f_area->evidenceAccess());
     l_entry[QStringLiteral("blankposting_allowed")] = l_bool(f_area->isBlankpostingAllowed());
     l_entry[QStringLiteral("force_immediate")] = l_bool(f_area->forceImmediate());
     l_entry[QStringLiteral("toggle_music")] = l_bool(f_area->isMusicAllowed());

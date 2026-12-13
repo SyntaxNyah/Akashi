@@ -248,6 +248,15 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
         const Before l_last = m_before.takeLast();
         if (isThere(l_last.area)) {
             l_last.area->restore(l_last.state);
+            // Whoever has left meanwhile must not come back as a CM, because
+            // the next player gets their id.
+            const QList<int> l_known = l_last.area->owners() + l_last.area->invited();
+            for (const int l_id : l_known) {
+                if (!m_players.clientById(l_id)) {
+                    l_last.area->removeOwner(l_id);
+                    l_last.area->uninvite(l_id);
+                }
+            }
         }
         if (l_last.player) {
             l_last.player->restore(l_last.player_state);
@@ -306,7 +315,8 @@ static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_inf
     l_context.area_id = f_info.area_id;
     l_context.floor_id = f_area.floorId();
     l_context.services = f_services;
-    l_context.payload = f_info.values;
+    l_context.payload = f_kind.rule_values;
+    l_context.payload.insert(f_info.values);
     if (f_info.actor.isPlayer()) {
         l_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_id);
         l_context.payload.insert(QStringLiteral("player_state_id"), f_info.actor.player_id);

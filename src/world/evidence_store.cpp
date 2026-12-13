@@ -12,6 +12,32 @@ static const QRegularExpression &ownerTag()
     return s_owner_tag;
 }
 
+QString EvidenceStore::nameOf(Access f_access)
+{
+    switch (f_access) {
+    case Access::FreeForAll:
+        break;
+    case Access::Mod:
+        return QStringLiteral("mod");
+    case Access::Cm:
+        return QStringLiteral("cm");
+    case Access::HiddenCm:
+        return QStringLiteral("hidden_cm");
+    }
+    return QStringLiteral("ffa");
+}
+
+std::optional<EvidenceStore::Access> EvidenceStore::accessNamed(const QString &f_name)
+{
+    const QString l_name = f_name.toLower();
+    for (const Access l_access : {Access::FreeForAll, Access::Mod, Access::Cm, Access::HiddenCm}) {
+        if (l_name == nameOf(l_access)) {
+            return l_access;
+        }
+    }
+    return l_name == QStringLiteral("hiddencm") ? std::optional(Access::HiddenCm) : std::nullopt;
+}
+
 void EvidenceStore::append(const Evidence &f_item)
 {
     m_items.append(f_item);

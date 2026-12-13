@@ -2,6 +2,7 @@
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
+#include "core/area_controls.h"
 #include "core/backgrounds.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
@@ -95,129 +96,84 @@ void cmdArea(CommandContext &f_context)
 
 void cmdCm(CommandContext &f_context)
 {
-    QString l_sender_name = f_context.name();
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (l_area->owners().isEmpty()) {
-        // Walk-in CM defaults closed: claiming an empty area needs the
-        // spec-declared escalation, area.cm, from somewhere - the area's
-        // own offer (an areas.json grants line opens the classic
-        // walk-in), a role, or super. The old protected-area hardcode is
-        // gone; a protected area is simply one that offers nothing.
+    const QList<int> l_owners = f_context.server()->areaById(f_context.areaId())->owners();
+    int l_owner = f_context.clientId();
+    if (l_owners.isEmpty()) {
+        // The first one needs area.cm, from a role or from the area itself.
         if (!f_context.canPerform(f_context.escalatesTo())) {
             f_context.reply("This area does not offer CM. Ask a moderator, or check /why cm.");
             return;
         }
-        if (auto l_refusal = l_client->addAreaOwner(f_context.clientId())) {
-            f_context.reply(*l_refusal);
-            return;
-        }
-        f_context.replyToArea(l_sender_name + " is now CM in this area.");
     }
-    else if (!l_area->owners().contains(f_context.clientId())) {
+    else if (!l_owners.contains(f_context.clientId())) {
         f_context.reply("You cannot become a CM in this area when someone else is. You must be CM'ed by an existing one.");
+        return;
     }
     else if (f_context.argc() == 1) {
-        bool ok;
-        akashi::ClientSession *l_owner_candidate = f_context.server()->clientById(f_context.argument(0).toInt(&ok));
-        if (!ok) {
+        bool l_is_number = false;
+        l_owner = f_context.argument(0).toInt(&l_is_number);
+        if (!l_is_number) {
             f_context.reply("That doesn't look like a valid ID.");
             return;
         }
-        if (l_owner_candidate == nullptr) {
-            f_context.reply("Unable to find client with ID " + f_context.argument(0) + ".");
-            return;
-        }
-        if (l_area->owners().contains(l_owner_candidate->clientId())) {
-            f_context.reply("User is already a CM in this area.");
-            return;
-        }
-        if (auto l_refusal = l_client->addAreaOwner(l_owner_candidate->clientId())) {
-            f_context.reply(*l_refusal);
-            return;
-        }
-        f_context.replyToArea(l_owner_candidate->name() + " is now CM in this area.");
     }
     else {
         f_context.reply("You are already a CM in this area.");
+        return;
     }
+    replyWith(f_context, f_context.server()->areaControls()->changeOwner(actorOf(f_context), f_context.areaId(), {l_owner, true}));
 }
 
 void cmdUncmOwn(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    if (l_area->owners().isEmpty()) {
-        f_context.reply("There are no CMs in this area.");
+    const QList<int> l_owners = f_context.server()->areaById(f_context.areaId())->owners();
+    if (!l_owners.contains(f_context.clientId())) {
+        f_context.reply(l_owners.isEmpty() ? "There are no CMs in this area." : "You are not a CM in this area.");
         return;
     }
-    if (!l_area->owners().contains(f_context.clientId())) {
-        f_context.reply("You are not a CM in this area.");
-        return;
-    }
-
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (auto l_refusal = l_client->removeAreaOwner(f_context.clientId())) {
-        f_context.reply(*l_refusal);
-        return;
-    }
-    f_context.reply("You are no longer CM in this area.");
+    const Outcome l_outcome = f_context.server()->areaControls()->changeOwner(actorOf(f_context), f_context.areaId(), {f_context.clientId(), false});
+    f_context.reply(l_outcome.is_done ? "You are no longer CM in this area." : l_outcome.text);
 }
 
 void cmdUncmOther(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    if (l_area->owners().isEmpty()) {
+    ServerContext *l_server = f_context.server();
+    const QList<int> l_owners = l_server->areaById(f_context.areaId())->owners();
+    if (l_owners.isEmpty()) {
         f_context.reply("There are no CMs in this area.");
         return;
     }
-
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
+    const auto l_remove = [&](int f_owner) { return l_server->areaControls()->changeOwner(actorOf(f_context), f_context.areaId(), {f_owner, false}); };
 
     if (f_context.argument(0) == "all") {
-        QList<int> owners = l_area->owners();
-        for (int uid : owners) {
-            if (uid != f_context.clientId()) {
-                // A mid-loop block leaves the earlier removals applied.
-                if (auto l_refusal = l_client->removeAreaOwner(uid)) {
-                    f_context.reply(*l_refusal);
-                    return;
-                }
-                akashi::ClientSession *l_target = f_context.server()->clientById(uid);
-                if (l_target != nullptr) {
-                    l_target->sendServerMessage("You have been unCMed.");
-                }
+        for (const int l_owner : l_owners) {
+            if (l_owner == f_context.clientId()) {
+                continue;
+            }
+            // Those before stay removed.
+            const Outcome l_outcome = l_remove(l_owner);
+            if (!l_outcome.is_done) {
+                f_context.reply(l_outcome.text);
+                return;
+            }
+            if (akashi::ClientSession *l_target = l_server->clientById(l_owner)) {
+                l_target->sendServerMessage("You have been unCMed.");
             }
         }
         f_context.reply("All CMs except yourself have been unCMed.");
         return;
     }
 
-    bool conv_ok = false;
-    const int l_uid = f_context.argument(0).toInt(&conv_ok);
-    if (!conv_ok) {
+    bool l_is_number = false;
+    const int l_owner = f_context.argument(0).toInt(&l_is_number);
+    if (!l_is_number) {
         f_context.reply("Invalid user ID.");
         return;
     }
-    if (!l_area->owners().contains(l_uid)) {
-        f_context.reply("That user is not CMed.");
-        return;
-    }
-    akashi::ClientSession *l_target = f_context.server()->clientById(l_uid);
-    if (l_target == nullptr) {
-        f_context.reply("No client with that ID found.");
-        return;
-    }
-    if (auto l_refusal = l_client->removeAreaOwner(l_uid)) {
-        f_context.reply(*l_refusal);
+    const Outcome l_outcome = l_remove(l_owner);
+    akashi::ClientSession *l_target = l_server->clientById(l_owner);
+    if (!l_outcome.is_done || !l_target) {
+        f_context.reply(l_outcome.text);
         return;
     }
     f_context.reply(l_target->name() + " was successfully unCMed.");
@@ -260,56 +216,17 @@ void cmdUninvite(CommandContext &f_context)
 
 void cmdAreaLock(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    if (l_area->lockState() == akashi::Area::LockState::Locked) {
-        f_context.reply("This area is already locked.");
-        return;
-    }
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (auto l_refusal = l_client->setAreaLock(akashi::Area::LockState::Locked)) {
-        f_context.reply(*l_refusal);
-        return;
-    }
-    f_context.replyToArea("This area is now locked.");
+    replyWith(f_context, f_context.server()->areaControls()->changeLock(actorOf(f_context), f_context.areaId(), {akashi::Area::LockState::Locked}));
 }
 
 void cmdAreaSpectate(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    if (l_area->lockState() == akashi::Area::LockState::Spectatable) {
-        f_context.reply("This area is already in spectate mode.");
-        return;
-    }
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (auto l_refusal = l_client->setAreaLock(akashi::Area::LockState::Spectatable)) {
-        f_context.reply(*l_refusal);
-        return;
-    }
-    f_context.replyToArea("This area is now spectatable.");
+    replyWith(f_context, f_context.server()->areaControls()->changeLock(actorOf(f_context), f_context.areaId(), {akashi::Area::LockState::Spectatable}));
 }
 
 void cmdAreaUnlock(CommandContext &f_context)
 {
-    akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    if (l_area->lockState() == akashi::Area::LockState::Free) {
-        f_context.reply("This area is not locked.");
-        return;
-    }
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    if (auto l_refusal = l_client->setAreaLock(akashi::Area::LockState::Free)) {
-        f_context.reply(*l_refusal);
-        return;
-    }
-    f_context.replyToArea("This area is now unlocked.");
+    replyWith(f_context, f_context.server()->areaControls()->changeLock(actorOf(f_context), f_context.areaId(), {akashi::Area::LockState::Free}));
 }
 
 void cmdAreaKick(CommandContext &f_context)
@@ -373,34 +290,12 @@ void cmdAreaKick(CommandContext &f_context)
 
 void cmdBackground(CommandContext &f_context)
 {
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    const Outcome l_outcome = f_context.server()->backgroundChanges()->change(l_client->actor(), f_context.areaId(), {f_context.arguments().join(" ")});
-    if (!l_outcome.text.isEmpty()) {
-        f_context.reply(l_outcome.text);
-    }
+    replyWith(f_context, f_context.server()->backgroundChanges()->change(actorOf(f_context), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdSide(CommandContext &f_context)
 {
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    // The background lock is enforced by the check_background floor rule.
-    const QString l_side = f_context.arguments().join(" ");
-    if (auto l_refusal = l_client->changeBackgroundSide(l_side)) {
-        f_context.reply(*l_refusal);
-        return;
-    }
-    if (l_side.isEmpty()) {
-        f_context.replyToArea(f_context.character() + " unlocked the background side");
-    }
-    else {
-        f_context.replyToArea(f_context.character() + " locked the background side to " + l_side);
-    }
+    replyWith(f_context, f_context.server()->backgroundChanges()->changeSide(actorOf(f_context), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdLockBackground(CommandContext &f_context)
@@ -427,15 +322,7 @@ void cmdUnlockBackground(CommandContext &f_context)
 
 void cmdStatus(CommandContext &f_context)
 {
-    akashi::ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    if (!l_client) {
-        return;
-    }
-    // The verb validates before it commits, so a blocked change needs no
-    // rollback and a refused one sends no area update at all.
-    if (auto l_refusal = l_client->changeAreaStatus(f_context.argument(0))) {
-        f_context.reply(*l_refusal);
-    }
+    replyWith(f_context, f_context.server()->areaControls()->changeStatus(actorOf(f_context), f_context.areaId(), {f_context.argument(0)}));
 }
 
 void cmdJudgeLog(CommandContext &f_context)

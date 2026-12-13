@@ -46,6 +46,9 @@ struct AKASHI_CORE_EXPORT OocMessage
     int to = -1;       // the player a private message is for
 };
 
+// What the server itself says out of character.
+Packet serverMessage(const ServerSettings &f_settings, const QString &f_text);
+
 // Everything that people say out of character.
 class AKASHI_CORE_EXPORT OocChat
 {
