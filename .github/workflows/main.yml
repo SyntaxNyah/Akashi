@@ -1,10 +1,12 @@
 name: CI
 
-# Runs on pushes and pull requests for the main branch
+# Runs on pushes and pull requests for the main branch, and on pushes to
+# development branches like v2.1.0-devel
 on:
   push:
     branches:
     - main
+    - 'v*-devel'
   pull_request:
     branches:
     - main
