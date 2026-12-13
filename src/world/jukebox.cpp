@@ -79,8 +79,6 @@ Jukebox::~Jukebox() = default;
 void Jukebox::setFloorCatalog(const Floor *f_floor)
 {
     m_floor = f_floor;
-    m_custom_ordered.clear();
-    m_custom_songs.clear();
     Q_EMIT musicListChanged();
 }
 

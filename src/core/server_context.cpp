@@ -883,6 +883,7 @@ ExitCode ServerContext::startListening()
 
     reloadBanLists();
 
+    connect(m_config_store, &akashi::ConfigStore::configReloaded, this, &ServerContext::reloadBackgrounds);
     // Text data must reload before the music floor (cdns feed into it).
     connect(m_config_store, &akashi::ConfigStore::configReloaded, this, &ServerContext::reloadTextData);
     connect(m_config_store, &akashi::ConfigStore::configReloaded, this, &ServerContext::reloadMusicFloor);
@@ -1467,6 +1468,16 @@ void ServerContext::reloadSettings()
     m_config_store->reload();
     m_text_writer->setMode(textLogMode(loggingMode()));
     m_log_service->setLoggingMode(loggingMode());
+}
+
+void ServerContext::reloadBackgrounds()
+{
+    m_backgrounds = akashi::readLines(configPath("backgrounds.txt"));
+    // A character is known by its place in the list, and every client got the
+    // list when it joined, so it cannot change under them.
+    if (akashi::readLines(configPath("characters.txt")) != m_characters) {
+        qCWarning(akashiConfig) << "characters.txt has changed; the new list is used after a restart.";
+    }
 }
 
 void ServerContext::reloadTextData()
@@ -2330,16 +2341,16 @@ void ServerContext::applyAreaMapping(const QVector<int> &f_mapping)
 
 void ServerContext::onAreaBuilt(akashi::Area *f_area)
 {
-    connect(f_area->jukebox(), &akashi::Jukebox::musicListChanged, this, std::bind_front(&ServerContext::onJukeboxMusicListChanged, this, f_area->id(), f_area));
+    connect(f_area->jukebox(), &akashi::Jukebox::musicListChanged, this, std::bind_front(&ServerContext::onJukeboxMusicListChanged, this, f_area));
     connect(f_area->jukebox(), &akashi::Jukebox::songStarted, this, std::bind_front(&ServerContext::onJukeboxSongStarted, this, f_area));
     if (m_arup_broadcaster) {
         m_arup_broadcaster->addArea(f_area, f_area->floorId());
     }
 }
 
-void ServerContext::onJukeboxMusicListChanged(int f_area_id, akashi::Area *f_area)
+void ServerContext::onJukeboxMusicListChanged(akashi::Area *f_area)
 {
-    broadcast(ao2::SongListToClient{.songs = f_area->jukebox()->resolvedList()}.write(), f_area_id);
+    broadcast(ao2::SongListToClient{.songs = f_area->jukebox()->resolvedList()}.write(), f_area->id());
 }
 
 void ServerContext::onJukeboxSongStarted(akashi::Area *f_area, const akashi::JukeboxSong &f_song)

@@ -37,8 +37,8 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
     ~Jukebox() override;
 
     // ── Floor catalog (inherited baseline) ───────────────────────
-    // Called once when the area is set up. The jukebox reads from the
-    // floor's data; it never modifies it.
+    // Called when the area is set up and after the floor's list was read
+    // again. The jukebox only reads the list. Songs of the area itself stay.
     void setFloorCatalog(const Floor *f_floor);
 
     // ── Custom catalog (per-area overrides) ──────────────────────

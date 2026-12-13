@@ -92,7 +92,7 @@ class tst_Jukebox : public QObject
     void nullPolicyKeepsTheCurrentOne();
 
     // ── Floor catalog ───────────────────────────────────────────
-    void setFloorCatalogClearsCustomsAndEmits();
+    void aNewFloorListKeepsTheAreasOwnSongs();
     void resolvedListReturnsFloorEntriesAlone();
 
     // ── Custom catalog ──────────────────────────────────────────
@@ -305,7 +305,7 @@ void tst_Jukebox::nullPolicyKeepsTheCurrentOne()
 
 // ── Floor catalog ───────────────────────────────────────────────
 
-void tst_Jukebox::setFloorCatalogClearsCustomsAndEmits()
+void tst_Jukebox::aNewFloorListKeepsTheAreasOwnSongs()
 {
     Jukebox l_jukebox;
     Floor l_floor = makeFloor();
@@ -317,8 +317,8 @@ void tst_Jukebox::setFloorCatalogClearsCustomsAndEmits()
     l_jukebox.setFloorCatalog(&l_floor);
 
     QCOMPARE(l_spy.size(), 1);
-    QCOMPARE(l_jukebox.resolvedList().size(), 5);
-    QVERIFY(!l_jukebox.hasSong("custom.opus"));
+    QCOMPARE(l_jukebox.resolvedList().size(), 6);
+    QVERIFY(l_jukebox.hasSong("custom.opus"));
 }
 
 void tst_Jukebox::resolvedListReturnsFloorEntriesAlone()
