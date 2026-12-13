@@ -119,11 +119,12 @@ void tst_DiscordHook::failureResponseIsLogged()
     QSignalSpy l_finished(&l_network, &QNetworkAccessManager::finished);
     DiscordHook l_hook(&l_network);
 
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Webhook failed:")));
+    // Without the secret part of the URL: whoever has it can post there.
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Webhook failed:(?!.*s3cret)")));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Response body:")));
 
     DiscordMessage l_message;
-    l_message.setRequestUrl(l_receiver.url().toString()).setContent(QStringLiteral("hello"));
+    l_message.setRequestUrl(l_receiver.url().toString() + QStringLiteral("/s3cret")).setContent(QStringLiteral("hello"));
     l_hook.post(l_message);
 
     QTRY_COMPARE(l_finished.size(), 1);

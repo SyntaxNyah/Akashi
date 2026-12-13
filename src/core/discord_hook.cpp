@@ -308,7 +308,11 @@ void DiscordHook::onDiscordResponse(QNetworkReply *f_reply)
 {
     f_reply->deleteLater();
     if (f_reply->error() != QNetworkReply::NoError) {
-        qCWarning(akashiDiscord) << "Webhook failed:" << qUtf8Printable(f_reply->errorString());
+        // Whoever knows the URL can post with it, and Qt puts it into its text.
+        const QUrl l_url = f_reply->url();
+        QString l_error = f_reply->errorString();
+        l_error.replace(l_url.toString(), l_url.host()).replace(l_url.toString(QUrl::FullyEncoded), l_url.host());
+        qCWarning(akashiDiscord).noquote() << "Webhook failed:" << l_error;
         qCWarning(akashiDiscord) << "Response body:" << f_reply->readAll();
     }
 }
