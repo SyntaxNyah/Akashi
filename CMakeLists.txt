@@ -210,6 +210,10 @@ target_include_directories(akashi_pluginapi INTERFACE
     "$<INSTALL_INTERFACE:include>"
 )
 target_link_libraries(akashi_pluginapi INTERFACE akashi_core)
+# String literals in a plugin must not outlive it; the header says why.
+target_compile_options(akashi_pluginapi INTERFACE
+    "$<IF:$<CXX_COMPILER_ID:MSVC>,/FIakashi/plugin_strings.h,SHELL:-include akashi/plugin_strings.h>"
+)
 
 # In-tree plugins consume the exact target names an installed akashi
 # exports, so any bundled plugin also builds standalone via find_package.
@@ -227,6 +231,7 @@ target_link_libraries(akashi_core
     PRIVATE
         akashi_proto
         akashi_world
+        ${CMAKE_DL_LIBS}
 )
 
 qt_add_executable(akashi src/main.cpp)

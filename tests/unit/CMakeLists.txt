@@ -71,6 +71,35 @@ foreach(name ${UNIT_TESTS})
     endif()
 endforeach()
 
+# Real plugin libraries for the plugin manager tests to load and swap. They
+# stay in the build tree; the tests copy them where they need them.
+function(add_fixture_plugin name)
+    cmake_parse_arguments(FIXTURE "FAILS_TO_START;REGISTERS_TYPE" "ID;VERSION;DEPENDENCIES" "" ${ARGN})
+    set(_dir ${CMAKE_CURRENT_BINARY_DIR}/fixture_plugins)
+    configure_file(fixtures/plugins/fixture_plugin.json.in ${_dir}/${name}/fixture_plugin.json @ONLY)
+    qt_add_plugin(fixture_${name} SHARED fixtures/plugins/fixture_plugin.cpp)
+    target_include_directories(fixture_${name} PRIVATE ${_dir}/${name})
+    target_link_libraries(fixture_${name} PRIVATE akashi::akashi_pluginapi)
+    target_compile_definitions(fixture_${name} PRIVATE
+        FIXTURE_ID="${FIXTURE_ID}"
+        FIXTURE_CODE="${name}"
+        FIXTURE_STARTS=$<IF:$<BOOL:${FIXTURE_FAILS_TO_START}>,false,true>
+        FIXTURE_REGISTERS_TYPE=$<IF:$<BOOL:${FIXTURE_REGISTERS_TYPE}>,true,false>)
+    set_target_properties(fixture_${name} PROPERTIES
+        PREFIX ""
+        LIBRARY_OUTPUT_DIRECTORY $<1:${_dir}>
+        RUNTIME_OUTPUT_DIRECTORY $<1:${_dir}>)
+    add_dependencies(tst_plugin_manager fixture_${name})
+    target_compile_definitions(tst_plugin_manager PRIVATE
+        FIXTURE_FILE_${name}="$<TARGET_FILE:fixture_${name}>")
+endfunction()
+add_fixture_plugin(base_v1 ID test.base VERSION 1.0.0)
+add_fixture_plugin(base_v2 ID test.base VERSION 2.0.0)
+add_fixture_plugin(base_broken ID test.base VERSION 3.0.0 FAILS_TO_START)
+add_fixture_plugin(base_needy ID test.base VERSION 4.0.0 DEPENDENCIES "\"test.missing\"")
+add_fixture_plugin(base_cyclic ID test.base VERSION 5.0.0 DEPENDENCIES "\"test.child\"")
+add_fixture_plugin(typed ID test.base VERSION 6.0.0 REGISTERS_TYPE)
+add_fixture_plugin(child ID test.child VERSION 1.0.0 DEPENDENCIES "\"test.base\"")
 
 # WriterSql lives in the sql-logger plugin; compile its source directly for testing.
 qt_add_executable(tst_writer_sql tst_writer_sql.cpp

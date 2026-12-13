@@ -9,6 +9,8 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include <algorithm>
+
 namespace akashi {
 
 // Converts a raw file value to the declared type. Returns false if it does not fit.
@@ -92,6 +94,16 @@ bool ConfigStore::declarePlugin(const QString &f_plugin_id, const QList<ConfigEn
     return declare(l_name, f_entries);
 }
 
+void ConfigStore::forgetPlugin(const QString &f_plugin_id)
+{
+    const QString l_name = "plugins/" + f_plugin_id;
+    m_entries.remove(l_name);
+    m_values.remove(l_name);
+    m_file_formats.remove(l_name);
+    // Saves what is pending; the next declarePlugin reads the file afresh.
+    delete m_open_settings.take(l_name);
+}
+
 QVariant ConfigStore::value(const QString &f_name, const QString &f_key) const
 {
     const QHash<QString, QVariant> l_values = m_values.value(f_name);
@@ -102,11 +114,40 @@ QVariant ConfigStore::value(const QString &f_name, const QString &f_key) const
     return l_values.value(f_key);
 }
 
+// The same value, described by Qt's own type information. On Windows a
+// QVariant built in a plugin can point at a description inside the plugin,
+// which is gone once the plugin is unloaded.
+static QVariant withQtTypes(const QVariant &f_value)
+{
+    switch (f_value.typeId()) {
+    case QMetaType::QVariantMap:
+    {
+        QVariantMap l_map = f_value.toMap();
+        for (QVariant &l_item : l_map) {
+            l_item = withQtTypes(l_item);
+        }
+        return l_map;
+    }
+    case QMetaType::QVariantList:
+    {
+        QVariantList l_list = f_value.toList();
+        for (QVariant &l_item : l_list) {
+            l_item = withQtTypes(l_item);
+        }
+        return l_list;
+    }
+    default:
+        return QVariant(QMetaType(f_value.typeId()), f_value.constData());
+    }
+}
+
 void ConfigStore::setValue(const QString &f_name, const QString &f_key, const QVariant &f_value)
 {
-    settings(f_name)->setValue(f_key, f_value);
+    // Kept after the caller is gone: in the file's cache and below.
+    const QVariant l_value = withQtTypes(f_value);
+    settings(f_name)->setValue(f_key, l_value);
     if (m_values.contains(f_name)) {
-        m_values[f_name].insert(f_key, f_value);
+        m_values[f_name].insert(f_key, l_value);
     }
 }
 
@@ -119,6 +160,13 @@ void ConfigStore::registerFormat(const QString &f_name, QSettings::Format f_form
 void ConfigStore::unregisterFormat(const QString &f_name)
 {
     m_formats.remove(f_name);
+}
+
+bool ConfigStore::ownsFormat(const QString &f_owner) const
+{
+    return std::any_of(m_formats.cbegin(), m_formats.cend(), [&f_owner](const FormatEntry &f_entry) {
+        return f_entry.owner == f_owner;
+    });
 }
 
 void ConfigStore::registerFileFormat(const QString &f_name, const QString &f_format)

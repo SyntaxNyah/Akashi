@@ -1,0 +1,6 @@
+{
+    "id": "@FIXTURE_ID@",
+    "version": "@FIXTURE_VERSION@",
+    "dependencies": [@FIXTURE_DEPENDENCIES@],
+    "services": ["akashi.commands"]
+}

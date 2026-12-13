@@ -74,7 +74,10 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
     QString currentSongName() const;
     int pendingCount() const;
 
-    void setPolicy(std::unique_ptr<JukeboxPolicy> f_policy);
+    void setPolicy(std::unique_ptr<JukeboxPolicy> f_policy, const QString &f_owner_id = {});
+    // Goes back to the queue policy if the owner installed the current one,
+    // for plugin unloading.
+    void dropPolicyOf(const QString &f_owner_id);
     QString request(int f_player_id, const JukeboxSong &f_song);
     void playerLeft(int f_player_id);
     bool skip();
@@ -108,6 +111,7 @@ class AKASHI_CORE_EXPORT Jukebox : public QObject
     // Playback engine
     QTimer *m_timer;
     std::unique_ptr<JukeboxPolicy> m_policy;
+    QString m_policy_owner;
     JukeboxSong m_current;
 };
 

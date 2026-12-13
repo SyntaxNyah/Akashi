@@ -29,6 +29,10 @@ class AKASHI_CORE_EXPORT ServiceRegistry : public QObject
     // Removes every service registered by the given owner, for plugin unloading.
     void unregisterServicesOwnedBy(const QString &f_owner_id);
 
+    // The owner's services by id, without keeping them alive: tells after
+    // an unload whether somebody still holds one.
+    QHash<QString, std::weak_ptr<IService>> servicesOwnedBy(const QString &f_owner_id) const;
+
     // The service for an id, or null if missing or its version does not match the range.
     std::shared_ptr<IService> find(const QString &f_service_id, const QString &f_version_range = QString()) const;
 

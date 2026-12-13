@@ -42,6 +42,10 @@ class AKASHI_CORE_EXPORT ConfigStore : public QObject, public IService
     bool declarePlugin(const QString &f_plugin_id, const QList<ConfigEntry> &f_entries,
                        const QString &f_format = QStringLiteral("json"));
 
+    // Drops what declarePlugin set up, for plugin unloading: the checks in
+    // the entries are the plugin's code. The file itself stays.
+    void forgetPlugin(const QString &f_plugin_id);
+
     // The checked value of a declared setting, with the default filled in.
     QVariant value(const QString &f_name, const QString &f_key) const;
 
@@ -62,6 +66,10 @@ class AKASHI_CORE_EXPORT ConfigStore : public QObject, public IService
                         const QString &f_owner = {});
 
     void unregisterFormat(const QString &f_name);
+
+    // Qt keeps a format's read and write functions for good, so a plugin
+    // that registered one can never leave memory.
+    bool ownsFormat(const QString &f_owner) const;
 
     // Records that a file should use the given format. Called internally by
     // declarePlugin; exposed for plugins that use the Settings wrapper class.

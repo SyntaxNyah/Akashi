@@ -43,6 +43,9 @@ class AKASHI_CORE_EXPORT LogService : public QObject, public IService
     // A writerId registers once; a second registration is refused with a
     // warning and the first owner keeps the writer.
     void registerWriter(std::shared_ptr<ILogWriter> f_writer, const QString &f_owner_id = {});
+
+    // Returns once the owner's writers are gone: the worker thread destroys
+    // them, and a plugin's writer has to be finished before its code leaves.
     void unregisterAll(const QString &f_owner_id);
 
     void registerTemplate(const QString &f_type, const QString &f_tmpl);
@@ -80,6 +83,8 @@ class AKASHI_CORE_EXPORT LogService : public QObject, public IService
     // drop, so one that opened a thread-affine resource (a SQL connection) is
     // destroyed on the same thread it was created on rather than on the caller.
     QList<std::shared_ptr<ILogWriter>> m_pending_disposal;
+    bool m_disposing = false;
+    QWaitCondition m_disposed;
 
     QThread *m_worker = nullptr;
     std::atomic<bool> m_stop{false};

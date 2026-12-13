@@ -515,7 +515,12 @@ void ConsoleMenu::openPluginActions(const QString &f_plugin_id)
              openPlugins();
          }},
         {QStringLiteral("reload"), [this, l_id, l_manager] {
-             printOut(l_manager->reloadPlugin(l_id) ? QStringLiteral("Reloaded.") : QStringLiteral("Unable to reload it; see the log."));
+             const bool l_reloaded = l_manager->reloadPlugin(l_id);
+             const auto l_now = l_manager->pluginInfo(l_id);
+             const bool l_kept = l_now && l_now->state == PluginInfo::State::Started;
+             printOut(l_reloaded ? QStringLiteral("Reloaded.")
+                      : l_kept   ? QStringLiteral("Unable to reload it; v%1 is still running. See the log.").arg(l_now->version.toString())
+                                 : QStringLiteral("Unable to reload it, and it is not running. See the log."));
              openPlugins();
          }},
         {QStringLiteral("back"), [this] { openPlugins(); }},

@@ -54,6 +54,7 @@ class tst_LogService : public QObject
     void writerFormatsOnTheWorkerThread();
     void multipleWritersReceive();
     void unregisterByOwner();
+    void unregisterWaitsForTheWriterToGo();
     void unregisterUnknownOwnerKeepsWriters();
     void sameWriterIdRegisteredTwiceIsRefused();
     void formatMissingFieldsEmpty();
@@ -425,6 +426,39 @@ void tst_LogService::sameWriterIdRegisteredTwiceIsRefused()
     l_service.log(l_event);
     QVERIFY(l_witness_sem.tryAcquire(1, 5000));
     QCOMPARE(l_writer->received.size(), 2);
+}
+
+void tst_LogService::unregisterWaitsForTheWriterToGo()
+{
+    // A writer whose destructor takes its time. Repeated, because the worker
+    // can be anywhere in its loop when the sweep arrives.
+    class SlowWriter : public TestWriter
+    {
+      public:
+        explicit SlowWriter(std::atomic<QThread *> *f_destroyed_on) :
+            destroyed_on(f_destroyed_on)
+        {}
+        ~SlowWriter() override
+        {
+            QThread::msleep(5);
+            destroyed_on->store(QThread::currentThread());
+        }
+        std::atomic<QThread *> *destroyed_on;
+    };
+
+    akashi::LogService l_service(nullptr);
+    akashi::LogEvent l_event;
+    l_event.type = akashi::log_type::IC;
+    for (int i = 0; i < 50; i++) {
+        std::atomic<QThread *> l_destroyed_on = nullptr;
+        l_service.registerWriter(std::make_shared<SlowWriter>(&l_destroyed_on), QStringLiteral("plugin"));
+        if (i % 2 == 0) {
+            l_service.log(l_event);
+        }
+        l_service.unregisterAll(QStringLiteral("plugin"));
+        QVERIFY(l_destroyed_on.load());
+        QVERIFY(l_destroyed_on.load() != QThread::currentThread());
+    }
 }
 
 void tst_LogService::formatMissingFieldsEmpty()

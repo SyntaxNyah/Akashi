@@ -218,9 +218,11 @@ ExitCode ServerContext::start()
     m_plugin_manager = new akashi::PluginManager(m_services, l_plugin_dir, this);
     m_services->registerService(std::shared_ptr<akashi::PluginManager>(m_plugin_manager, [](auto *) {}));
     // Applied rules hold functions built by plugin code; the server drops
-    // them before the plugin's library leaves memory.
+    // them before the plugin object is deleted.
     connect(m_plugin_manager, &akashi::PluginManager::pluginAboutToUnload,
             this, &ServerContext::onPluginAboutToUnload);
+    connect(m_plugin_manager, &akashi::PluginManager::pluginRegistrationsRemoved,
+            this, &ServerContext::onPluginRegistrationsRemoved);
     // A plugin loaded at runtime registers commands the owner's extensions
     // may address; re-applying is idempotent.
     connect(m_plugin_manager, &akashi::PluginManager::pluginLoaded, this, &ServerContext::onPluginLoaded);
@@ -536,6 +538,12 @@ std::optional<QString> ServerContext::applyDisemvowelFilter(const QString &f_tex
 
 void ServerContext::onPluginLoaded()
 {
+    // The plugin may bring codecs for clients that are already connected,
+    // or bring back the authentication system the server started with.
+    refreshSessionCodecs();
+    if (!m_active_authenticator && !m_active_auth_system_id.isEmpty()) {
+        m_active_authenticator = m_authenticator_registry->authenticatorFor(m_active_auth_system_id);
+    }
     m_command_registry->applyExtensions(configPath("command_extensions.json"),
                                         std::bind_front(&akashi::PermissionRegistry::isRegistered, m_permission_registry));
     // A plugin that registered permissions changed what the catalog
@@ -1817,9 +1825,30 @@ void ServerContext::onPluginAboutToUnload(const QString &f_plugin_id)
     const QVector<akashi::Area *> l_sweep_areas = m_world->areas();
     for (akashi::Area *l_area : l_sweep_areas) {
         l_removed += akashi::RuleRegistry::removeRules(f_plugin_id, l_actions, l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+        l_area->jukebox()->dropPolicyOf(f_plugin_id);
     }
     if (l_removed > 0) {
         qCInfo(akashiPlugins) << "Removed" << l_removed << "rule(s) that belonged to plugin" << f_plugin_id;
+    }
+}
+
+// Lets go of what the server picked out of the registries earlier.
+void ServerContext::onPluginRegistrationsRemoved()
+{
+    refreshSessionCodecs();
+    if (m_active_authenticator && !m_authenticator_registry->authenticatorFor(m_active_auth_system_id)) {
+        // Logins are refused until a plugin provides the system again; the
+        // server never falls back to a weaker one.
+        m_active_authenticator.reset();
+        qCWarning(akashiPlugins) << "The authentication system" << m_active_auth_system_id << "left with its plugin; nobody can log in until it is back";
+    }
+}
+
+void ServerContext::refreshSessionCodecs()
+{
+    const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
+    for (akashi::ClientSession *l_client : l_clients) {
+        l_client->pickCodecs();
     }
 }
 

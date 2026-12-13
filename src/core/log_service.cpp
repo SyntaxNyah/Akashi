@@ -197,8 +197,15 @@ void LogService::unregisterAll(const QString &f_owner_id)
                 ++l_it;
             }
         }
+        if (!m_worker) {
+            m_pending_disposal.clear();
+            return;
+        }
+        m_condition.wakeOne();
+        while (!m_pending_disposal.isEmpty() || m_disposing) {
+            m_disposed.wait(&m_mutex);
+        }
     }
-    m_condition.wakeOne();
 }
 
 void LogService::registerTemplate(const QString &f_type, const QString &f_tmpl)
@@ -250,7 +257,7 @@ void LogService::workerLoop()
         QList<WriterEntry> l_writers;
         {
             QMutexLocker l_lock(&m_mutex);
-            if (m_queue.isEmpty() && !m_stop.load()) {
+            if (m_queue.isEmpty() && m_pending_disposal.isEmpty() && !m_stop.load()) {
                 m_condition.wait(&m_mutex);
             }
             l_batch.swap(m_queue);
@@ -273,13 +280,21 @@ void LogService::workerLoop()
         }
 
         // Drop retired writers here, on the worker thread, so a thread-affine
-        // resource is torn down on the thread that created it.
+        // resource is torn down on the thread that created it. This round's
+        // own list goes first, or it would hold the last reference.
+        l_writers.clear();
         QList<std::shared_ptr<ILogWriter>> l_disposal;
         {
             QMutexLocker l_lock(&m_mutex);
             l_disposal.swap(m_pending_disposal);
+            m_disposing = !l_disposal.isEmpty();
         }
-        l_disposal.clear();
+        if (!l_disposal.isEmpty()) {
+            l_disposal.clear();
+            QMutexLocker l_lock(&m_mutex);
+            m_disposing = false;
+            m_disposed.wakeAll();
+        }
     }
 
     QQueue<LogEvent> l_remaining;

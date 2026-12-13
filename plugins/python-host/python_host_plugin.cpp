@@ -1515,9 +1515,18 @@ static PyModuleDef s_akashi_module = {
     PyModuleDef_HEAD_INIT, "akashi", "The akashi scripting surface.", -1,
     s_akashi_methods, nullptr, nullptr, nullptr, nullptr};
 
-static PyObject *pyInitAkashiModule()
+// Puts the akashi module where "import akashi" finds it. Not through
+// PyImport_AppendInittab: Python keeps that table after it shuts down, and
+// the entry would point into this library once it is unloaded.
+static bool addAkashiModule()
 {
-    return PyModule_Create(&s_akashi_module);
+    PyObject *l_module = PyModule_Create(&s_akashi_module);
+    if (!l_module) {
+        return false;
+    }
+    const bool l_added = PyDict_SetItemString(PyImport_GetModuleDict(), "akashi", l_module) == 0;
+    Py_DECREF(l_module);
+    return l_added;
 }
 
 // The akashi.script-host.python service: one namespace per Python plugin
@@ -1644,13 +1653,20 @@ bool PythonHostPlugin::load(akashi::ServiceRegistry &services)
     s_ffi = l_ffi_service->table();
 
     if (!Py_IsInitialized()) {
-        PyImport_AppendInittab("akashi", pyInitAkashiModule);
         Py_Initialize();
+        if (!addAkashiModule()) {
+            PyErr_Print();
+            qCWarning(akashiScripting) << "python-host: could not create the akashi module";
+            Py_FinalizeEx();
+            s_ffi = nullptr;
+            return false;
+        }
     }
 
     m_host = std::make_shared<PythonScriptHost>();
     if (!services.registerService(m_host, id())) {
         qCWarning(akashiScripting) << "python-host: service id already taken";
+        Py_FinalizeEx();
         s_ffi = nullptr;
         return false;
     }

@@ -751,10 +751,8 @@ ClientSession::ClientSession(ServerContext *f_server, akashi::ITransport *f_tran
 
     if (m_server) {
         packets = m_server->packets();
-        if (packets) {
-            // Picked again with the real profile once the client identifies.
-            codecs = packets->codecs().resolve(m_profile);
-        }
+        // Picked again with the real profile once the client identifies.
+        pickCodecs();
     }
 }
 
@@ -801,6 +799,11 @@ void ClientSession::identify(const akashi::ClientProfile &f_profile)
     m_profile = f_profile;
     m_profile.features.unite(l_announced);
     advanceStage(SessionStage::Identified);
+    pickCodecs();
+}
+
+void ClientSession::pickCodecs()
+{
     if (packets) {
         codecs = packets->codecs().resolve(m_profile);
     }

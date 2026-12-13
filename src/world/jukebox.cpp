@@ -313,10 +313,18 @@ int Jukebox::pendingCount() const
     return m_policy->pendingCount();
 }
 
-void Jukebox::setPolicy(std::unique_ptr<JukeboxPolicy> f_policy)
+void Jukebox::setPolicy(std::unique_ptr<JukeboxPolicy> f_policy, const QString &f_owner_id)
 {
     if (f_policy) {
         m_policy = std::move(f_policy);
+        m_policy_owner = f_owner_id;
+    }
+}
+
+void Jukebox::dropPolicyOf(const QString &f_owner_id)
+{
+    if (!f_owner_id.isEmpty() && m_policy_owner == f_owner_id) {
+        setPolicy(std::make_unique<QueuePolicy>());
     }
 }
 

@@ -2,7 +2,7 @@
 
 #include <QMetaObject>
 
-#include <iostream>
+#include <cstdio>
 #include <string>
 #include <thread>
 
@@ -30,6 +30,34 @@ bool stdinIsTerminal()
 #else
     return isatty(fileno(stdin)) != 0;
 #endif
+}
+
+// The stream the line reader owns from here on. On Windows, anything that
+// as much as looks at a pipe waits while another thread reads from it, and
+// Python looks at stdin whenever it starts - reloading the Python host would
+// freeze the server. So the reader takes the real stdin along and leaves an
+// empty one behind.
+std::FILE *takeStdin()
+{
+#ifdef Q_OS_WIN
+    const int l_copy = _dup(_fileno(stdin));
+    std::FILE *l_stream = l_copy >= 0 ? _fdopen(l_copy, "r") : nullptr;
+    if (l_stream && std::freopen("NUL", "r", stdin)) {
+        return l_stream;
+    }
+#endif
+    return stdin;
+}
+
+// One line without its line break; false once the stream ends.
+bool readLine(std::FILE *f_stream, std::string &f_line)
+{
+    f_line.clear();
+    int l_byte = 0;
+    while ((l_byte = std::fgetc(f_stream)) != EOF && l_byte != '\n') {
+        f_line += char(l_byte);
+    }
+    return l_byte != EOF || !f_line.empty();
 }
 
 } // namespace
@@ -64,11 +92,12 @@ void ConsoleInput::start()
 void ConsoleInput::startLineReader()
 {
     auto l_alive = m_alive;
-    // Detached on purpose: getline blocks with no portable way to interrupt
+    std::FILE *l_stream = takeStdin();
+    // Detached on purpose: reading blocks with no portable way to interrupt
     // it, so the thread simply runs until stdin closes or the process ends.
-    std::thread([this, l_alive] {
+    std::thread([this, l_alive, l_stream] {
         std::string l_line;
-        while (std::getline(std::cin, l_line)) {
+        while (readLine(l_stream, l_line)) {
             const QString l_text = QString::fromStdString(l_line).trimmed();
             if (!*l_alive) {
                 return;

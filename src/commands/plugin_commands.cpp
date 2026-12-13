@@ -104,7 +104,9 @@ static void reloadSubcommand(CommandContext &f_ctx)
         f_ctx.reply(QStringLiteral("Plugin reloaded: ") + l_id + (l_info ? QStringLiteral(" v") + l_info->version.toString() : QString()));
     }
     else {
-        f_ctx.reply(QStringLiteral("Failed to reload plugin: ") + l_id);
+        const auto l_info = l_mgr->pluginInfo(l_id);
+        const bool l_kept = l_info && l_info->state == PluginInfo::State::Started;
+        f_ctx.reply(QStringLiteral("Failed to reload plugin: ") + l_id + (l_kept ? QStringLiteral(". Still running v") + l_info->version.toString() + QStringLiteral("; the server log says why.") : QStringLiteral(". It is not running; the server log says why.")));
     }
 }
 

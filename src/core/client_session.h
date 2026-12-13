@@ -108,9 +108,10 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public IPacketContext
     QString session_ipid;
 
     // The server's packet pipeline and the codecs picked for this client,
-    // refreshed when it identifies.
+    // refreshed when it identifies and when a plugin's codecs come or go.
     std::shared_ptr<PacketService> packets;
     ResolvedCodecs codecs;
+    void pickCodecs();
 
     // Authentication.
     bool authenticated = false;

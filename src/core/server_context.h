@@ -657,6 +657,8 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * actions. Runs before the plugin's library leaves memory.
      */
     void onPluginAboutToUnload(const QString &f_plugin_id);
+    void onPluginRegistrationsRemoved();
+    void refreshSessionCodecs();
 
     /**
      * @brief Handles a new connection.

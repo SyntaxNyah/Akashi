@@ -128,9 +128,16 @@ bool ModbotPlugin::load(akashi::ServiceRegistry &services)
     // The incident store is the bot's own file; the worker opens its own
     // connection to it, since a Qt SQL connection must stay on one thread.
     const QSqlDatabase l_database = l_databases->pluginDatabase(id());
-    qRegisterMetaType<Verdict>();
     m_worker = std::make_unique<akashi::modbot::Worker>(m_rules_config, l_database.databaseName());
-    connect(m_worker.get(), &akashi::modbot::Worker::verdictReady, this, &ModbotPlugin::onVerdict);
+    // Hops to the main thread inside a lambda, not as a queued signal: that
+    // would register Verdict with Qt, which then points into this library
+    // for good and keeps it from being unloaded.
+    connect(
+        m_worker.get(), &akashi::modbot::Worker::verdictReady, this, [this](const Verdict &f_verdict) {
+            QMetaObject::invokeMethod(
+                this, [this, f_verdict] { onVerdict(f_verdict); }, Qt::QueuedConnection);
+        },
+        Qt::DirectConnection);
     m_worker->start();
 
     qCInfo(akashiPlugins) << "modbot: watching with" << m_rules_config.screen_patterns.size()
