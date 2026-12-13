@@ -97,6 +97,9 @@
 // The most bytes one text from a client may have.
 static const quint64 MAX_TEXT_BYTES = 30720;
 
+// Long enough for somebody to finish typing a command with a player's ID.
+static const int FREED_ID_REST_MS = 10000;
+
 // What the text log writes in each logging mode. Anything else, like "modcall"
 // or a plugin's mode, leaves it to write reports only.
 static akashi::TextLogWriter::Mode textLogMode(const QString &f_logging_mode)
@@ -854,6 +857,7 @@ ExitCode ServerContext::startListening()
     connect(m_config_store, &akashi::ConfigStore::configReloaded, this, &ServerContext::publishConfigReloaded);
 
     m_player_directory.setCapacity(m_server_settings->max_players());
+    m_player_directory.setIdRest(FREED_ID_REST_MS);
     applyIdAssignment();
     connect(m_server_settings->id_assignment.notifier(), &akashi::SettingNotifier::changed, this, &ServerContext::applyIdAssignment);
 

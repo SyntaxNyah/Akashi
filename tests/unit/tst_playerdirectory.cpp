@@ -23,6 +23,7 @@ class tst_PlayerDirectory : public QObject
     void handsOutLowestIdsFirst();
     void reusesAReturnedIdFirst();
     void lowestModePicksTheLowestFreeId();
+    void aFreedIdRestsForAWhile();
     void refusesWhenFull();
     void looksUpClientsNullSafely();
     void removingAClientFreesItsId();
@@ -96,6 +97,33 @@ void tst_PlayerDirectory::lowestModePicksTheLowestFreeId()
     l_directory.returnId(0);
     l_directory.setIdAssignment(PlayerDirectory::IdAssignment::LastFreed);
     QCOMPARE(l_directory.takeId(), 0);
+}
+
+void tst_PlayerDirectory::aFreedIdRestsForAWhile()
+{
+    PlayerDirectory l_directory;
+    l_directory.setCapacity(3);
+    l_directory.setIdRest(200);
+    akashi::ClientSession *l_first = makeClient(l_directory.takeId());
+    l_directory.addClient(0, l_first);
+
+    l_directory.removeClient(0);
+    QCOMPARE(l_directory.takeId(), 1);
+    QVERIFY(!l_directory.isFull());
+    QTest::qWait(300);
+    QCOMPARE(l_directory.takeId(), 0);
+
+    // With nothing else left it goes out early.
+    akashi::ClientSession *l_second = makeClient(2);
+    l_directory.setCapacity(1);
+    l_directory.addClient(l_directory.takeId(), l_second);
+    l_directory.removeClient(0);
+    QVERIFY(!l_directory.isFull());
+    QCOMPARE(l_directory.takeId(), 0);
+    QCOMPARE(l_directory.takeId(), -1);
+
+    delete l_first;
+    delete l_second;
 }
 
 void tst_PlayerDirectory::refusesWhenFull()

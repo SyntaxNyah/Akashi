@@ -27,7 +27,7 @@ void PlayerDirectory::setCapacity(int f_capacity)
 
 bool PlayerDirectory::isFull() const
 {
-    return m_free_ids.isEmpty();
+    return m_free_ids.isEmpty() && m_resting_ids.isEmpty();
 }
 
 void PlayerDirectory::setIdAssignment(IdAssignment f_assignment)
@@ -37,8 +37,31 @@ void PlayerDirectory::setIdAssignment(IdAssignment f_assignment)
                          : &PlayerDirectory::takeLastFreedId;
 }
 
+void PlayerDirectory::setIdRest(int f_milliseconds)
+{
+    m_id_rest_ms = f_milliseconds;
+}
+
+void PlayerDirectory::freeId(int f_id)
+{
+    if (m_id_rest_ms > 0) {
+        m_resting_ids.append({f_id, QDeadlineTimer(m_id_rest_ms)});
+    }
+    else {
+        m_free_ids.append(f_id);
+    }
+}
+
+void PlayerDirectory::endIdRests()
+{
+    while (!m_resting_ids.isEmpty() && (m_free_ids.isEmpty() || m_resting_ids.constFirst().until.hasExpired())) {
+        m_free_ids.append(m_resting_ids.takeFirst().id);
+    }
+}
+
 int PlayerDirectory::takeId()
 {
+    endIdRests();
     if (m_free_ids.isEmpty()) {
         return -1;
     }
@@ -76,7 +99,7 @@ void PlayerDirectory::removeClient(int f_id)
         return;
     }
     m_clients.removeAll(l_client);
-    m_free_ids.append(f_id);
+    freeId(f_id);
     const auto l_it = m_ip_counts.find(ipKey(l_client->remoteIp()));
     if (l_it != m_ip_counts.end() && --l_it.value() <= 0) {
         m_ip_counts.erase(l_it);
@@ -119,6 +142,7 @@ void PlayerDirectory::clear()
     m_clients.clear();
     m_clients_by_id.clear();
     m_free_ids.clear();
+    m_resting_ids.clear();
     m_ip_counts.clear();
 }
 

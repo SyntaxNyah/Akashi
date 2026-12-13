@@ -7,6 +7,7 @@
 #include "akashi/service.h"
 #include "akashi_core_export.h"
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QHostAddress>
 #include <QString>
@@ -51,6 +52,11 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     // Prepares f_capacity connection slots, with IDs 0 to f_capacity - 1.
     void setCapacity(int f_capacity);
 
+    // How long a freed ID is not given out again, so that a command typed for
+    // the person who just left does not hit a newcomer. When nothing else is
+    // left, the one that was freed first goes out early.
+    void setIdRest(int f_milliseconds);
+
     // True when no free ID is left.
     bool isFull() const;
 
@@ -89,12 +95,21 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     void clear();
 
   private:
+    void freeId(int f_id);
+    void endIdRests();
     int takeLastFreedId();
     int takeLowestId();
 
     QVector<akashi::ClientSession *> m_clients;
     QHash<int, akashi::ClientSession *> m_clients_by_id;
-    QVector<int> m_free_ids;         // most recently freed at the back
+    QVector<int> m_free_ids; // most recently freed at the back
+    struct RestingId
+    {
+        int id;
+        QDeadlineTimer until;
+    };
+    QList<RestingId> m_resting_ids; // freed first at the front
+    int m_id_rest_ms = 0;
     QHash<QString, int> m_ip_counts; // live per-IP connection tally
 
     // The selected pick function; setIdAssignment replaces it.
