@@ -55,7 +55,7 @@ void ServerPublisher::publishServer()
         if (m_settings->secure_port() != -1) {
             serverinfo["wss_port"] = m_settings->secure_port();
         }
-        serverinfo["port"] = 27106;
+        serverinfo["port"] = m_port;
         serverinfo["ws_port"] = m_settings->cloudflare_enabled() ? WS_REVERSE_PROXY : m_port;
         serverinfo["players"] = *m_players;
         serverinfo["name"] = m_settings->server_name();
