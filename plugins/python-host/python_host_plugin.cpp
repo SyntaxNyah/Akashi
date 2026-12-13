@@ -13,17 +13,20 @@
 #include <Python.h>
 #endif
 
-#include "akashi/logging_categories.h"
 #include "akashi/script_functions.h"
+#include "akashi/server_script_functions.h"
 #include "python_host_plugin.h"
 
 #include <QByteArray>
 #include <QFile>
+#include <QLoggingCategory>
 
 #include <unordered_map>
 #include <vector>
 
-class PythonPlugin;
+static Q_LOGGING_CATEGORY(pythonHost, "akashi.scripting")
+
+    class PythonPlugin;
 
 // A Python callable the server can call later. It belongs to its plugin.
 struct PythonHandler
@@ -370,7 +373,7 @@ bool PythonPlugin::run(const QString &f_path)
 {
     QFile l_file(f_path);
     if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCWarning(akashiScripting).noquote() << "Could not open" << f_path;
+        qCWarning(pythonHost).noquote() << "Could not open" << f_path;
         return false;
     }
     const QByteArray l_source = l_file.readAll();
@@ -388,7 +391,7 @@ bool PythonPlugin::run(const QString &f_path)
     }
     if (!l_result) {
         PyErr_Print();
-        qCWarning(akashiScripting).noquote() << "Error in" << f_path;
+        qCWarning(pythonHost).noquote() << "Error in" << f_path;
         return false;
     }
     Py_DECREF(l_result);
@@ -455,7 +458,7 @@ std::unique_ptr<akashi::ScriptHost> PythonHostPlugin::createScriptHost(akashi::P
     Py_Initialize();
     if (!addModule()) {
         PyErr_Print();
-        qCWarning(akashiScripting) << "Could not create the akashi module for Python";
+        qCWarning(pythonHost) << "Could not create the akashi module for Python";
         Py_FinalizeEx();
         return nullptr;
     }

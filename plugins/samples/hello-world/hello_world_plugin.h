@@ -12,5 +12,5 @@ class HelloWorldPlugin : public QObject, public akashi::Plugin
     bool start(akashi::PluginContext &f_context) override;
 
   private:
-    static void cmdHello(akashi::CommandContext &f_context);
+    static void cmdHello(akashi::CommandCall &f_context);
 };

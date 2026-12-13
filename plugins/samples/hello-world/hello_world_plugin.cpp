@@ -11,7 +11,7 @@ bool HelloWorldPlugin::start(akashi::PluginContext &f_context)
     return f_context.addCommand(l_spec, &HelloWorldPlugin::cmdHello);
 }
 
-void HelloWorldPlugin::cmdHello(akashi::CommandContext &f_context)
+void HelloWorldPlugin::cmdHello(akashi::CommandCall &f_context)
 {
     f_context.reply("Hello from the plugin system, " + f_context.text("name") + "!");
 }

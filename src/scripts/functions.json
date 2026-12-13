@@ -1,0 +1,118 @@
+{
+    "about": "The functions a script can call in every program. generate.py reads this and the list of one program; plugins/README.md says what the fields mean.",
+    "header": "api/akashi/script_functions.h",
+    "include": "akashi/script_types.h",
+    "export": "AKASHI_LIBRARY_EXPORT",
+    "handlers": {"command_handler": ["AkashiCommandHandler", "handleCommand"]},
+    "groups": [
+        {
+            "title": "Commands",
+            "functions": [
+                {
+                    "name": "register_command", "uses": "commands", "returns": "bool",
+                    "fails": "the name is taken or invalid",
+                    "about": "Adds a chat command. The handler gets the command context and the list of arguments.",
+                    "params": [
+                        {"name": "name", "type": "text"},
+                        {"name": "usage", "type": "text"},
+                        {"name": "description", "type": "text"},
+                        {"name": "handler", "type": "command_handler"},
+                        {"name": "permission", "type": "text", "default": ""},
+                        {"name": "min_args", "type": "int", "default": 0}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Log",
+            "functions": [
+                {
+                    "name": "log", "returns": "nothing",
+                    "about": "Writes one line to the program's own output.",
+                    "params": [
+                        {"name": "text", "type": "text"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Settings",
+            "functions": [
+                {
+                    "name": "config_declare", "returns": "bool",
+                    "about": "Declares a setting in the plugin's settings file. The type is string, int, bool or double.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "type", "type": "text"},
+                        {"name": "default_value", "type": "text", "default": ""},
+                        {"name": "description", "type": "text", "default": ""}
+                    ]
+                },
+                {
+                    "name": "config_get", "returns": "text",
+                    "about": "Reads a setting as text. The fallback is for a setting that is neither declared nor in the file.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "fallback", "type": "text", "default": ""}
+                    ]
+                },
+                {
+                    "name": "config_set", "returns": "bool",
+                    "about": "Changes a setting and saves it.",
+                    "params": [
+                        {"name": "key", "type": "text"},
+                        {"name": "value", "type": "text"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Files",
+            "functions": [
+                {
+                    "name": "fs_read", "returns": "bytes",
+                    "about": "Reads a file from the plugin's own folder; empty when there is none.",
+                    "params": [
+                        {"name": "path", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "fs_write", "returns": "bool",
+                    "about": "Writes a file in the plugin's own folder.",
+                    "params": [
+                        {"name": "path", "type": "text"},
+                        {"name": "data", "type": "bytes"}
+                    ]
+                },
+                {
+                    "name": "fs_exists", "returns": "bool",
+                    "about": "Tells whether a file exists in the plugin's own folder.",
+                    "params": [
+                        {"name": "path", "type": "text"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Inside a command handler",
+            "about": "These take the context the command handler got, and only work until that handler returns.",
+            "context": "command",
+            "functions": [
+                {
+                    "name": "reply", "returns": "nothing",
+                    "about": "Answers whoever ran the command.",
+                    "params": [
+                        {"name": "text", "type": "text"}
+                    ]
+                },
+                {
+                    "name": "can_perform", "returns": "bool",
+                    "about": "Whether whoever ran the command has a permission.",
+                    "params": [
+                        {"name": "permission", "type": "text"}
+                    ]
+                }
+            ]
+        }
+    ]
+}

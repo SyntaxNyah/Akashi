@@ -1,11 +1,12 @@
 #include "lua_host_plugin.h"
 
-#include "akashi/logging_categories.h"
 #include "akashi/script_functions.h"
+#include "akashi/server_script_functions.h"
 
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QLoggingCategory>
 
 #include <unordered_map>
 #include <vector>
@@ -17,8 +18,10 @@ extern "C"
 #include "lua/lualib.h"
 }
 
-// A Lua function the server can call later. It belongs to its plugin.
-struct LuaHandler
+static Q_LOGGING_CATEGORY(luaHost, "akashi.scripting")
+
+    // A Lua function the server can call later. It belongs to its plugin.
+    struct LuaHandler
 {
     lua_State *state = nullptr;
     int function_ref = LUA_NOREF;
@@ -147,7 +150,7 @@ static bool callLua(lua_State *L, int f_argument_count, int f_result_count, cons
         return true;
     }
     const char *l_error = lua_tostring(L, -1);
-    qCWarning(akashiScripting).noquote() << "Error in a Lua" << f_what << "-" << (l_error ? l_error : "unknown");
+    qCWarning(luaHost).noquote() << "Error in a Lua" << f_what << "-" << (l_error ? l_error : "unknown");
     lua_pop(L, 1);
     return false;
 }
@@ -311,7 +314,7 @@ bool LuaPlugin::run(const QString &f_path)
     if (luaL_dofile(m_state, QFile::encodeName(f_path).constData()) == LUA_OK) {
         return true;
     }
-    qCWarning(akashiScripting).noquote() << "Error in" << f_path << "-" << lua_tostring(m_state, -1);
+    qCWarning(luaHost).noquote() << "Error in" << f_path << "-" << lua_tostring(m_state, -1);
     return false;
 }
 

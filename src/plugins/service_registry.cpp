@@ -3,8 +3,8 @@
 #include "shared/owned_registry.h"
 #include "shared/thread_assert.h"
 
-#include <QLoggingCategory>
 #include <QDebug>
+#include <QLoggingCategory>
 
 Q_DECLARE_LOGGING_CATEGORY(pluginsLibrary)
 

@@ -11,9 +11,9 @@
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
-#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "packets/packet_service.h"
+#include "plugins/service_registry.h"
 #include "shared/convert.h"
 #include "shared/files.h"
 #include "world/area.h"
@@ -93,7 +93,7 @@ bool ServerPluginContext::addCommandShadow(const QString &f_command, int f_prior
 }
 
 bool ServerPluginContext::addTextFilter(const QString &f_id, int f_order, TextFilterFn f_filter, bool f_always_active,
-                                  const QSet<TextChannel> &f_channels)
+                                        const QSet<TextChannel> &f_channels)
 {
     if (!f_filter) {
         return false;
@@ -105,7 +105,7 @@ bool ServerPluginContext::addTextFilter(const QString &f_id, int f_order, TextFi
 }
 
 bool ServerPluginContext::addTextFilter(const QString &f_id, int f_order, ContextTextFilterFn f_filter, bool f_always_active,
-                                  const QSet<TextChannel> &f_channels)
+                                        const QSet<TextChannel> &f_channels)
 {
     if (!allows(QStringLiteral("text-filters"), QStringLiteral("add the text filter ") + f_id)) {
         return false;
@@ -128,7 +128,7 @@ bool ServerPluginContext::addPermission(const PermissionInfo &f_permission)
 }
 
 bool ServerPluginContext::addGrantSource(const QString &f_id, const QString &f_because, GrantSource f_source,
-                                   const QSet<QString> &f_permissions)
+                                         const QSet<QString> &f_permissions)
 {
     if (!allows(QStringLiteral("permissions"), QStringLiteral("grant permissions through ") + f_id)) {
         return false;
@@ -256,7 +256,7 @@ static QString jobId(const QString &f_plugin_id, const QString &f_id)
 }
 
 bool ServerPluginContext::addJob(const QString &f_id, const Schedule &f_schedule, std::function<void()> f_action,
-                           const std::function<bool()> &f_postpone)
+                                 const std::function<bool()> &f_postpone)
 {
     if (!allows(QStringLiteral("scheduler"), QStringLiteral("schedule ") + f_id)) {
         return false;

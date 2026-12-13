@@ -3,6 +3,7 @@
 #include "akashi/script_host_plugin.h"
 
 #include <QLoggingCategory>
+
 #include <utility>
 
 Q_DECLARE_LOGGING_CATEGORY(pluginsLibrary)

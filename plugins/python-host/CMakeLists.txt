@@ -8,7 +8,7 @@ if(NOT TARGET akashi::akashi_pluginapi)
     set(CMAKE_AUTOMOC ON)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
     qt_standard_project_setup()
-    find_package(Python3 REQUIRED COMPONENTS Development)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
     find_package(akashi CONFIG REQUIRED)
 endif()
 

@@ -9,17 +9,18 @@ plugin declares and what the server does with it.
 
 ## Kinds of plugins
 
-A native plugin implements one of these, all in `src/include/akashi/`. The
-last three go straight to the part of the server that uses them.
+A native plugin implements one of these. The last three go straight to the
+part of the server that uses them.
 
 | Class | What it is for |
 | --- | --- |
-| `Plugin` | Anything: `start()` gets a `PluginContext` to add commands, filters, events and more |
+| `ServerPlugin` | Anything: `start()` gets a `ServerPluginContext` to add commands, filters, events and more |
+| `Plugin` | A plugin that only needs commands, settings, files, services and the log. It gets a `PluginContext`, and can be built for any program that uses `src/plugins` |
 | `AuthenticatorPlugin` | A way to log in, used when the `auth` option names it |
 | `LogWriterPlugin` | A place to keep the log, used when the `logging` option names its mode |
 | `ScriptHostPlugin` | A language for script plugins |
 
-Whatever a plugin adds through its `PluginContext` is removed when it stops.
+Whatever a plugin adds through its context is removed when it stops.
 Its library is then unloaded, so a new version can be put in place and
 started with `/plugin reload <id>` while the server runs.
 
@@ -40,7 +41,7 @@ In `plugin.json`, or for a script in the header at the top of the file:
 `uses` can hold `all-databases`, `commands`, `console`, `discord`,
 `internals`, `log`, `moderation`, `network`, `packets`, `permissions`,
 `players`, `rules`, `scheduler`, `text-filters` and `world`.
-`plugin_context.h` shows what belongs to each. Its own settings, files and
+`server_plugin_context.h` and `plugin_context.h` show what belongs to each. Its own settings, files and
 database are always open to a plugin.
 
 These limits keep a plugin to what its author and the server owner agreed
@@ -81,8 +82,8 @@ when both were built from the same headers. Set
 `AKASHI_NO_INTERNALS_WARNING` to hide the warning.
 
 Without it, a plugin has to be rebuilt only when `AKASHI_SDK_VERSION` in
-`sdk_version.h` goes up. Raise it with every change to `src/include/akashi/`
-that a built plugin would notice.
+`sdk_version.h` goes up. Raise it with every change to the headers in
+`akashi/` that a built plugin would notice.
 
 ## Scripts
 
@@ -91,10 +92,12 @@ Script plugins go to `plugins/lua` and `plugins/python` next to the server.
 call. Commands act for the player who uses them: a script can only mute
 or move somebody when that player could do it themselves.
 
-To add a function, describe it in `tools/script-functions/functions.json`,
-run `python tools/script-functions/generate.py`, and write it in
-`src/core/script_functions.cpp`. The C header, the Lua and Python wrappers
-and the reference page are made from that file. Its fields:
+To add a function, describe it in `src/core/server_script_functions.json`,
+run `python src/scripts/generate.py src/core/server_script_functions.json`,
+and write it in `src/core/server_script_functions.cpp`. One that would make
+sense in any program with plugins goes into `src/scripts/functions.json` and
+`src/scripts/script_functions.cpp` instead. The C headers, the Lua and Python
+wrappers and the reference page are made from those two lists. Their fields:
 
 | Field | Meaning |
 | --- | --- |

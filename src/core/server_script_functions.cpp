@@ -1,12 +1,13 @@
 // AI-generated: written by Claude.
-#include "akashi/script_functions.h"
+#include "akashi/server_script_functions.h"
 
 #include "akashi/command_context.h"
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "akashi/server_plugin_context.h"
 #include "akashi/sanctions.h"
+#include "akashi/server_plugin_context.h"
 #include "core/server_context.h"
+#include "scripts/script_text.h"
 
 #include <QHash>
 #include <QSqlError>
@@ -14,9 +15,8 @@
 #include <QSqlRecord>
 
 #include <utility>
-#include <vector>
 
-// The C functions of script_functions.h. Each one only translates between C
+// The C functions of server_script_functions.h. Each one only translates between C
 // and ServerPluginContext or CommandContext, which hold all the checks.
 
 struct AkashiFilterResult
@@ -35,7 +35,10 @@ struct AkashiPacketResult
 };
 
 using akashi::CommandContext;
+using akashi::CTexts;
+using akashi::giveText;
 using akashi::ServerPluginContext;
+using akashi::toString;
 
 static ServerPluginContext *pluginOf(AkashiPlugin *f_plugin)
 {
@@ -45,58 +48,8 @@ static ServerPluginContext *pluginOf(AkashiPlugin *f_plugin)
 
 static CommandContext *commandOf(AkashiCommandContext *f_context)
 {
-    return reinterpret_cast<CommandContext *>(f_context);
+    return static_cast<CommandContext *>(reinterpret_cast<akashi::CommandCall *>(f_context));
 }
-
-static QString toString(const char *f_text, size_t f_length)
-{
-    return f_text ? QString::fromUtf8(f_text, qsizetype(f_length)) : QString();
-}
-
-// Returned text stays in here until the next call.
-static const char *giveBytes(const QByteArray &f_bytes, size_t *f_out_length)
-{
-    static QByteArray s_last;
-    s_last = f_bytes;
-    if (f_out_length) {
-        *f_out_length = size_t(s_last.size());
-    }
-    return s_last.constData();
-}
-
-static const char *giveText(const QString &f_text, size_t *f_out_length)
-{
-    return giveBytes(f_text.toUtf8(), f_out_length);
-}
-
-namespace {
-
-// Text as C arrays, alive as long as this object.
-class CTexts
-{
-  public:
-    explicit CTexts(const QStringList &f_texts)
-    {
-        for (const QString &l_text : f_texts) {
-            m_texts.push_back(l_text.toUtf8());
-        }
-        for (const QByteArray &l_text : m_texts) {
-            m_pointers.push_back(l_text.constData());
-            m_lengths.push_back(size_t(l_text.size()));
-        }
-    }
-
-    int count() const { return int(m_pointers.size()); }
-    const char *const *texts() const { return m_pointers.data(); }
-    const size_t *lengths() const { return m_lengths.data(); }
-
-  private:
-    std::vector<QByteArray> m_texts;
-    std::vector<const char *> m_pointers;
-    std::vector<size_t> m_lengths;
-};
-
-} // namespace
 
 static QStringList valuesAsText(const QVariantMap &f_map)
 {
@@ -134,31 +87,6 @@ void akashi_packet_set_fields(AkashiPacketResult *f_result, int f_field_count,
 }
 
 // --- Adding to the server ---
-
-int akashi_register_command(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length,
-                            const char *f_usage, size_t f_usage_length,
-                            const char *f_description, size_t f_description_length,
-                            AkashiCommandHandler f_handler, void *f_handler_data,
-                            const char *f_permission, size_t f_permission_length, int f_min_args)
-{
-    akashi::CommandSpec l_spec;
-    l_spec.name = toString(f_name, f_name_length);
-    l_spec.usage = toString(f_usage, f_usage_length);
-    l_spec.description = toString(f_description, f_description_length);
-    l_spec.min_args = f_min_args;
-    const QString l_permission = toString(f_permission, f_permission_length);
-    if (!l_permission.isEmpty()) {
-        l_spec.permissions = {l_permission};
-    }
-    if (l_spec.name.isEmpty() || !f_handler) {
-        return 0;
-    }
-    return pluginOf(f_plugin)->addCommand(l_spec, [f_handler, f_handler_data](CommandContext &f_context) {
-        const CTexts l_arguments(f_context.arguments());
-        f_handler(f_handler_data, reinterpret_cast<AkashiCommandContext *>(&f_context),
-                  l_arguments.count(), l_arguments.texts());
-    });
-}
 
 int akashi_register_text_filter(AkashiPlugin *f_plugin, const char *f_id, size_t f_id_length,
                                 int f_order, int f_always_active,
@@ -333,71 +261,11 @@ int akashi_revoke(AkashiPlugin *f_plugin, const char *f_permission, size_t f_per
     return l_audience && pluginOf(f_plugin)->removeGrant(toString(f_permission, f_permission_length), *l_audience);
 }
 
-// --- Log and console ---
-
-void akashi_log(AkashiPlugin *, const char *f_text, size_t f_text_length)
-{
-    qCInfo(akashiScripting).noquote() << toString(f_text, f_text_length);
-}
+// --- Console ---
 
 void akashi_console_print(AkashiPlugin *f_plugin, const char *f_text, size_t f_text_length)
 {
     pluginOf(f_plugin)->printToConsole(toString(f_text, f_text_length));
-}
-
-// --- Settings ---
-
-int akashi_config_declare(AkashiPlugin *f_plugin, const char *f_key, size_t f_key_length,
-                          const char *f_type, size_t f_type_length,
-                          const char *f_default_value, size_t f_default_value_length,
-                          const char *f_description, size_t f_description_length)
-{
-    const QString l_type = toString(f_type, f_type_length).toLower();
-    const QString l_text = toString(f_default_value, f_default_value_length);
-
-    // A setting has the type of its default value.
-    QVariant l_default = l_text;
-    if (l_type == QStringLiteral("int")) {
-        l_default = l_text.toInt();
-    }
-    else if (l_type == QStringLiteral("bool")) {
-        l_default = l_text == QStringLiteral("true") || l_text == QStringLiteral("1");
-    }
-    else if (l_type == QStringLiteral("double")) {
-        l_default = l_text.toDouble();
-    }
-    return pluginOf(f_plugin)->declareSettings({akashi::ConfigEntry(toString(f_key, f_key_length), l_default, toString(f_description, f_description_length))});
-}
-
-const char *akashi_config_get(AkashiPlugin *f_plugin, const char *f_key, size_t f_key_length,
-                              const char *f_fallback, size_t f_fallback_length, size_t *f_out_length)
-{
-    const QVariant l_value = pluginOf(f_plugin)->setting(toString(f_key, f_key_length));
-    return giveText(l_value.isValid() ? l_value.toString() : toString(f_fallback, f_fallback_length), f_out_length);
-}
-
-int akashi_config_set(AkashiPlugin *f_plugin, const char *f_key, size_t f_key_length,
-                      const char *f_value, size_t f_value_length)
-{
-    return pluginOf(f_plugin)->setSetting(toString(f_key, f_key_length), toString(f_value, f_value_length));
-}
-
-// --- Files ---
-
-const char *akashi_fs_read(AkashiPlugin *f_plugin, const char *f_path, size_t f_path_length, size_t *f_out_length)
-{
-    return giveBytes(pluginOf(f_plugin)->readFile(toString(f_path, f_path_length)), f_out_length);
-}
-
-int akashi_fs_write(AkashiPlugin *f_plugin, const char *f_path, size_t f_path_length,
-                    const char *f_data, size_t f_data_length)
-{
-    return pluginOf(f_plugin)->writeFile(toString(f_path, f_path_length), QByteArray(f_data, qsizetype(f_data_length)));
-}
-
-int akashi_fs_exists(AkashiPlugin *f_plugin, const char *f_path, size_t f_path_length)
-{
-    return pluginOf(f_plugin)->fileExists(toString(f_path, f_path_length));
 }
 
 // --- Database ---
@@ -642,11 +510,6 @@ int akashi_discord_post(AkashiPlugin *f_plugin, const char *f_url, size_t f_url_
 
 // --- Inside a command handler ---
 
-void akashi_reply(AkashiCommandContext *f_context, const char *f_text, size_t f_text_length)
-{
-    commandOf(f_context)->reply(toString(f_text, f_text_length));
-}
-
 void akashi_reply_to_area(AkashiCommandContext *f_context, const char *f_text, size_t f_text_length)
 {
     commandOf(f_context)->replyToArea(toString(f_text, f_text_length));
@@ -680,11 +543,6 @@ const char *akashi_area_name(AkashiCommandContext *f_context, size_t *f_out_leng
 int akashi_is_authenticated(AkashiCommandContext *f_context)
 {
     return commandOf(f_context)->isAuthenticated();
-}
-
-int akashi_can_perform(AkashiCommandContext *f_context, const char *f_permission, size_t f_permission_length)
-{
-    return commandOf(f_context)->canPerform(toString(f_permission, f_permission_length));
 }
 
 int akashi_target_id(AkashiCommandContext *f_context, int f_argument)

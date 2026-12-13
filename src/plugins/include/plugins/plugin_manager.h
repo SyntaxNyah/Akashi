@@ -1,9 +1,9 @@
 #pragma once
 
+#include "akashi/library_export.h"
 #include "akashi/plugin_context.h"
 #include "akashi/plugin_info.h"
 #include "akashi/service.h"
-#include "akashi/library_export.h"
 #include "plugins/script_host_registry.h"
 
 #include <QHash>

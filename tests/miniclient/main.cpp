@@ -2229,7 +2229,7 @@ class ScriptingDance : public QObject
 
         // The host is a dependency: it refuses to unload under a running
         // script plugin, and cascade takes them both.
-        {Step::Command, "/plugin unload akashi.lua-host", "Failed to unload"},
+        {Step::Command, "/plugin unload akashi.lua-host", "was not unloaded"},
         {Step::Command, "/plugin unload akashi.lua-host --cascade", "Plugin unloaded"},
         {Step::Command, "/luahello", "Invalid command"},
         // An unloaded plugin's credit line leaves /about with it.

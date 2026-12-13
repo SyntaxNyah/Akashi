@@ -1,8 +1,8 @@
 #pragma once
 
 #include "akashi/log_writer.h"
-#include "akashi/server_plugin_context.h"
 #include "akashi/sdk_version.h"
+#include "akashi/server_plugin_context.h"
 
 #include <QObject>
 #include <QString>

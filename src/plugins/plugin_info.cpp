@@ -1,12 +1,11 @@
 #include "akashi/plugin_info.h"
 
-
-#include <QLoggingCategory>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLoggingCategory>
 
 Q_DECLARE_LOGGING_CATEGORY(pluginsLibrary)
 

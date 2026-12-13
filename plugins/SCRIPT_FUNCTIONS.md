@@ -1,21 +1,47 @@
 <!-- AI-generated: written by Claude. -->
-<!-- Written by tools/script-functions/generate.py; change functions.json instead. -->
+<!-- Written by src/scripts/generate.py; change the list of functions instead. -->
 
 # Script functions
 
 Lua and Python plugins call these as `akashi.<name>`. A parameter in
 brackets can be left out. "Needs" is what the plugin has to list under
-`uses` in its header; without it the call does nothing and the server log
-says so.
+`uses` in its header; without it the call does nothing and the log says so.
 
 The two languages differ only here: Lua counts command arguments from 1 and
 Python from 0, and `fs_read` gives a string in Lua and `bytes` in Python.
+
+## Commands
+
+| Function | Returns | Needs | |
+| --- | --- | --- | --- |
+| `register_command(name, usage, description, handler, [permission], [min_args])` | bool | commands | Adds a chat command. The handler gets the command context and the list of arguments. An error when the name is taken or invalid. |
+
+## Log
+
+| Function | Returns | Needs | |
+| --- | --- | --- | --- |
+| `log(text)` | nothing |  | Writes one line to the program's own output. |
+
+## Settings
+
+| Function | Returns | Needs | |
+| --- | --- | --- | --- |
+| `config_declare(key, type, [default_value], [description])` | bool |  | Declares a setting in the plugin's settings file. The type is string, int, bool or double. |
+| `config_get(key, [fallback])` | text |  | Reads a setting as text. The fallback is for a setting that is neither declared nor in the file. |
+| `config_set(key, value)` | bool |  | Changes a setting and saves it. |
+
+## Files
+
+| Function | Returns | Needs | |
+| --- | --- | --- | --- |
+| `fs_read(path)` | bytes |  | Reads a file from the plugin's own folder; empty when there is none. |
+| `fs_write(path, data)` | bool |  | Writes a file in the plugin's own folder. |
+| `fs_exists(path)` | bool |  | Tells whether a file exists in the plugin's own folder. |
 
 ## Adding to the server
 
 | Function | Returns | Needs | |
 | --- | --- | --- | --- |
-| `register_command(name, usage, description, handler, [permission], [min_args])` | bool | commands | Adds a chat command. The handler gets the command context and the list of arguments. An error when the name is taken or invalid. |
 | `register_text_filter(id, order, always_active, handler)` | bool | text-filters | Adds a filter for IC messages; a lower order runs earlier. The handler returns the new text, false to drop the message, or nothing to keep it. A filter that is not always active runs only for players with the sanction of the same name. An error when the id is taken or invalid. |
 | `register_rule_action(name, phase, handler)` | bool | rules | Adds an action area rules can name. A "before" action can refuse what is about to happen by returning the reason, or false for a stock one. An error when the name is taken or invalid, or the phase is neither "before" nor "after". |
 | `register_console_action(title, handler)` | bool | console | Adds a task to the server's console menu. |
@@ -36,28 +62,11 @@ Python from 0, and `fs_read` gives a string in Lua and `bytes` in Python.
 | `grant(permission, audience, key)` | bool | permissions | Grants a permission until the plugin stops: to a "person" by IPID, or to a "role" by its id. |
 | `revoke(permission, audience, key)` | bool | permissions | Takes back exactly this grant, if this plugin gave it. |
 
-## Log and console
+## Console
 
 | Function | Returns | Needs | |
 | --- | --- | --- | --- |
-| `log(text)` | nothing |  | Writes one line to the server's own output. |
 | `console_print(text)` | nothing | console | Prints to the operator who started the running console task. |
-
-## Settings
-
-| Function | Returns | Needs | |
-| --- | --- | --- | --- |
-| `config_declare(key, type, [default_value], [description])` | bool |  | Declares a setting in the plugin's settings file. The type is string, int, bool or double. |
-| `config_get(key, [fallback])` | text |  | Reads a setting as text. The fallback is for a setting that is neither declared nor in the file. |
-| `config_set(key, value)` | bool |  | Changes a setting and saves it. |
-
-## Files
-
-| Function | Returns | Needs | |
-| --- | --- | --- | --- |
-| `fs_read(path)` | bytes |  | Reads a file from the plugin's own folder; empty when there is none. |
-| `fs_write(path, data)` | bool |  | Writes a file in the plugin's own folder. |
-| `fs_exists(path)` | bool |  | Tells whether a file exists in the plugin's own folder. |
 
 ## Database
 
@@ -109,6 +118,7 @@ handler returns.
 | Function | Returns | Needs | |
 | --- | --- | --- | --- |
 | `reply(context, text)` | nothing |  | Answers whoever ran the command. |
+| `can_perform(context, permission)` | bool |  | Whether whoever ran the command has a permission. |
 | `reply_to_area(context, text)` | nothing |  | Answers everyone in the area of whoever ran the command. |
 | `client_id(context)` | int |  | The client id of whoever ran the command. |
 | `area_id(context)` | int |  | The area they are in. |
@@ -116,7 +126,6 @@ handler returns.
 | `character(context)` | text |  | Their character. |
 | `area_name(context)` | text |  | The name of the area they are in. |
 | `is_authenticated(context)` | bool |  | Whether they are logged in as a moderator. |
-| `can_perform(context, permission)` | bool |  | Whether they have a permission. |
 | `target_id(context, argument)` | int |  | The client id the given argument names, or -1 after telling them it names nobody. |
 | `target_reply(context, argument, text)` | bool |  | Sends text to the player the argument names. |
 | `target_has_sanction(context, argument, sanction_id)` | bool |  | Whether the player the argument names has a sanction. |

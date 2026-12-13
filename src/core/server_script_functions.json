@@ -1,22 +1,17 @@
 {
-    "about": "Every function a script plugin can call. generate.py turns this into the C header, the Lua and Python wrappers and the reference page. See plugins/README.md for what the fields mean.",
+    "about": "The functions a script can call in this server, besides those in src/scripts/functions.json.",
+    "header": "../include/akashi/server_script_functions.h",
+    "include": "akashi/server_script_types.h",
+    "export": "AKASHI_CORE_EXPORT",
+    "handlers": {"filter_handler": ["AkashiFilterHandler", "handleFilter"], "rule_handler": ["AkashiRuleHandler", "handleRule"], "task_handler": ["AkashiTaskHandler", "handleTask"], "event_handler": ["AkashiEventHandler", "handleEvent"], "packet_handler": ["AkashiPacketHandler", "handlePacket"], "row_handler": ["AkashiRowHandler", "handleRow"], "migration_handler": ["AkashiMigrationHandler", "handleMigration"]},
+    "short_handlers": ["row_handler", "migration_handler"],
+    "lua": "../../plugins/lua-host/lua_functions.inc",
+    "python": "../../plugins/python-host/python_functions.inc",
+    "reference": "../../plugins/SCRIPT_FUNCTIONS.md",
     "groups": [
         {
             "title": "Adding to the server",
             "functions": [
-                {
-                    "name": "register_command", "uses": "commands", "returns": "bool",
-                    "fails": "the name is taken or invalid",
-                    "about": "Adds a chat command. The handler gets the command context and the list of arguments.",
-                    "params": [
-                        {"name": "name", "type": "text"},
-                        {"name": "usage", "type": "text"},
-                        {"name": "description", "type": "text"},
-                        {"name": "handler", "type": "command_handler"},
-                        {"name": "permission", "type": "text", "default": ""},
-                        {"name": "min_args", "type": "int", "default": 0}
-                    ]
-                },
                 {
                     "name": "register_text_filter", "uses": "text-filters", "returns": "bool",
                     "fails": "the id is taken or invalid",
@@ -111,71 +106,14 @@
             ]
         },
         {
-            "title": "Log and console",
+            "title": "Console",
             "functions": [
-                {
-                    "name": "log", "returns": "nothing",
-                    "about": "Writes one line to the server's own output.",
-                    "params": [{"name": "text", "type": "text"}]
-                },
                 {
                     "name": "console_print", "uses": "console", "returns": "nothing",
                     "about": "Prints to the operator who started the running console task.",
-                    "params": [{"name": "text", "type": "text"}]
-                }
-            ]
-        },
-        {
-            "title": "Settings",
-            "functions": [
-                {
-                    "name": "config_declare", "returns": "bool",
-                    "about": "Declares a setting in the plugin's settings file. The type is string, int, bool or double.",
                     "params": [
-                        {"name": "key", "type": "text"},
-                        {"name": "type", "type": "text"},
-                        {"name": "default_value", "type": "text", "default": ""},
-                        {"name": "description", "type": "text", "default": ""}
+                        {"name": "text", "type": "text"}
                     ]
-                },
-                {
-                    "name": "config_get", "returns": "text",
-                    "about": "Reads a setting as text. The fallback is for a setting that is neither declared nor in the file.",
-                    "params": [
-                        {"name": "key", "type": "text"},
-                        {"name": "fallback", "type": "text", "default": ""}
-                    ]
-                },
-                {
-                    "name": "config_set", "returns": "bool",
-                    "about": "Changes a setting and saves it.",
-                    "params": [
-                        {"name": "key", "type": "text"},
-                        {"name": "value", "type": "text"}
-                    ]
-                }
-            ]
-        },
-        {
-            "title": "Files",
-            "functions": [
-                {
-                    "name": "fs_read", "returns": "bytes",
-                    "about": "Reads a file from the plugin's own folder; empty when there is none.",
-                    "params": [{"name": "path", "type": "text"}]
-                },
-                {
-                    "name": "fs_write", "returns": "bool",
-                    "about": "Writes a file in the plugin's own folder.",
-                    "params": [
-                        {"name": "path", "type": "text"},
-                        {"name": "data", "type": "bytes"}
-                    ]
-                },
-                {
-                    "name": "fs_exists", "returns": "bool",
-                    "about": "Tells whether a file exists in the plugin's own folder.",
-                    "params": [{"name": "path", "type": "text"}]
                 }
             ]
         },
@@ -244,12 +182,16 @@
                 {
                     "name": "schedule_cancel", "uses": "scheduler", "returns": "nothing",
                     "about": "Cancels a job of this plugin.",
-                    "params": [{"name": "job_id", "type": "text"}]
+                    "params": [
+                        {"name": "job_id", "type": "text"}
+                    ]
                 },
                 {
                     "name": "schedule_next_run", "uses": "scheduler", "returns": "text",
                     "about": "Tells when a job runs next, as \"yyyy-MM-dd hh:mm\"; empty when it does not.",
-                    "params": [{"name": "job_id", "type": "text"}]
+                    "params": [
+                        {"name": "job_id", "type": "text"}
+                    ]
                 }
             ]
         },
@@ -356,7 +298,9 @@
                 {
                     "name": "discord_post", "uses": "discord", "returns": "bool",
                     "about": "Sends the message to a webhook.",
-                    "params": [{"name": "url", "type": "text"}]
+                    "params": [
+                        {"name": "url", "type": "text"}
+                    ]
                 }
             ]
         },
@@ -366,14 +310,11 @@
             "context": "command",
             "functions": [
                 {
-                    "name": "reply", "returns": "nothing",
-                    "about": "Answers whoever ran the command.",
-                    "params": [{"name": "text", "type": "text"}]
-                },
-                {
                     "name": "reply_to_area", "returns": "nothing",
                     "about": "Answers everyone in the area of whoever ran the command.",
-                    "params": [{"name": "text", "type": "text"}]
+                    "params": [
+                        {"name": "text", "type": "text"}
+                    ]
                 },
                 {
                     "name": "client_id", "returns": "int",
@@ -406,14 +347,11 @@
                     "params": []
                 },
                 {
-                    "name": "can_perform", "returns": "bool",
-                    "about": "Whether they have a permission.",
-                    "params": [{"name": "permission", "type": "text"}]
-                },
-                {
                     "name": "target_id", "returns": "int",
                     "about": "The client id the given argument names, or -1 after telling them it names nobody.",
-                    "params": [{"name": "argument", "type": "argument"}]
+                    "params": [
+                        {"name": "argument", "type": "argument"}
+                    ]
                 },
                 {
                     "name": "target_reply", "returns": "bool",

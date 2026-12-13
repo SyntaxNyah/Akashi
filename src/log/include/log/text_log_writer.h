@@ -1,7 +1,7 @@
 #pragma once
 
-#include "akashi/log_writer.h"
 #include "akashi/library_export.h"
+#include "akashi/log_writer.h"
 
 #include <QList>
 #include <QString>

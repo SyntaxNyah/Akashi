@@ -1,7 +1,7 @@
 #pragma once
 
-#include "akashi/service.h"
 #include "akashi/library_export.h"
+#include "akashi/service.h"
 
 #include <QJsonObject>
 #include <QList>

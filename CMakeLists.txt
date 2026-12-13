@@ -107,7 +107,7 @@ set(AKASHI_SOURCES
   src/core/core_authenticators.cpp
   src/core/core_authenticators.h
   src/include/akashi/authenticator.h
-  src/core/script_functions.cpp
+  src/core/server_script_functions.cpp
   src/core/text_filter_registry.cpp
   src/core/include/core/text_filter_registry.h
   src/core/medieval_parser.cpp
@@ -153,8 +153,8 @@ set(AKASHI_SOURCES
   src/include/akashi/authenticator_plugin.h
   src/include/akashi/log_writer_plugin.h
   src/include/akashi/permission_types.h
-  src/include/akashi/script_functions.h
-  src/include/akashi/script_types.h
+  src/include/akashi/server_script_functions.h
+  src/include/akashi/server_script_types.h
 )
 
 # The SDK headers plus the generated export header.
@@ -166,6 +166,7 @@ target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/api>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
     "$<INSTALL_INTERFACE:include>"
 )
@@ -183,14 +184,18 @@ add_subdirectory(src/settings)
 add_subdirectory(src/log)
 add_subdirectory(src/commands)
 add_subdirectory(src/plugins)
+add_subdirectory(src/scripts)
 # Packed into akashi_core, so plugins can reach them from there.
-foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_commands akashi_plugins)
+foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_commands akashi_plugins akashi_scripts)
   target_compile_definitions(${library} PRIVATE AKASHI_EXPORT_LIBRARIES)
 endforeach()
 add_subdirectory(src/packets)
 add_subdirectory(src/world)
 
 add_library(akashi_core SHARED ${AKASHI_SOURCES})
+# All of the plugin and script library goes in, also what the server itself
+# never calls: plugins do.
+target_sources(akashi_core PRIVATE $<TARGET_OBJECTS:akashi_plugins> $<TARGET_OBJECTS:akashi_scripts>)
 include(GenerateExportHeader)
 generate_export_header(akashi_core BASE_NAME AKASHI_CORE)
 target_compile_definitions(akashi_core PRIVATE AKASHI_EXPORT_LIBRARIES)
@@ -204,6 +209,7 @@ target_include_directories(akashi_core
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
         "$<INSTALL_INTERFACE:include>"
@@ -224,6 +230,7 @@ file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
     src/log/api/*.h src/log/include/*.h
     src/commands/api/*.h src/commands/include/*.h
     src/plugins/api/*.h src/plugins/include/*.h
+    src/scripts/api/*.h src/scripts/include/*.h
     src/world/include/*.h src/shared/api/*.h src/shared/include/*.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
 set(_akashi_header_hashes "")
@@ -262,6 +269,7 @@ target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
     "$<INSTALL_INTERFACE:include/akashi-internals>"
@@ -292,6 +300,7 @@ target_link_libraries(akashi_core
         akashi_log
         akashi_commands
         akashi_plugins
+        akashi_scripts
         akashi_packets
         akashi_world
         ${CMAKE_DL_LIBS}
@@ -349,6 +358,8 @@ install(DIRECTORY src/commands/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/commands/api/ DESTINATION include)
 install(DIRECTORY src/plugins/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/plugins/api/ DESTINATION include)
+install(DIRECTORY src/scripts/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/scripts/api/ DESTINATION include)
 install(DIRECTORY src/shared/api/ DESTINATION include)
 install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/shared/include/ DESTINATION include/akashi-internals)

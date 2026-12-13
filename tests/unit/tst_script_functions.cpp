@@ -1,14 +1,15 @@
 // AI-generated: written by Claude.
-#include "akashi/server_plugin_context.h"
 #include "akashi/sanctions.h"
 #include "akashi/script_functions.h"
+#include "akashi/server_plugin_context.h"
+#include "akashi/server_script_functions.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/exit_code.h"
 #include "core/player_directory.h"
 #include "core/server_context.h"
-#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
+#include "plugins/service_registry.h"
 #include "testtools/fake_connection.h"
 #include "world/rule_registry.h"
 
@@ -58,7 +59,7 @@ class tst_ScriptFunctions : public QObject
 
   private:
     AkashiPlugin *plugin() { return scriptHandle(*m_context); }
-    AkashiCommandContext *command() { return reinterpret_cast<AkashiCommandContext *>(m_command.get()); }
+    AkashiCommandContext *command() { return scriptHandle(*m_command); }
     ClientSession *join();
     // A command somebody runs with their own or the other one's id.
     void runAs(ClientSession *f_invoker, ClientSession *f_target);

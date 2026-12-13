@@ -5,7 +5,6 @@
 #include "plugins/service_registry.h"
 #include "settings/config_store.h"
 
-#include <QLoggingCategory>
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
@@ -14,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLockFile>
+#include <QLoggingCategory>
 #include <QPluginLoader>
 #include <QRegularExpression>
 #include <QTimer>
@@ -459,7 +459,7 @@ void PluginManager::markStarted(PluginEntry &f_entry, qint64 f_boot_ms)
     f_entry.info.error.clear();
     m_start_order.append(f_entry.info.id);
     qCInfo(pluginsLibrary).noquote() << "Started" << f_entry.info.id << "v" + f_entry.info.version.toString()
-                                    << "in" << f_boot_ms << "ms";
+                                     << "in" << f_boot_ms << "ms";
 }
 
 bool PluginManager::markFailed(PluginEntry &f_entry, const QString &f_error)
@@ -654,7 +654,7 @@ bool PluginManager::reloadNative(PluginEntry &f_entry)
     if (!l_updated) {
         const QString l_new_error = m_last_error;
         qCWarning(pluginsLibrary).noquote() << "Plugin" << l_id << "v" + l_new_info.version.toString()
-                                           << "did not start; going back to v" + l_old_info.version.toString();
+                                            << "did not start; going back to v" + l_old_info.version.toString();
         f_entry.info = l_old_info;
         // A copy of the old copy: the stopped library is still in memory
         // for a moment, and its path would hand out that one again.
@@ -840,7 +840,7 @@ void PluginManager::reportBootTimes()
         l_slowest.append(l_booted[i].first + QStringLiteral(" ") + QString::number(l_booted[i].second) + QStringLiteral(" ms"));
 
     qCInfo(pluginsLibrary).noquote() << "Booted" << l_booted.size() << "plugins in" << l_total << "ms; slowest:"
-                                    << l_slowest.join(QStringLiteral(", "));
+                                     << l_slowest.join(QStringLiteral(", "));
 }
 
 QList<PluginInfo> PluginManager::plugins() const

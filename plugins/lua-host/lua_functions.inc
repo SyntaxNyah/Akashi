@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-// Written by tools/script-functions/generate.py; change functions.json instead.
+// Written by src/scripts/generate.py; change the list of functions instead.
 // Part of lua_host_plugin.cpp, which has the helpers used here.
 
 // clang-format off
@@ -21,6 +21,78 @@ static int lua_register_command(lua_State *L)
         return luaL_error(L, "%s", "register_command: the name is taken or invalid, or \"commands\" is missing from the plugin's \"uses\" list");
     }
     lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int lua_log(lua_State *L)
+{
+    size_t l_text_length = 0;
+    const char *l_text = luaL_checklstring(L, 1, &l_text_length);
+    akashi_log(pluginOf(L)->handle(), l_text, l_text_length);
+    return 0;
+}
+
+static int lua_config_declare(lua_State *L)
+{
+    size_t l_key_length = 0;
+    const char *l_key = luaL_checklstring(L, 1, &l_key_length);
+    size_t l_type_length = 0;
+    const char *l_type = luaL_checklstring(L, 2, &l_type_length);
+    size_t l_default_value_length = 0;
+    const char *l_default_value = luaL_optlstring(L, 3, "", &l_default_value_length);
+    size_t l_description_length = 0;
+    const char *l_description = luaL_optlstring(L, 4, "", &l_description_length);
+    lua_pushboolean(L, akashi_config_declare(pluginOf(L)->handle(), l_key, l_key_length, l_type, l_type_length, l_default_value, l_default_value_length, l_description, l_description_length));
+    return 1;
+}
+
+static int lua_config_get(lua_State *L)
+{
+    size_t l_key_length = 0;
+    const char *l_key = luaL_checklstring(L, 1, &l_key_length);
+    size_t l_fallback_length = 0;
+    const char *l_fallback = luaL_optlstring(L, 2, "", &l_fallback_length);
+    size_t l_length = 0;
+    const char *l_value = akashi_config_get(pluginOf(L)->handle(), l_key, l_key_length, l_fallback, l_fallback_length, &l_length);
+    lua_pushlstring(L, l_value, l_length);
+    return 1;
+}
+
+static int lua_config_set(lua_State *L)
+{
+    size_t l_key_length = 0;
+    const char *l_key = luaL_checklstring(L, 1, &l_key_length);
+    size_t l_value_length = 0;
+    const char *l_value = luaL_checklstring(L, 2, &l_value_length);
+    lua_pushboolean(L, akashi_config_set(pluginOf(L)->handle(), l_key, l_key_length, l_value, l_value_length));
+    return 1;
+}
+
+static int lua_fs_read(lua_State *L)
+{
+    size_t l_path_length = 0;
+    const char *l_path = luaL_checklstring(L, 1, &l_path_length);
+    size_t l_length = 0;
+    const char *l_value = akashi_fs_read(pluginOf(L)->handle(), l_path, l_path_length, &l_length);
+    lua_pushlstring(L, l_value, l_length);
+    return 1;
+}
+
+static int lua_fs_write(lua_State *L)
+{
+    size_t l_path_length = 0;
+    const char *l_path = luaL_checklstring(L, 1, &l_path_length);
+    size_t l_data_length = 0;
+    const char *l_data = luaL_checklstring(L, 2, &l_data_length);
+    lua_pushboolean(L, akashi_fs_write(pluginOf(L)->handle(), l_path, l_path_length, l_data, l_data_length));
+    return 1;
+}
+
+static int lua_fs_exists(lua_State *L)
+{
+    size_t l_path_length = 0;
+    const char *l_path = luaL_checklstring(L, 1, &l_path_length);
+    lua_pushboolean(L, akashi_fs_exists(pluginOf(L)->handle(), l_path, l_path_length));
     return 1;
 }
 
@@ -132,84 +204,12 @@ static int lua_revoke(lua_State *L)
     return 1;
 }
 
-static int lua_log(lua_State *L)
-{
-    size_t l_text_length = 0;
-    const char *l_text = luaL_checklstring(L, 1, &l_text_length);
-    akashi_log(pluginOf(L)->handle(), l_text, l_text_length);
-    return 0;
-}
-
 static int lua_console_print(lua_State *L)
 {
     size_t l_text_length = 0;
     const char *l_text = luaL_checklstring(L, 1, &l_text_length);
     akashi_console_print(pluginOf(L)->handle(), l_text, l_text_length);
     return 0;
-}
-
-static int lua_config_declare(lua_State *L)
-{
-    size_t l_key_length = 0;
-    const char *l_key = luaL_checklstring(L, 1, &l_key_length);
-    size_t l_type_length = 0;
-    const char *l_type = luaL_checklstring(L, 2, &l_type_length);
-    size_t l_default_value_length = 0;
-    const char *l_default_value = luaL_optlstring(L, 3, "", &l_default_value_length);
-    size_t l_description_length = 0;
-    const char *l_description = luaL_optlstring(L, 4, "", &l_description_length);
-    lua_pushboolean(L, akashi_config_declare(pluginOf(L)->handle(), l_key, l_key_length, l_type, l_type_length, l_default_value, l_default_value_length, l_description, l_description_length));
-    return 1;
-}
-
-static int lua_config_get(lua_State *L)
-{
-    size_t l_key_length = 0;
-    const char *l_key = luaL_checklstring(L, 1, &l_key_length);
-    size_t l_fallback_length = 0;
-    const char *l_fallback = luaL_optlstring(L, 2, "", &l_fallback_length);
-    size_t l_length = 0;
-    const char *l_value = akashi_config_get(pluginOf(L)->handle(), l_key, l_key_length, l_fallback, l_fallback_length, &l_length);
-    lua_pushlstring(L, l_value, l_length);
-    return 1;
-}
-
-static int lua_config_set(lua_State *L)
-{
-    size_t l_key_length = 0;
-    const char *l_key = luaL_checklstring(L, 1, &l_key_length);
-    size_t l_value_length = 0;
-    const char *l_value = luaL_checklstring(L, 2, &l_value_length);
-    lua_pushboolean(L, akashi_config_set(pluginOf(L)->handle(), l_key, l_key_length, l_value, l_value_length));
-    return 1;
-}
-
-static int lua_fs_read(lua_State *L)
-{
-    size_t l_path_length = 0;
-    const char *l_path = luaL_checklstring(L, 1, &l_path_length);
-    size_t l_length = 0;
-    const char *l_value = akashi_fs_read(pluginOf(L)->handle(), l_path, l_path_length, &l_length);
-    lua_pushlstring(L, l_value, l_length);
-    return 1;
-}
-
-static int lua_fs_write(lua_State *L)
-{
-    size_t l_path_length = 0;
-    const char *l_path = luaL_checklstring(L, 1, &l_path_length);
-    size_t l_data_length = 0;
-    const char *l_data = luaL_checklstring(L, 2, &l_data_length);
-    lua_pushboolean(L, akashi_fs_write(pluginOf(L)->handle(), l_path, l_path_length, l_data, l_data_length));
-    return 1;
-}
-
-static int lua_fs_exists(lua_State *L)
-{
-    size_t l_path_length = 0;
-    const char *l_path = luaL_checklstring(L, 1, &l_path_length);
-    lua_pushboolean(L, akashi_fs_exists(pluginOf(L)->handle(), l_path, l_path_length));
-    return 1;
 }
 
 static int lua_sql_exec(lua_State *L)
@@ -431,6 +431,15 @@ static int lua_reply(lua_State *L)
     return 0;
 }
 
+static int lua_can_perform(lua_State *L)
+{
+    AkashiCommandContext *l_context = checkContext(L);
+    size_t l_permission_length = 0;
+    const char *l_permission = luaL_checklstring(L, 2, &l_permission_length);
+    lua_pushboolean(L, akashi_can_perform(l_context, l_permission, l_permission_length));
+    return 1;
+}
+
 static int lua_reply_to_area(lua_State *L)
 {
     AkashiCommandContext *l_context = checkContext(L);
@@ -488,15 +497,6 @@ static int lua_is_authenticated(lua_State *L)
     return 1;
 }
 
-static int lua_can_perform(lua_State *L)
-{
-    AkashiCommandContext *l_context = checkContext(L);
-    size_t l_permission_length = 0;
-    const char *l_permission = luaL_checklstring(L, 2, &l_permission_length);
-    lua_pushboolean(L, akashi_can_perform(l_context, l_permission, l_permission_length));
-    return 1;
-}
-
 static int lua_target_id(lua_State *L)
 {
     AkashiCommandContext *l_context = checkContext(L);
@@ -548,6 +548,13 @@ static int lua_target_change_area(lua_State *L)
 
 static const luaL_Reg s_functions[] = {
     {"register_command", lua_register_command},
+    {"log", lua_log},
+    {"config_declare", lua_config_declare},
+    {"config_get", lua_config_get},
+    {"config_set", lua_config_set},
+    {"fs_read", lua_fs_read},
+    {"fs_write", lua_fs_write},
+    {"fs_exists", lua_fs_exists},
     {"register_text_filter", lua_register_text_filter},
     {"register_rule_action", lua_register_rule_action},
     {"register_console_action", lua_register_console_action},
@@ -557,14 +564,7 @@ static const luaL_Reg s_functions[] = {
     {"publish_event", lua_publish_event},
     {"grant", lua_grant},
     {"revoke", lua_revoke},
-    {"log", lua_log},
     {"console_print", lua_console_print},
-    {"config_declare", lua_config_declare},
-    {"config_get", lua_config_get},
-    {"config_set", lua_config_set},
-    {"fs_read", lua_fs_read},
-    {"fs_write", lua_fs_write},
-    {"fs_exists", lua_fs_exists},
     {"sql_exec", lua_sql_exec},
     {"sql_query", lua_sql_query},
     {"sql_migrate", lua_sql_migrate},
@@ -588,6 +588,7 @@ static const luaL_Reg s_functions[] = {
     {"discord_embed_end", lua_discord_embed_end},
     {"discord_post", lua_discord_post},
     {"reply", lua_reply},
+    {"can_perform", lua_can_perform},
     {"reply_to_area", lua_reply_to_area},
     {"client_id", lua_client_id},
     {"area_id", lua_area_id},
@@ -595,7 +596,6 @@ static const luaL_Reg s_functions[] = {
     {"character", lua_character},
     {"area_name", lua_area_name},
     {"is_authenticated", lua_is_authenticated},
-    {"can_perform", lua_can_perform},
     {"target_id", lua_target_id},
     {"target_reply", lua_target_reply},
     {"target_has_sanction", lua_target_has_sanction},

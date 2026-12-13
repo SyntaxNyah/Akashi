@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-// Written by tools/script-functions/generate.py; change functions.json instead.
+// Written by src/scripts/generate.py; change the list of functions instead.
 // Part of python_host_plugin.cpp, which has the helpers used here.
 
 // clang-format off
@@ -31,6 +31,121 @@ static PyObject *python_register_command(PyObject *, PyObject *f_args)
         return nullptr;
     }
     Py_RETURN_TRUE;
+}
+
+static PyObject *python_log(PyObject *, PyObject *f_args)
+{
+    const char *l_text = nullptr;
+    Py_ssize_t l_text_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#:log", &l_text, &l_text_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    akashi_log(l_plugin, l_text, size_t(l_text_length));
+    Py_RETURN_NONE;
+}
+
+static PyObject *python_config_declare(PyObject *, PyObject *f_args)
+{
+    const char *l_key = nullptr;
+    Py_ssize_t l_key_length = 0;
+    const char *l_type = nullptr;
+    Py_ssize_t l_type_length = 0;
+    const char *l_default_value = "";
+    Py_ssize_t l_default_value_length = 0;
+    const char *l_description = "";
+    Py_ssize_t l_description_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#s#|s#s#:config_declare", &l_key, &l_key_length, &l_type, &l_type_length, &l_default_value, &l_default_value_length, &l_description, &l_description_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    return PyBool_FromLong(akashi_config_declare(l_plugin, l_key, size_t(l_key_length), l_type, size_t(l_type_length), l_default_value, size_t(l_default_value_length), l_description, size_t(l_description_length)));
+}
+
+static PyObject *python_config_get(PyObject *, PyObject *f_args)
+{
+    const char *l_key = nullptr;
+    Py_ssize_t l_key_length = 0;
+    const char *l_fallback = "";
+    Py_ssize_t l_fallback_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#|s#:config_get", &l_key, &l_key_length, &l_fallback, &l_fallback_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    size_t l_length = 0;
+    const char *l_value = akashi_config_get(l_plugin, l_key, size_t(l_key_length), l_fallback, size_t(l_fallback_length), &l_length);
+    return PyUnicode_DecodeUTF8(l_value, Py_ssize_t(l_length), "replace");
+}
+
+static PyObject *python_config_set(PyObject *, PyObject *f_args)
+{
+    const char *l_key = nullptr;
+    Py_ssize_t l_key_length = 0;
+    const char *l_value = nullptr;
+    Py_ssize_t l_value_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#s#:config_set", &l_key, &l_key_length, &l_value, &l_value_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    return PyBool_FromLong(akashi_config_set(l_plugin, l_key, size_t(l_key_length), l_value, size_t(l_value_length)));
+}
+
+static PyObject *python_fs_read(PyObject *, PyObject *f_args)
+{
+    const char *l_path = nullptr;
+    Py_ssize_t l_path_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#:fs_read", &l_path, &l_path_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    size_t l_length = 0;
+    const char *l_value = akashi_fs_read(l_plugin, l_path, size_t(l_path_length), &l_length);
+    return PyBytes_FromStringAndSize(l_value, Py_ssize_t(l_length));
+}
+
+static PyObject *python_fs_write(PyObject *, PyObject *f_args)
+{
+    const char *l_path = nullptr;
+    Py_ssize_t l_path_length = 0;
+    const char *l_data = nullptr;
+    Py_ssize_t l_data_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#y#:fs_write", &l_path, &l_path_length, &l_data, &l_data_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    return PyBool_FromLong(akashi_fs_write(l_plugin, l_path, size_t(l_path_length), l_data, size_t(l_data_length)));
+}
+
+static PyObject *python_fs_exists(PyObject *, PyObject *f_args)
+{
+    const char *l_path = nullptr;
+    Py_ssize_t l_path_length = 0;
+    if (!PyArg_ParseTuple(f_args, "s#:fs_exists", &l_path, &l_path_length)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    return PyBool_FromLong(akashi_fs_exists(l_plugin, l_path, size_t(l_path_length)));
 }
 
 static PyObject *python_register_text_filter(PyObject *, PyObject *f_args)
@@ -209,21 +324,6 @@ static PyObject *python_revoke(PyObject *, PyObject *f_args)
     return PyBool_FromLong(akashi_revoke(l_plugin, l_permission, size_t(l_permission_length), l_audience, size_t(l_audience_length), l_key, size_t(l_key_length)));
 }
 
-static PyObject *python_log(PyObject *, PyObject *f_args)
-{
-    const char *l_text = nullptr;
-    Py_ssize_t l_text_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#:log", &l_text, &l_text_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    akashi_log(l_plugin, l_text, size_t(l_text_length));
-    Py_RETURN_NONE;
-}
-
 static PyObject *python_console_print(PyObject *, PyObject *f_args)
 {
     const char *l_text = nullptr;
@@ -237,106 +337,6 @@ static PyObject *python_console_print(PyObject *, PyObject *f_args)
     }
     akashi_console_print(l_plugin, l_text, size_t(l_text_length));
     Py_RETURN_NONE;
-}
-
-static PyObject *python_config_declare(PyObject *, PyObject *f_args)
-{
-    const char *l_key = nullptr;
-    Py_ssize_t l_key_length = 0;
-    const char *l_type = nullptr;
-    Py_ssize_t l_type_length = 0;
-    const char *l_default_value = "";
-    Py_ssize_t l_default_value_length = 0;
-    const char *l_description = "";
-    Py_ssize_t l_description_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#s#|s#s#:config_declare", &l_key, &l_key_length, &l_type, &l_type_length, &l_default_value, &l_default_value_length, &l_description, &l_description_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    return PyBool_FromLong(akashi_config_declare(l_plugin, l_key, size_t(l_key_length), l_type, size_t(l_type_length), l_default_value, size_t(l_default_value_length), l_description, size_t(l_description_length)));
-}
-
-static PyObject *python_config_get(PyObject *, PyObject *f_args)
-{
-    const char *l_key = nullptr;
-    Py_ssize_t l_key_length = 0;
-    const char *l_fallback = "";
-    Py_ssize_t l_fallback_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#|s#:config_get", &l_key, &l_key_length, &l_fallback, &l_fallback_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    size_t l_length = 0;
-    const char *l_value = akashi_config_get(l_plugin, l_key, size_t(l_key_length), l_fallback, size_t(l_fallback_length), &l_length);
-    return PyUnicode_DecodeUTF8(l_value, Py_ssize_t(l_length), "replace");
-}
-
-static PyObject *python_config_set(PyObject *, PyObject *f_args)
-{
-    const char *l_key = nullptr;
-    Py_ssize_t l_key_length = 0;
-    const char *l_value = nullptr;
-    Py_ssize_t l_value_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#s#:config_set", &l_key, &l_key_length, &l_value, &l_value_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    return PyBool_FromLong(akashi_config_set(l_plugin, l_key, size_t(l_key_length), l_value, size_t(l_value_length)));
-}
-
-static PyObject *python_fs_read(PyObject *, PyObject *f_args)
-{
-    const char *l_path = nullptr;
-    Py_ssize_t l_path_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#:fs_read", &l_path, &l_path_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    size_t l_length = 0;
-    const char *l_value = akashi_fs_read(l_plugin, l_path, size_t(l_path_length), &l_length);
-    return PyBytes_FromStringAndSize(l_value, Py_ssize_t(l_length));
-}
-
-static PyObject *python_fs_write(PyObject *, PyObject *f_args)
-{
-    const char *l_path = nullptr;
-    Py_ssize_t l_path_length = 0;
-    const char *l_data = nullptr;
-    Py_ssize_t l_data_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#y#:fs_write", &l_path, &l_path_length, &l_data, &l_data_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    return PyBool_FromLong(akashi_fs_write(l_plugin, l_path, size_t(l_path_length), l_data, size_t(l_data_length)));
-}
-
-static PyObject *python_fs_exists(PyObject *, PyObject *f_args)
-{
-    const char *l_path = nullptr;
-    Py_ssize_t l_path_length = 0;
-    if (!PyArg_ParseTuple(f_args, "s#:fs_exists", &l_path, &l_path_length)) {
-        return nullptr;
-    }
-    AkashiPlugin *l_plugin = activePlugin();
-    if (!l_plugin) {
-        return nullptr;
-    }
-    return PyBool_FromLong(akashi_fs_exists(l_plugin, l_path, size_t(l_path_length)));
 }
 
 static PyObject *python_sql_exec(PyObject *, PyObject *f_args)
@@ -713,6 +713,21 @@ static PyObject *python_reply(PyObject *, PyObject *f_args)
     Py_RETURN_NONE;
 }
 
+static PyObject *python_can_perform(PyObject *, PyObject *f_args)
+{
+    PyObject *l_capsule = nullptr;
+    const char *l_permission = nullptr;
+    Py_ssize_t l_permission_length = 0;
+    if (!PyArg_ParseTuple(f_args, "Os#:can_perform", &l_capsule, &l_permission, &l_permission_length)) {
+        return nullptr;
+    }
+    AkashiCommandContext *l_context = contextOf(l_capsule);
+    if (!l_context) {
+        return nullptr;
+    }
+    return PyBool_FromLong(akashi_can_perform(l_context, l_permission, size_t(l_permission_length)));
+}
+
 static PyObject *python_reply_to_area(PyObject *, PyObject *f_args)
 {
     PyObject *l_capsule = nullptr;
@@ -813,21 +828,6 @@ static PyObject *python_is_authenticated(PyObject *, PyObject *f_args)
     return PyBool_FromLong(akashi_is_authenticated(l_context));
 }
 
-static PyObject *python_can_perform(PyObject *, PyObject *f_args)
-{
-    PyObject *l_capsule = nullptr;
-    const char *l_permission = nullptr;
-    Py_ssize_t l_permission_length = 0;
-    if (!PyArg_ParseTuple(f_args, "Os#:can_perform", &l_capsule, &l_permission, &l_permission_length)) {
-        return nullptr;
-    }
-    AkashiCommandContext *l_context = contextOf(l_capsule);
-    if (!l_context) {
-        return nullptr;
-    }
-    return PyBool_FromLong(akashi_can_perform(l_context, l_permission, size_t(l_permission_length)));
-}
-
 static PyObject *python_target_id(PyObject *, PyObject *f_args)
 {
     PyObject *l_capsule = nullptr;
@@ -908,6 +908,13 @@ static PyObject *python_target_change_area(PyObject *, PyObject *f_args)
 
 static PyMethodDef s_functions[] = {
     {"register_command", python_register_command, METH_VARARGS, "register_command(name, usage, description, handler, permission='', min_args=0): Adds a chat command. The handler gets the command context and the list of arguments."},
+    {"log", python_log, METH_VARARGS, "log(text): Writes one line to the program's own output."},
+    {"config_declare", python_config_declare, METH_VARARGS, "config_declare(key, type, default_value='', description=''): Declares a setting in the plugin's settings file. The type is string, int, bool or double."},
+    {"config_get", python_config_get, METH_VARARGS, "config_get(key, fallback=''): Reads a setting as text. The fallback is for a setting that is neither declared nor in the file."},
+    {"config_set", python_config_set, METH_VARARGS, "config_set(key, value): Changes a setting and saves it."},
+    {"fs_read", python_fs_read, METH_VARARGS, "fs_read(path): Reads a file from the plugin's own folder; empty when there is none."},
+    {"fs_write", python_fs_write, METH_VARARGS, "fs_write(path, data): Writes a file in the plugin's own folder."},
+    {"fs_exists", python_fs_exists, METH_VARARGS, "fs_exists(path): Tells whether a file exists in the plugin's own folder."},
     {"register_text_filter", python_register_text_filter, METH_VARARGS, "register_text_filter(id, order, always_active, handler): Adds a filter for IC messages; a lower order runs earlier. The handler returns the new text, false to drop the message, or nothing to keep it. A filter that is not always active runs only for players with the sanction of the same name."},
     {"register_rule_action", python_register_rule_action, METH_VARARGS, "register_rule_action(name, phase, handler): Adds an action area rules can name. A \"before\" action can refuse what is about to happen by returning the reason, or false for a stock one."},
     {"register_console_action", python_register_console_action, METH_VARARGS, "register_console_action(title, handler): Adds a task to the server's console menu."},
@@ -917,14 +924,7 @@ static PyMethodDef s_functions[] = {
     {"publish_event", python_publish_event, METH_VARARGS, "publish_event(name, values): Tells everyone who listens to this event that it happened. Values arrive as text."},
     {"grant", python_grant, METH_VARARGS, "grant(permission, audience, key): Grants a permission until the plugin stops: to a \"person\" by IPID, or to a \"role\" by its id."},
     {"revoke", python_revoke, METH_VARARGS, "revoke(permission, audience, key): Takes back exactly this grant, if this plugin gave it."},
-    {"log", python_log, METH_VARARGS, "log(text): Writes one line to the server's own output."},
     {"console_print", python_console_print, METH_VARARGS, "console_print(text): Prints to the operator who started the running console task."},
-    {"config_declare", python_config_declare, METH_VARARGS, "config_declare(key, type, default_value='', description=''): Declares a setting in the plugin's settings file. The type is string, int, bool or double."},
-    {"config_get", python_config_get, METH_VARARGS, "config_get(key, fallback=''): Reads a setting as text. The fallback is for a setting that is neither declared nor in the file."},
-    {"config_set", python_config_set, METH_VARARGS, "config_set(key, value): Changes a setting and saves it."},
-    {"fs_read", python_fs_read, METH_VARARGS, "fs_read(path): Reads a file from the plugin's own folder; empty when there is none."},
-    {"fs_write", python_fs_write, METH_VARARGS, "fs_write(path, data): Writes a file in the plugin's own folder."},
-    {"fs_exists", python_fs_exists, METH_VARARGS, "fs_exists(path): Tells whether a file exists in the plugin's own folder."},
     {"sql_exec", python_sql_exec, METH_VARARGS, "sql_exec(sql, params=()): Runs a statement on the plugin's own database and returns how many rows it changed, or -1 when it failed."},
     {"sql_query", python_sql_query, METH_VARARGS, "sql_query(sql, row_handler, params=()): Calls the handler with every row a query on the plugin's own database finds, and returns how many there were, or -1 when it failed."},
     {"sql_migrate", python_sql_migrate, METH_VARARGS, "sql_migrate(version, handler): Runs the handler when the plugin's database is older than this version. The handler returns true when the database is up to date; otherwise its changes are undone."},
@@ -948,6 +948,7 @@ static PyMethodDef s_functions[] = {
     {"discord_embed_end", python_discord_embed_end, METH_NOARGS, "discord_embed_end(): Finishes the embed."},
     {"discord_post", python_discord_post, METH_VARARGS, "discord_post(url): Sends the message to a webhook."},
     {"reply", python_reply, METH_VARARGS, "reply(context, text): Answers whoever ran the command."},
+    {"can_perform", python_can_perform, METH_VARARGS, "can_perform(context, permission): Whether whoever ran the command has a permission."},
     {"reply_to_area", python_reply_to_area, METH_VARARGS, "reply_to_area(context, text): Answers everyone in the area of whoever ran the command."},
     {"client_id", python_client_id, METH_VARARGS, "client_id(context): The client id of whoever ran the command."},
     {"area_id", python_area_id, METH_VARARGS, "area_id(context): The area they are in."},
@@ -955,7 +956,6 @@ static PyMethodDef s_functions[] = {
     {"character", python_character, METH_VARARGS, "character(context): Their character."},
     {"area_name", python_area_name, METH_VARARGS, "area_name(context): The name of the area they are in."},
     {"is_authenticated", python_is_authenticated, METH_VARARGS, "is_authenticated(context): Whether they are logged in as a moderator."},
-    {"can_perform", python_can_perform, METH_VARARGS, "can_perform(context, permission): Whether they have a permission."},
     {"target_id", python_target_id, METH_VARARGS, "target_id(context, argument): The client id the given argument names, or -1 after telling them it names nobody."},
     {"target_reply", python_target_reply, METH_VARARGS, "target_reply(context, argument, text): Sends text to the player the argument names."},
     {"target_has_sanction", python_target_has_sanction, METH_VARARGS, "target_has_sanction(context, argument, sanction_id): Whether the player the argument names has a sanction."},

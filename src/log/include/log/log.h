@@ -1,8 +1,8 @@
 #pragma once
 
+#include "akashi/library_export.h"
 #include "akashi/log_entry.h"
 #include "akashi/log_writer.h"
-#include "akashi/library_export.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>

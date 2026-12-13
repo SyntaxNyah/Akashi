@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # AI-generated: written by Claude.
-"""Writes everything that follows from functions.json:
+"""Writes everything that follows from the lists of script functions:
 
-  src/include/akashi/script_functions.h   the C functions the server exports
-  plugins/lua-host/lua_functions.inc      what Lua scripts call
-  plugins/python-host/python_functions.inc what Python scripts call
-  plugins/SCRIPT_FUNCTIONS.md             the reference for script authors
+  functions.json next to this file      what scripts can call in every program
+  the list given on the command line    what one program adds to that
 
-The results are committed, so building akashi does not need Python. Run this
-after changing functions.json, then write the new function's body in
-src/core/script_functions.cpp. With --check it changes nothing and fails when
-a file is out of date; a test runs that.
+For each list it makes a header with the C functions. A program's list can
+also name files for the host plugins of Lua and Python and for a reference
+page; those get the functions of both lists.
+
+  python generate.py ../core/server_script_functions.json
+
+The results are committed, so building does not need Python. Run this after
+changing a list, then write the body of the new function. With --check it
+changes nothing and fails when a file is out of date; a test runs that.
 """
 
 import argparse
@@ -18,8 +21,8 @@ import json
 import pathlib
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-NOTE = "Written by tools/script-functions/generate.py; change functions.json instead."
+COMMON = pathlib.Path(__file__).resolve().parent / "functions.json"
+NOTE = "Written by src/scripts/generate.py; change the list of functions instead."
 
 # Type of a parameter -> what it looks like in C. {n} is its name.
 C_PARAMS = {
@@ -31,18 +34,11 @@ C_PARAMS = {
     "fields": ["int f_{n}_count", "const char *const *f_{n}_keys", "const char *const *f_{n}_values"],
     "texts": ["int f_{n}_count", "const char *const *f_{n}", "const size_t *f_{n}_lengths"],
 }
-HANDLERS = {
-    "command_handler": ("AkashiCommandHandler", "handleCommand"),
-    "filter_handler": ("AkashiFilterHandler", "handleFilter"),
-    "rule_handler": ("AkashiRuleHandler", "handleRule"),
-    "task_handler": ("AkashiTaskHandler", "handleTask"),
-    "event_handler": ("AkashiEventHandler", "handleEvent"),
-    "packet_handler": ("AkashiPacketHandler", "handlePacket"),
-    "row_handler": ("AkashiRowHandler", "handleRow"),
-    "migration_handler": ("AkashiMigrationHandler", "handleMigration"),
-}
+# Type of a handler -> its C type and the function that a host plugin passes
+# for it. The lists say which there are.
+HANDLERS = {}
 # These run before the function returns, so nothing has to outlive it.
-SHORT_HANDLERS = {"row_handler", "migration_handler"}
+SHORT_HANDLERS = set()
 RETURNS = {"nothing": "void", "bool": "int", "int": "int", "text": "const char *", "bytes": "const char *"}
 
 
@@ -57,17 +53,17 @@ def check_spec(spec):
     for _, function in functions(spec):
         name = function["name"]
         if name in seen:
-            raise SystemExit(f"functions.json: {name} is there twice")
+            raise SystemExit(f"{name} is there twice")
         seen.add(name)
         if function["returns"] not in RETURNS:
-            raise SystemExit(f"functions.json: {name} returns the unknown type {function['returns']}")
+            raise SystemExit(f"{name} returns the unknown type {function['returns']}")
         optional = False
         for param in function["params"]:
             if param["type"] not in C_PARAMS and param["type"] not in HANDLERS:
-                raise SystemExit(f"functions.json: {name} takes the unknown type {param['type']}")
+                raise SystemExit(f"{name} takes the unknown type {param['type']}")
             is_optional = "default" in param or param["type"] == "texts"
             if optional and not is_optional:
-                raise SystemExit(f"functions.json: {name} has a required parameter after an optional one")
+                raise SystemExit(f"{name} has a required parameter after an optional one")
             optional = is_optional
 
 
@@ -109,7 +105,7 @@ def c_header(spec):
         f"/* {NOTE} */",
         "#pragma once",
         "",
-        "#include \"akashi/script_types.h\"",
+        f"#include \"{spec['include']}\"",
         "",
         "// clang-format off",
         "",
@@ -137,7 +133,7 @@ def c_header(spec):
             result = RETURNS[function["returns"]]
             space = "" if result.endswith("*") else " "
             out += [""] + comment(about)
-            out.append(f"AKASHI_CORE_EXPORT {result}{space}akashi_{function['name']}({', '.join(params)});")
+            out.append(f"{spec['export']} {result}{space}akashi_{function['name']}({', '.join(params)});")
     out += ["", "#ifdef __cplusplus", "}", "#endif", ""]
     return "\n".join(out)
 
@@ -334,8 +330,7 @@ def reference(spec):
         "",
         "Lua and Python plugins call these as `akashi.<name>`. A parameter in",
         "brackets can be left out. \"Needs\" is what the plugin has to list under",
-        "`uses` in its header; without it the call does nothing and the server log",
-        "says so.",
+        "`uses` in its header; without it the call does nothing and the log says so.",
         "",
         "The two languages differ only here: Lua counts command arguments from 1 and",
         "Python from 0, and `fs_read` gives a string in Lua and `bytes` in Python.",
@@ -356,32 +351,53 @@ def reference(spec):
     return "\n".join(out) + "\n"
 
 
+def merged(common, program):
+    """Both lists as one, with groups of the same title put together."""
+    groups = [dict(group, functions=list(group["functions"])) for group in common["groups"]]
+    for group in program["groups"]:
+        same = next((known for known in groups if known["title"] == group["title"]), None)
+        if same:
+            same["functions"] += group["functions"]
+        else:
+            groups.append(group)
+    # What only works inside a command handler comes last.
+    groups.sort(key=lambda group: group.get("context") == "command")
+    return {"groups": groups}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="only tell whether the files are up to date")
+    parser.add_argument("program", nargs="?", type=pathlib.Path, help="the list of the program")
     options = parser.parse_args()
 
-    spec = json.loads((pathlib.Path(__file__).parent / "functions.json").read_text(encoding="utf-8"))
-    check_spec(spec)
-    results = {
-        "src/include/akashi/script_functions.h": c_header(spec),
-        "plugins/lua-host/lua_functions.inc": lua_functions(spec),
-        "plugins/python-host/python_functions.inc": python_functions(spec),
-        "plugins/SCRIPT_FUNCTIONS.md": reference(spec),
-    }
+    results = {}
+    specs = []
+    for path in [COMMON] + ([options.program.resolve()] if options.program else []):
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        HANDLERS.update({name: tuple(value) for name, value in spec.get("handlers", {}).items()})
+        SHORT_HANDLERS.update(spec.get("short_handlers", []))
+        specs.append(spec)
+        results[path.parent / spec["header"]] = c_header(spec)
+    if options.program:
+        both = merged(*specs)
+        check_spec(both)
+        for kind, make in (("lua", lua_functions), ("python", python_functions), ("reference", reference)):
+            if kind in specs[1]:
+                results[options.program.resolve().parent / specs[1][kind]] = make(both)
 
     outdated = []
-    for name, text in results.items():
-        path = ROOT / name
+    for path, text in results.items():
+        path = path.resolve()
         # Reading as text makes both line endings compare equal.
         if path.exists() and path.read_text(encoding="utf-8") == text:
             continue
-        outdated.append(name)
+        outdated.append(path.name)
         if not options.check:
             path.write_text(text, encoding="utf-8")
-            print("wrote", name)
+            print("wrote", path.name)
     if options.check and outdated:
-        print("Out of date, run tools/script-functions/generate.py:", *outdated, sep="\n  ")
+        print("Out of date, run src/scripts/generate.py:", *outdated, sep="\n  ")
         return 1
     return 0
 

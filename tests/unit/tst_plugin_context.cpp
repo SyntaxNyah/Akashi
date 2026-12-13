@@ -5,8 +5,8 @@
 #include "core/log_service.h"
 #include "core/permission_registry.h"
 #include "core/scheduler.h"
-#include "plugins/service_registry.h"
 #include "core/text_filter_registry.h"
+#include "plugins/service_registry.h"
 #include "world/rule_registry.h"
 
 #include <QDir>

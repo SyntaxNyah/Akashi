@@ -7,8 +7,8 @@
 #include "akashi/log_event.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "plugins/plugin_consumer.h"
 #include "log/log.h"
+#include "plugins/plugin_consumer.h"
 
 #include <QHash>
 #include <QString>

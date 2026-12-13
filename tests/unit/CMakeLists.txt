@@ -48,7 +48,7 @@ set(UNIT_TESTS
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     add_test(NAME script_functions_are_generated
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/script-functions/generate.py --check)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/src/scripts/generate.py --check ${CMAKE_SOURCE_DIR}/src/core/server_script_functions.json)
 endif()
 
 # The webhook tests drive real HTTP against the webhook receiver test tool.
