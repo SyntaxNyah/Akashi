@@ -7,6 +7,7 @@
 #include "world/jukebox.h"
 #include "world/rule_registry.h"
 
+#include <QFile>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -106,6 +107,26 @@ QStringList World::floorNames() const
         l_names.append(l_floor.name);
     }
     return l_names;
+}
+
+Area *World::areaFromConfig(const QString &f_file, const QString &f_section) const
+{
+    const auto l_found = std::find_if(m_areas.cbegin(), m_areas.cend(), [&](const Area *f_area) {
+        return f_area->configPlace().section == f_section && f_area->configPlace().file == f_file;
+    });
+    return l_found == m_areas.cend() ? nullptr : *l_found;
+}
+
+QStringList World::configFiles() const
+{
+    QStringList l_files;
+    for (const Area *l_area : m_areas) {
+        const QString l_file = l_area->configPlace().file;
+        if (!l_file.isEmpty() && !l_files.contains(l_file)) {
+            l_files.append(l_file);
+        }
+    }
+    return l_files;
 }
 
 // --- Building and config ---
@@ -216,6 +237,7 @@ void World::buildFromConfig(const QString &f_rules_path)
     for (auto it = l_floor_name_to_id.constBegin(); it != l_floor_name_to_id.constEnd(); ++it) {
         m_floors[it.value()].id = it.value();
         m_floors[it.value()].name = it.key();
+        m_floors[it.value()].config_name = it.key();
     }
 
     for (Floor &l_floor : m_floors) {
@@ -223,7 +245,8 @@ void World::buildFromConfig(const QString &f_rules_path)
     }
 
     for (int i = 0; i < m_area_names.size(); i++) {
-        buildArea(i, m_area_names[i], l_floor_name_to_id.value(l_area_floor_names[i], 0));
+        Area *l_area = buildArea(i, m_area_names[i], l_floor_name_to_id.value(l_area_floor_names[i], 0), m_areas_ini, l_raw_names[i]);
+        l_area->setConfigPlace({f_rules_path, l_raw_names[i]});
     }
 
     // Rules declared in areas.json layer on top of the core defaults.
@@ -279,7 +302,7 @@ void World::applyConfigRules(const QString &f_path)
     for (auto it = l_config.floor_rules.constBegin(); it != l_config.floor_rules.constEnd(); ++it) {
         Floor *l_floor = nullptr;
         for (Floor &l_candidate : m_floors) {
-            if (l_candidate.name == it.key())
+            if ((l_candidate.config_name.isEmpty() ? l_candidate.name : l_candidate.config_name) == it.key())
                 l_floor = &l_candidate;
         }
         if (!l_floor) {
@@ -291,9 +314,9 @@ void World::applyConfigRules(const QString &f_path)
     }
 
     for (auto it = l_config.area_rules.constBegin(); it != l_config.area_rules.constEnd(); ++it) {
-        Area *l_area = areaById(it.key());
+        Area *l_area = areaFromConfig(f_path, it.key());
         if (!l_area) {
-            qCWarning(akashiConfig) << "areas.json declares rules for unknown area index" << it.key();
+            qCWarning(akashiConfig) << "areas.json declares rules for unknown area" << it.key();
             continue;
         }
         for (const config::RuleDeclaration &l_declaration : it.value())
@@ -339,8 +362,19 @@ static QJsonObject rulesToJson(const QVector<BeforeRuleEntry> &f_before, const Q
     return l_result;
 }
 
-// One area's settings and savable rules, in the shape areas.json reads.
-static QJsonObject areaToJson(Area *f_area, const QString &f_floor_name)
+static void putRules(QJsonObject &f_section, const QJsonObject &f_rules)
+{
+    if (f_rules.isEmpty()) {
+        f_section.remove(QStringLiteral("rules"));
+    }
+    else {
+        f_section[QStringLiteral("rules")] = f_rules;
+    }
+}
+
+// Writes one area's settings and savable rules into its section, in the shape
+// areas.json reads. What else the section holds, like its grants, stays.
+static QJsonObject areaToJson(Area *f_area, const QString &f_floor_name, QJsonObject f_section)
 {
     const auto l_bool = [](bool f_value) { return f_value ? QStringLiteral("true") : QStringLiteral("false"); };
     const auto l_access = [](EvidenceStore::Access f_access) {
@@ -357,7 +391,7 @@ static QJsonObject areaToJson(Area *f_area, const QString &f_floor_name)
         }
     };
 
-    QJsonObject l_entry;
+    QJsonObject &l_entry = f_section;
     l_entry[QStringLiteral("floor")] = f_floor_name;
     l_entry[QStringLiteral("background")] = f_area->background();
     l_entry[QStringLiteral("bg_locked")] = l_bool(f_area->isBgLocked());
@@ -373,39 +407,106 @@ static QJsonObject areaToJson(Area *f_area, const QString &f_floor_name)
     l_entry[QStringLiteral("playcmd_enabled")] = l_bool(f_area->isPlayEnabled());
     l_entry[QStringLiteral("wtce_enabled")] = l_bool(f_area->isWtceAllowed());
     l_entry[QStringLiteral("shouts_enabled")] = l_bool(f_area->isShoutAllowed());
+    l_entry[QStringLiteral("medieval_mode")] = l_bool(f_area->isMedievalMode());
+    l_entry.remove(QStringLiteral("area_message"));
+    l_entry.remove(QStringLiteral("send_area_message_on_join"));
     if (!f_area->areaMessage().isEmpty()) {
         l_entry[QStringLiteral("area_message")] = f_area->areaMessage();
         l_entry[QStringLiteral("send_area_message_on_join")] = l_bool(f_area->sendAreaMessageOnJoin());
     }
-    const QJsonObject l_rules = rulesToJson(f_area->beforeRules(), f_area->afterRules(), f_area->transformRules());
-    if (!l_rules.isEmpty()) {
-        l_entry[QStringLiteral("rules")] = l_rules;
-    }
+    putRules(l_entry, rulesToJson(f_area->beforeRules(), f_area->afterRules(), f_area->transformRules()));
     return l_entry;
 }
 
+namespace {
+
+// The content of the config files as they are right now. Saving starts from
+// it, so that what the server does not manage itself is not lost.
+class ConfigFiles
+{
+  public:
+    // False when a file is there but cannot be read: writing over it would
+    // throw away whatever somebody was editing.
+    bool read(const QString &f_path)
+    {
+        if (f_path.isEmpty() || m_files.contains(f_path) || !QFile::exists(f_path)) {
+            return true;
+        }
+        const std::optional<QJsonObject> l_content = readJsonObject(f_path, QStringLiteral("areas"));
+        if (l_content) {
+            m_files.insert(f_path, *l_content);
+        }
+        return l_content.has_value();
+    }
+    QJsonObject file(const QString &f_path) const { return m_files.value(f_path); }
+    QJsonObject area(const Area *f_area) const { return file(f_area->configPlace().file).value(f_area->configPlace().section).toObject(); }
+    // A floor has no file of its own in mind: whichever its areas came from.
+    QJsonObject floor(const Floor &f_floor, const QVector<Area *> &f_areas) const
+    {
+        for (int l_area_id : f_floor.area_ids) {
+            const QJsonObject l_floors = file(f_areas[l_area_id]->configPlace().file).value(QStringLiteral("floors")).toObject();
+            if (l_floors.contains(f_floor.config_name)) {
+                return l_floors.value(f_floor.config_name).toObject();
+            }
+        }
+        return {};
+    }
+
+  private:
+    QHash<QString, QJsonObject> m_files;
+};
+
+} // namespace
+
 std::optional<QString> World::save(const QString &f_path)
 {
-    QJsonObject l_root;
+    ConfigFiles l_files;
+    const QStringList l_paths = configFiles() + QStringList{f_path};
+    for (const QString &l_path : l_paths) {
+        if (!l_files.read(l_path)) {
+            return l_path + QStringLiteral(" cannot be read; fix it first, or saving would overwrite it.");
+        }
+    }
+
+    QJsonObject l_root = l_files.file(f_path);
+    const QStringList l_old_keys = l_root.keys();
+    for (const QString &l_key : l_old_keys) {
+        if (config::parseAreaSection(l_key)) {
+            l_root.remove(l_key);
+        }
+    }
 
     QJsonObject l_floors;
     for (const Floor &l_floor : std::as_const(m_floors)) {
-        const QJsonObject l_rules = rulesToJson(l_floor.before_rules, l_floor.after_rules, l_floor.transform_rules);
-        if (!l_rules.isEmpty()) {
-            QJsonObject l_entry;
-            l_entry[QStringLiteral("rules")] = l_rules;
+        QJsonObject l_entry = l_files.floor(l_floor, m_areas);
+        putRules(l_entry, rulesToJson(l_floor.before_rules, l_floor.after_rules, l_floor.transform_rules));
+        if (!l_entry.isEmpty()) {
             l_floors[l_floor.name] = l_entry;
         }
     }
-    if (!l_floors.isEmpty()) {
+    if (l_floors.isEmpty()) {
+        l_root.remove(QStringLiteral("floors"));
+    }
+    else {
         l_root[QStringLiteral("floors")] = l_floors;
     }
 
+    const auto l_section = [this](int f_area_id) { return QString::number(f_area_id) + ":" + m_area_names[f_area_id]; };
     for (int i = 0; i < m_areas.size(); ++i) {
-        l_root[QString::number(i) + ":" + m_area_names[i]] = areaToJson(m_areas[i], floorById(m_areas[i]->floorId())->name);
+        l_root[l_section(i)] = areaToJson(m_areas[i], floorById(m_areas[i]->floorId())->name, l_files.area(m_areas[i]));
     }
 
-    return writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented));
+    if (auto l_error = writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented))) {
+        return l_error;
+    }
+    // From here on this file has everything, under the current names.
+    for (int i = 0; i < m_areas.size(); ++i) {
+        m_areas[i]->setConfigPlace({f_path, l_section(i)});
+    }
+    for (Floor &l_floor : m_floors) {
+        l_floor.config_name = l_floor.name;
+    }
+    return std::nullopt;
 }
 
 std::optional<QString> World::saveFloor(int f_floor_id, const QString &f_path)
@@ -415,20 +516,25 @@ std::optional<QString> World::saveFloor(int f_floor_id, const QString &f_path)
         return QStringLiteral("There is no floor with that ID.");
     }
 
+    ConfigFiles l_files;
+    const QStringList l_paths = configFiles();
+    for (const QString &l_path : l_paths) {
+        if (!l_files.read(l_path)) {
+            return l_path + QStringLiteral(" cannot be read; fix it first, or parts of the floor would be missing.");
+        }
+    }
+
     QJsonObject l_root;
     QJsonObject l_floors;
-    QJsonObject l_floor_entry;
-    const QJsonObject l_floor_rules = rulesToJson(l_floor->before_rules, l_floor->after_rules, l_floor->transform_rules);
-    if (!l_floor_rules.isEmpty()) {
-        l_floor_entry[QStringLiteral("rules")] = l_floor_rules;
-    }
+    QJsonObject l_floor_entry = l_files.floor(*l_floor, m_areas);
+    putRules(l_floor_entry, rulesToJson(l_floor->before_rules, l_floor->after_rules, l_floor->transform_rules));
     l_floors[l_floor->name] = l_floor_entry;
     l_root[QStringLiteral("floors")] = l_floors;
 
     // Sections are numbered locally: the floor file stands on its own.
     for (int l_x = 0; l_x < l_floor->area_ids.size(); ++l_x) {
         const int l_area_id = l_floor->area_ids[l_x];
-        l_root[QString::number(l_x) + ":" + m_area_names[l_area_id]] = areaToJson(m_areas[l_area_id], l_floor->name);
+        l_root[QString::number(l_x) + ":" + m_area_names[l_area_id]] = areaToJson(m_areas[l_area_id], l_floor->name, l_files.area(m_areas[l_area_id]));
     }
 
     return writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented));
@@ -638,6 +744,7 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
                                     << "is not a registered action of that phase.";
         }
     };
+    m_floors[f_floor_id].config_name = config::floorNameIn(f_path).value_or(f_name);
     for (auto it = l_rule_config.floor_rules.constBegin(); it != l_rule_config.floor_rules.constEnd(); ++it) {
         l_apply_rules(it.value(), m_floors[f_floor_id].before_rules, m_floors[f_floor_id].after_rules, m_floors[f_floor_id].transform_rules);
     }
@@ -647,7 +754,8 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
         const int l_area_id = m_areas.size();
         m_area_names.append(l_section.name);
         Area *l_area = buildArea(l_area_id, l_section.name, f_floor_id, &l_file_settings, l_raw);
-        l_apply_rules(l_rule_config.area_rules.value(l_section.index), l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+        l_area->setConfigPlace({f_path, l_raw});
+        l_apply_rules(l_rule_config.area_rules.value(l_raw), l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
     }
     return std::nullopt;
 }

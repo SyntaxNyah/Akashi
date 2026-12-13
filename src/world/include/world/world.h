@@ -54,6 +54,11 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     const Floor *floorByName(const QString &f_name) const;
     Floor *floorByName(const QString &f_name);
     int floorIdForArea(int f_area_id) const;
+
+    // The area whose settings are in this section of this file, or null.
+    Area *areaFromConfig(const QString &f_file, const QString &f_section) const;
+    // The files the areas have their settings in.
+    QStringList configFiles() const;
     QStringList floorNames() const;
 
     // The floor-wide music catalog every jukebox layers its customs on.
@@ -71,6 +76,8 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
 
     // --- Saving ---
 
+    // Saving only replaces what the server manages. Grants and everything
+    // else somebody wrote into the files moves along with its area or floor.
     std::optional<QString> save(const QString &f_path);
     std::optional<QString> saveFloor(int f_floor_id, const QString &f_path);
 

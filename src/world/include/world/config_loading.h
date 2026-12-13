@@ -54,7 +54,8 @@ struct RuleDeclaration
 struct AreaRulesConfig
 {
     QHash<QString, QVector<RuleDeclaration>> floor_rules;
-    QHash<int, QVector<RuleDeclaration>> area_rules;
+    // By section, as in "2:Courtroom".
+    QHash<QString, QVector<RuleDeclaration>> area_rules;
 };
 
 // One standing offer as declared in a "grants" object: the key names a
@@ -69,10 +70,12 @@ struct GrantDeclaration
 struct AreaGrantsConfig
 {
     QHash<QString, QVector<GrantDeclaration>> floor_grants;
-    QHash<int, QVector<GrantDeclaration>> area_grants;
+    QHash<QString, QVector<GrantDeclaration>> area_grants;
 };
 
 AKASHI_CORE_EXPORT MusicCatalog loadMusicList(const QString &f_path);
+// The name of the first floor a file describes, as a floor file has only one.
+AKASHI_CORE_EXPORT std::optional<QString> floorNameIn(const QString &f_path);
 AKASHI_CORE_EXPORT AreaRulesConfig loadAreaRules(const QString &f_path);
 AKASHI_CORE_EXPORT AreaGrantsConfig loadAreaGrants(const QString &f_path);
 AKASHI_CORE_EXPORT QStringList loadIpRangeBans(const QString &f_path);

@@ -62,6 +62,7 @@ Area::Area(const QString &f_settings_group, int f_id, int f_floor_id, int f_x,
     m_settings.play_command_enabled = f_areas_ini->value("playcmd_enabled", "false").toBool();
     m_settings.wtce_allowed = f_areas_ini->value("wtce_enabled", "true").toBool();
     m_settings.shouts_allowed = f_areas_ini->value("shouts_enabled", "true").toBool();
+    m_settings.medieval_mode = f_areas_ini->value("medieval_mode", "false").toBool();
     f_areas_ini->endGroup();
 
     setupComponents();

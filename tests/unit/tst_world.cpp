@@ -1193,7 +1193,7 @@ void tst_World::configRulesForUnknownScopesAttachNothing()
     // A floor name and an area index the world does not have both warn and
     // attach nowhere - especially not to some other floor or area.
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown floor.*Penthouse")));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown area index 9")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown area .9:Nowhere")));
     l_world->applyConfigRules(l_path);
 
     QCOMPARE(l_world->floorById(0)->before_rules.size(), l_yard_count);

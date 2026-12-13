@@ -1080,37 +1080,36 @@ void ServerContext::applyConfigGrants()
     // now, so clearing them is one call instead of a walk over the world.
     m_permission_registry->removeGrantsByOwner(QStringLiteral("config"));
 
-    const akashi::config::AreaGrantsConfig l_config = akashi::config::loadAreaGrants(QFileInfo(configPath("areas.json")).absoluteFilePath());
-
-    for (auto it = l_config.floor_grants.constBegin(); it != l_config.floor_grants.constEnd(); ++it) {
-        akashi::Floor *l_floor = m_world->floorByName(it.key());
-        if (!l_floor) {
-            qCWarning(akashiConfig) << "areas.json declares grants for unknown floor" << it.key();
-            continue;
-        }
-        for (const akashi::config::GrantDeclaration &l_declaration : it.value()) {
-            const QVector<akashi::Grant> l_grants = compileGrantDeclaration(
-                l_declaration, akashi::GrantScope::Floor, l_floor->id,
-                QStringLiteral("floor ") + it.key(), *acl_roles_handler, *m_permission_registry);
+    const auto l_add = [this](const QVector<akashi::config::GrantDeclaration> &f_declarations, akashi::GrantScope f_scope, int f_place_id, const QString &f_where) {
+        for (const akashi::config::GrantDeclaration &l_declaration : f_declarations) {
+            const QVector<akashi::Grant> l_grants = compileGrantDeclaration(l_declaration, f_scope, f_place_id, f_where, *acl_roles_handler, *m_permission_registry);
             for (const akashi::Grant &l_grant : l_grants) {
                 m_permission_registry->addGrant(l_grant);
             }
         }
-    }
-
-    for (auto it = l_config.area_grants.constBegin(); it != l_config.area_grants.constEnd(); ++it) {
-        akashi::Area *l_area = areaById(it.key());
-        if (!l_area) {
-            qCWarning(akashiConfig) << "areas.json declares grants for unknown area" << it.key();
-            continue;
-        }
-        for (const akashi::config::GrantDeclaration &l_declaration : it.value()) {
-            const QVector<akashi::Grant> l_grants = compileGrantDeclaration(
-                l_declaration, akashi::GrantScope::Area, l_area->id(),
-                QStringLiteral("area ") + l_area->name(), *acl_roles_handler, *m_permission_registry);
-            for (const akashi::Grant &l_grant : l_grants) {
-                m_permission_registry->addGrant(l_grant);
+    };
+    // Areas of a floor that came from its own file have their grants there.
+    const QStringList l_files = m_world->configFiles();
+    for (const QString &l_file : l_files) {
+        const akashi::config::AreaGrantsConfig l_config = akashi::config::loadAreaGrants(l_file);
+        for (auto it = l_config.floor_grants.constBegin(); it != l_config.floor_grants.constEnd(); ++it) {
+            const QVector<akashi::Floor> &l_floors = m_world->floors();
+            const auto l_floor = std::find_if(l_floors.cbegin(), l_floors.cend(), [&](const akashi::Floor &f_floor) {
+                return f_floor.config_name == it.key() && !f_floor.area_ids.isEmpty() && areaById(f_floor.area_ids.first())->configPlace().file == l_file;
+            });
+            if (l_floor == l_floors.cend()) {
+                qCWarning(akashiConfig) << l_file << "declares grants for unknown floor" << it.key();
+                continue;
             }
+            l_add(it.value(), akashi::GrantScope::Floor, l_floor->id, QStringLiteral("floor ") + l_floor->name);
+        }
+        for (auto it = l_config.area_grants.constBegin(); it != l_config.area_grants.constEnd(); ++it) {
+            const akashi::Area *l_area = m_world->areaFromConfig(l_file, it.key());
+            if (!l_area) {
+                qCWarning(akashiConfig) << l_file << "declares grants for unknown area" << it.key();
+                continue;
+            }
+            l_add(it.value(), akashi::GrantScope::Area, l_area->id(), QStringLiteral("area ") + l_area->name());
         }
     }
 }
@@ -2185,6 +2184,7 @@ std::optional<QString> ServerContext::loadFloor(const QString &f_name)
         return l_error;
     }
     applyAreaMapping(l_mapping);
+    applyConfigGrants();
 
     const akashi::Floor *l_floor = m_world->floorById(l_floor_id);
     for (const Placement &l_placement : std::as_const(l_placements)) {
@@ -2231,6 +2231,8 @@ std::optional<QString> ServerContext::reloadWorld()
 
     m_arup_broadcaster->clear();
     m_world->rebuild(QFileInfo(configPath("areas.json")).absoluteFilePath());
+    // The numbers mean other places now.
+    applyConfigGrants();
 
     for (const Placement &l_placement : std::as_const(l_placements)) {
         int l_area_id = m_world->areaNames().indexOf(l_placement.area_name);
@@ -2303,6 +2305,11 @@ std::optional<QString> ServerContext::removeFloor(int f_floor_id)
     }
     m_arup_broadcaster->removeFloor(f_floor_id);
     applyAreaMapping(l_mapping);
+    QVector<int> l_floor_mapping;
+    for (int l_old = 0; l_old <= m_world->floorCount(); ++l_old) {
+        l_floor_mapping.append(l_old == f_floor_id ? -1 : l_old - (l_old > f_floor_id ? 1 : 0));
+    }
+    m_permission_registry->renumberPlaces(akashi::GrantScope::Floor, l_floor_mapping);
     for (int i = 0; i < m_world->floorCount(); ++i) {
         refreshFloorClients(i);
     }
@@ -2311,6 +2318,7 @@ std::optional<QString> ServerContext::removeFloor(int f_floor_id)
 
 void ServerContext::applyAreaMapping(const QVector<int> &f_mapping)
 {
+    m_permission_registry->renumberPlaces(akashi::GrantScope::Area, f_mapping);
     const QVector<akashi::ClientSession *> l_clients = clients();
     for (akashi::ClientSession *l_client : l_clients) {
         const int l_old = l_client->areaId();

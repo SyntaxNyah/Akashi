@@ -107,6 +107,10 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegist
     // Removes exactly the matching entry; false when no such grant stands.
     bool removeGrant(const Grant &f_grant);
     void removeGrantsByOwner(const QString &f_owner_id);
+    // Areas and floors are numbered without gaps, so removing one moves the
+    // others. f_mapping has the new number for every old one, or -1 when it is
+    // gone, and its grants with it.
+    void renumberPlaces(GrantScope f_scope, const QVector<int> &f_mapping);
     // Every stored offer, sorted, so the --check-config dump diffs
     // cleanly between runs.
     QList<Grant> grants() const;

@@ -38,7 +38,7 @@ QStringList areaSections(const QSettings &f_settings)
 // area in the file.
 template <typename Declaration>
 static void loadAreaParts(const QString &f_path, const QString &f_part, QVector<Declaration> (*f_parse)(const QJsonObject &),
-                          QHash<QString, QVector<Declaration>> &f_floors, QHash<int, QVector<Declaration>> &f_areas)
+                          QHash<QString, QVector<Declaration>> &f_floors, QHash<QString, QVector<Declaration>> &f_areas)
 {
     const std::optional<QJsonObject> l_root = readJsonObject(f_path, QStringLiteral("area ") + f_part);
     if (!l_root) {
@@ -56,10 +56,9 @@ static void loadAreaParts(const QString &f_path, const QString &f_part, QVector<
         }
     }
     for (auto it = l_root->begin(); it != l_root->end(); ++it) {
-        const std::optional<AreaSection> l_section = parseAreaSection(it.key());
-        const QVector<Declaration> l_found = l_section ? l_read(it.value()) : QVector<Declaration>();
+        const QVector<Declaration> l_found = parseAreaSection(it.key()) ? l_read(it.value()) : QVector<Declaration>();
         if (!l_found.isEmpty()) {
-            f_areas.insert(l_section->index, l_found);
+            f_areas.insert(it.key(), l_found);
         }
     }
 }
@@ -201,6 +200,13 @@ static QVector<RuleDeclaration> parseRules(const QJsonObject &f_rules)
         }
     }
     return l_result;
+}
+
+std::optional<QString> floorNameIn(const QString &f_path)
+{
+    const std::optional<QJsonObject> l_root = readJsonObject(f_path, QStringLiteral("floor"));
+    const QStringList l_names = l_root ? l_root->value(QStringLiteral("floors")).toObject().keys() : QStringList();
+    return l_names.isEmpty() ? std::nullopt : std::optional(l_names.first());
 }
 
 AreaRulesConfig loadAreaRules(const QString &f_path)

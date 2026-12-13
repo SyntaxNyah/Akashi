@@ -24,6 +24,11 @@ class Floor
   public:
     int id = 0;
     QString name;
+
+    // What the files call this floor; a floor renamed since then still has
+    // its settings there under the old name. Empty when no file knows it.
+    QString config_name;
+
     QVector<int> area_ids; // the floor's areas, in x order
 
     // The floor's music catalog. Seeded from music.json at startup, then

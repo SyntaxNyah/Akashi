@@ -92,6 +92,17 @@ class AKASHI_CORE_EXPORT Area : public QObject
     int floorId() const { return m_floor_id; }
     int x() const { return m_x; }
 
+    // The file and the section in it that hold this area's settings, as in
+    // "2:Courtroom". Ids move when an area before this one is removed; this
+    // does not. Empty for an area that no file knows yet.
+    struct ConfigPlace
+    {
+        QString file;
+        QString section;
+    };
+    const ConfigPlace &configPlace() const { return m_config_place; }
+    void setConfigPlace(const ConfigPlace &f_place) { m_config_place = f_place; }
+
     // Removing an area compacts the id space; the server renumbers the
     // surviving areas with this.
     void renumber(int f_id, int f_floor_id, int f_x)
@@ -348,6 +359,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
     QString m_name;
     int m_floor_id;
     int m_x;
+    ConfigPlace m_config_place;
     QSet<int> m_visible_areas;
     QVector<int> m_players;
     QList<int> m_characters_taken;

@@ -182,7 +182,7 @@ void tst_ConfigLoading::areaRules()
 
     // Only areas that declare rules appear; the key is the area index.
     QCOMPARE(l_config.area_rules.size(), 1);
-    const auto l_area_rules = l_config.area_rules.value(0);
+    const auto l_area_rules = l_config.area_rules.constBegin().value();
     QCOMPARE(l_area_rules.size(), 1);
     QCOMPARE(l_area_rules[0].event, QString("evidence_added"));
     QCOMPARE(l_area_rules[0].phase, akashi::RulePhase::Before);

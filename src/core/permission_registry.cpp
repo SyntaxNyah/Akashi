@@ -210,6 +210,19 @@ void PermissionRegistry::removeGrantsByOwner(const QString &f_owner_id)
     }
 }
 
+void PermissionRegistry::renumberPlaces(GrantScope f_scope, const QVector<int> &f_mapping)
+{
+    for (QList<Grant> &l_bucket : m_grants) {
+        for (Grant &l_grant : l_bucket) {
+            if (l_grant.scope == f_scope && l_grant.place_id >= 0 && l_grant.place_id < f_mapping.size()) {
+                l_grant.place_id = f_mapping[l_grant.place_id];
+            }
+        }
+        l_bucket.removeIf([f_scope](const Grant &f_grant) { return f_grant.scope == f_scope && f_grant.place_id < 0; });
+    }
+    m_grants.removeIf([](const auto &f_entry) { return f_entry.value().isEmpty(); });
+}
+
 QList<Grant> PermissionRegistry::grants() const
 {
     AKASHI_ASSERT_OWNER_THREAD();
