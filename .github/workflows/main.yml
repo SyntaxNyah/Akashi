@@ -1,13 +1,13 @@
 name: CI
 
-# Runs on pushes and pull requests for the master branch
+# Runs on pushes and pull requests for the main branch
 on:
   push:
     branches:
-    - master
+    - main
   pull_request:
     branches:
-    - master
+    - main
 
 jobs:
   formatting-check:
