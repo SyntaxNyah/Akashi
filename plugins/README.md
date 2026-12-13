@@ -97,6 +97,7 @@ a native plugin can join a step or start an action itself:
 | `play_ambience` | `song`, `source` (`play`, `background` or `plugin`), `showname` |
 | `change_background` | `background` |
 | `say_ooc` | `message`, `name`, `to`, `channel`: `area`, `cm` (`/a`), `ownedAreas` (`/s`), `global`, `advert`, `pm` (only to the player `to`), `moderators` (`/m`), `globalModerator` (`/gm`) or `areaModerator` (`/lm`) |
+| `say_ic` | `message`, `char_name`, `showname`, `emote`, `preanim`, `side`, `sfx_name`, `objection_mod`, `evidence` (its number in the list of the speaker, 0 for none), `text_color`, `flip`, `pair` (the character id of the partner), `offset` |
 
 ```cpp
 f_context.addActionCheck("play_music", 0, [](const akashi::ActionInfo &f_info) -> akashi::Refusal {
@@ -117,14 +118,19 @@ adds things like `[G]` around it. Whether a player may use a channel is up to
 whoever starts the action; it only checks that they are not muted, and that a
 CM owns the area.
 
+Who starts `say_ic` for a player only needs the `message`: without a
+`char_name` the rest is how the player looks now. When somebody goes through a
+testimony, `message` is what they typed, like `>`. A plugin can hide the
+statement that this shows from a client, but not change it.
+
 An action is done completely or not at all. If a function of a plugin throws
 or gives values that the action cannot have, the area stays as it was, nobody
 is told, and the player and the server log get the name of the plugin. This does
 not count for `addActionDone`, because by then it has happened. What a function
 did by itself, like another action it started while it was asked, stays.
 
-Only music, backgrounds and OOC chat work this way so far. Everything else still goes through `rules`
-and `text-filters`, and scripts cannot use actions yet.
+Only music, backgrounds, OOC chat and IC chat work this way so far. Everything
+else still goes through `rules`, and scripts cannot use actions yet.
 
 With `internals` in `uses`, a native plugin also gets the server's own
 headers (`core/`, `world/`, `packets/`, `protocol/`, `shared/`). They can change with any

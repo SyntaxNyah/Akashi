@@ -35,6 +35,7 @@
 #include "core/database_service.h"
 #include "core/db_manager.h"
 #include "core/discord_hook.h"
+#include "core/ic_chat.h"
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
@@ -500,6 +501,7 @@ void ServerContext::buildCore()
     m_background_changes = std::make_unique<akashi::Backgrounds>(*m_actions, *m_music, *m_config_store, *m_server_settings);
     m_services->registerService(std::shared_ptr<akashi::Actions>(m_actions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::AuthenticatorRegistry>(m_authenticator_registry, [](auto *) {}));
+    m_ic_chat = std::make_unique<akashi::IcChat>(*m_actions, m_player_directory, *m_server_settings, m_message_floodguard);
     m_ooc_chat = std::make_unique<akashi::OocChat>(*m_actions, *m_world, m_player_directory, *m_server_settings);
     m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
     m_moderation = std::make_shared<akashi::CoreModerationService>(*db_manager, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
@@ -1418,6 +1420,7 @@ akashi::ServerParts ServerContext::parts()
             .characters = &m_characters,
             .settings = m_server_settings,
             .music = m_music.get(),
+            .ic_chat = m_ic_chat.get(),
             .ooc_chat = m_ooc_chat.get(),
             .rules = m_rule_registry,
             .text_filters = m_text_filter_registry,

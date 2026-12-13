@@ -19,6 +19,7 @@ class CoreModerationService;
 class Floodguard;
 class LogService;
 class Music;
+class IcChat;
 class OocChat;
 class PacketService;
 class PermissionRegistry;
@@ -40,6 +41,7 @@ struct ServerParts
     ServerSettings *settings = nullptr;
 
     Music *music = nullptr;
+    IcChat *ic_chat = nullptr;
     OocChat *ooc_chat = nullptr;
     RuleRegistry *rules = nullptr;
     TextFilterRegistry *text_filters = nullptr;

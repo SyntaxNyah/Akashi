@@ -17,6 +17,10 @@
 
 #include <optional>
 
+namespace ao2 {
+struct IcToServer;
+}
+
 namespace akashi {
 
 // A ban entry as a handler needs it to tell the client.
@@ -33,16 +37,6 @@ struct TimerSnapshot
 {
     bool running = false;
     int remaining_ms = 0;
-};
-
-// A pair partner's visible state, resolved for an in-character message.
-struct PairInfo
-{
-    QString name = "0";
-    QString emote = "0";
-    QString offset = "0";
-    QString flip = "0";
-    bool paired = false;
 };
 
 // Everything a packet handler may see and do. The connection implements it,
@@ -108,43 +102,18 @@ class AKASHI_CORE_EXPORT PacketContext
     // Casing alerts.
     virtual void setCasingPreferences(const QList<bool> &f_preferences) = 0;
 
-    // In-character chat: who is speaking.
-    virtual bool canUseIcChat() const = 0;
+    // In-character chat.
+    virtual void sayIc(const ao2::IcToServer &f_message) = 0;
+
+    // Who is playing.
     virtual bool isSpectator() const = 0;
     virtual QString character() const = 0;
-    virtual QString characterName() const = 0;
-    virtual void setCharacterName(const QString &f_showname) = 0;
     virtual int characterId() const = 0;
-    virtual bool isFirstPerson() const = 0;
-    virtual void setIniswap(const QString &f_character) = 0;
-    virtual void setEmote(const QString &f_emote) = 0;
-    virtual void setOffset(const QString &f_offset) = 0;
-    virtual void setFlipping(const QString &f_flipping) = 0;
-    virtual QString lastIcMessage() const = 0;
-    virtual void setLastIcMessage(const QString &f_message) = 0;
-    virtual void updatePosition(const QString &f_position) = 0;
     // Runs the invoker's active text filters for the given chat surface;
     // no value means the message drops.
     virtual std::optional<QString> applyTextFilters(const QString &f_text, TextChannel f_channel) const = 0;
 
-    // In-character chat: the area's rules and state.
-    virtual bool isIcMessageAllowed() const = 0;
     virtual bool canActInArea() const = 0;
-    virtual bool isImmediateForced() const = 0;
-    virtual QString areaSide() const = 0;
-    virtual QStringList lastAreaMessage() const = 0;
-
-    // In-character chat: doing things with the finished message. The evidence
-    // index is the sender's own, since testimony playback may swap the fields.
-    // Commits the sender's pair request; pairing_with records the last
-    // successfully sent one, so a refused message never flips it. The
-    // session clears it when the sender changes character or area.
-    virtual void setPairingWith(int f_char_id) = 0;
-    // A pure query: finds the partner whose committed pair request points
-    // back at the sender on the same position. Commits nothing.
-    virtual PairInfo resolvePair(int f_pair_id) const = 0;
-    virtual QStringList applyTestimony(const QStringList &f_fields) = 0;
-    virtual void broadcastIc(const QStringList &f_fields, int f_evidence_index) = 0;
 
     // Music.
     virtual bool hasSong(const QString &f_name) const = 0;
@@ -174,10 +143,6 @@ class AKASHI_CORE_EXPORT PacketContext
     // General rule dispatch against the client's current area and floor.
     // checkBeforeRule returns the block reason, or nullopt if allowed.
     virtual std::optional<QString> checkBeforeRule(const QString &f_event, const QVariantMap &f_payload = {}) = 0;
-    // Runs the transform rules between check and commit and returns the
-    // rewritten payload. Rules bind everyone - a moderator's message
-    // still gets medieval-ized.
-    virtual QVariantMap runTransformRules(const QString &f_event, const QVariantMap &f_payload) = 0;
     virtual void runAfterRule(const QString &f_event, const QVariantMap &f_payload = {}) = 0;
 
     // Evidence creation; deletion and edits are further up.

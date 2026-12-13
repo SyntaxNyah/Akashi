@@ -61,10 +61,18 @@ struct Rig
             connections.append(new akashi::FakeConnection(true));
             clients.append(new akashi::ClientSession({}, connections.last(), players.takeId()));
             clients.last()->setAreaId(0);
+            world.areaById(0)->addClient(-1, i);
             players.addClient(i, clients.last());
         }
     }
     ~Rig() { qDeleteAll(clients); }
+
+    void moveTo(int f_area, akashi::ClientSession *f_client)
+    {
+        world.areaById(f_client->areaId())->removeClient(-1, f_client->clientId());
+        f_client->setAreaId(f_area);
+        world.areaById(f_area)->addClient(-1, f_client->clientId());
+    }
 
     // Runs once while the area is changed, and can still refuse.
     std::function<Refusal()> on_change;
@@ -160,7 +168,7 @@ void tst_Actions::everyStepRunsInOrder()
 
     // Only the area hears of it.
     l_rig.actions.unregisterAll("test");
-    l_rig.clients[1]->setAreaId(1);
+    l_rig.moveTo(1, l_rig.clients[1]);
     QCOMPARE(l_rig.write(l_rig.server, 0, Write{"again"}), Refusal());
     QCOMPARE(l_rig.received(1).size(), 1);
 }
@@ -494,7 +502,7 @@ void tst_Actions::theAreaCanDisappear()
     Rig l_rig;
     QVector<int> l_mapping;
     for (akashi::ClientSession *l_client : std::as_const(l_rig.clients)) {
-        l_client->setAreaId(1);
+        l_rig.moveTo(1, l_client);
     }
     int l_done = 0;
     l_rig.actions.addDone("write", 0, [&](const ActionInfo &f_info) {

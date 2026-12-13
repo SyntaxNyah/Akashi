@@ -49,9 +49,9 @@ struct AreaChangedEvent
     static inline const QString id = QStringLiteral("area_changed");
 };
 
-// Observer payload: message + actor keys; char_name is the wire value the
-// packet carried. The before/transform phases additionally see
-// objection_mod, showname, evidence.
+// Observer payload: the values of the action say_ic + actor keys. While the
+// rules are asked, and can change it, char_name is the character that the
+// message names. Afterwards it is the one that the player has.
 struct IcMessageEvent
 {
     static inline const QString id = QStringLiteral("ic_message_sent");

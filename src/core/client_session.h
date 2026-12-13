@@ -171,8 +171,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void setName(const QString &f_name);
     QString character() const override;
     void setCharacter(const QString &f_character);
-    QString characterName() const override;
-    void setCharacterName(const QString &f_showname) override;
+    QString characterName() const;
+    void setCharacterName(const QString &f_showname);
     int areaId() const;
     void setAreaId(const int f_area_id);
 
@@ -210,10 +210,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QStringList floorAreaNames() const override;
     int floorAreaToGlobal(int f_local_index) const override;
     std::optional<QString> checkBeforeRule(const QString &f_event, const QVariantMap &f_payload = {}) override;
-    QVariantMap runTransformRules(const QString &f_event, const QVariantMap &f_payload) override;
     void runAfterRule(const QString &f_event, const QVariantMap &f_payload = {}) override;
-    void addStatement(QStringList packet);
-    QStringList updateStatement(QStringList packet);
     void updateJudgeLog(Area *area, ClientSession *client, QString action);
 
     // --- The PacketContext surface the packet handlers use ---
@@ -254,28 +251,24 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // still exists - ids get reused, so delivery is never id-based.
     void authenticate(const QStringList &f_args) override;
     void runCommand(const QString &f_command, const QStringList &f_arguments) override;
+    void sayIc(const ao2::IcToServer &f_message) override;
     void sayOoc(const QString &f_message) override;
     int evidenceCount() const override;
     void deleteEvidence(int f_index) override;
     void replaceEvidence(int f_index, const QString &f_name, const QString &f_description, const QString &f_image) override;
     void setCasingPreferences(const QList<bool> &f_preferences) override;
-    bool canUseIcChat() const override;
+    bool canUseIcChat() const;
     int characterId() const override;
-    bool isFirstPerson() const override;
-    void setIniswap(const QString &f_character) override;
-    void setEmote(const QString &f_emote) override;
-    void setOffset(const QString &f_offset) override;
-    void setFlipping(const QString &f_flipping) override;
+    bool isFirstPerson() const;
     QString iniswap() const;
     QString emote() const;
     QString offset() const;
     QString flipping() const;
     QString pos() const;
     int pairingWith() const;
-    void setPairingWith(int f_char_id) override;
-    QString lastIcMessage() const override;
-    void setLastIcMessage(const QString &f_message) override;
-    void updatePosition(const QString &f_position) override;
+    void setPairingWith(int f_char_id);
+    QString lastIcMessage() const;
+    void updatePosition(const QString &f_position);
     std::optional<QString> applyTextFilters(const QString &f_text, akashi::TextChannel f_channel) const override;
 
     bool isAfk() const;
@@ -304,14 +297,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void clearCharCurse();
     void changePosition(QString f_new_pos);
     void closeSocket();
-    bool isIcMessageAllowed() const override;
+    bool isIcMessageAllowed() const;
     bool canActInArea() const override;
-    bool isImmediateForced() const override;
-    QString areaSide() const override;
-    QStringList lastAreaMessage() const override;
-    PairInfo resolvePair(int f_pair_id) const override;
-    QStringList applyTestimony(const QStringList &f_fields) override;
-    void broadcastIc(const QStringList &f_fields, int f_evidence_index) override;
     bool hasSong(const QString &f_name) const override;
     void pickSong(const QString &f_entry, int f_effects) override;
     // Who this is, for an action.
@@ -420,8 +407,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     // Marks the person active again; any packet except the keepalive counts.
     void resetAfk(const QString &f_header);
-
-    bool checkTestimonySymbols(const QString &message);
 };
 
 } // namespace akashi

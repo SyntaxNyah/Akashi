@@ -12,6 +12,7 @@
 #include "core/character_list.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
+#include "core/ic_chat.h"
 #include "core/log_service.h"
 #include "core/moderation_service.h"
 #include "core/music/music.h"
@@ -388,24 +389,6 @@ std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, co
     if (!l_verdict.allowed)
         return l_verdict.reason;
     return std::nullopt;
-}
-
-QVariantMap ClientSession::runTransformRules(const QString &f_event, const QVariantMap &f_payload)
-{
-    // Transforms bind everyone like every rule - a moderator's message
-    // still gets medieval-ized.
-    akashi::RuleContext l_ctx;
-    l_ctx.player_state_id = player()->id();
-    l_ctx.client_session_id = clientId();
-    l_ctx.area_id = areaId();
-    l_ctx.floor_id = m_parts.world->floorIdForArea(areaId());
-    l_ctx.services = m_parts.services;
-    l_ctx.payload = withActorIdentity(f_payload);
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    const akashi::Floor *l_floor = m_parts.world->floorById(l_ctx.floor_id);
-    return akashi::RuleRegistry::runTransforms(f_event, l_ctx,
-                                               l_area ? l_area->transformRules() : QVector<akashi::TransformRuleEntry>{},
-                                               l_floor ? l_floor->transform_rules : QVector<akashi::TransformRuleEntry>{});
 }
 
 void ClientSession::runAfterRule(const QString &f_event, const QVariantMap &f_payload)
@@ -855,6 +838,14 @@ void ClientSession::sayOoc(const QString &f_message)
     }
 }
 
+void ClientSession::sayIc(const ao2::IcToServer &f_message)
+{
+    const Outcome l_outcome = m_parts.ic_chat->say(actor(), areaId(), IcLine(f_message));
+    if (!l_outcome.text.isEmpty()) {
+        sendServerMessage(l_outcome.text);
+    }
+}
+
 bool ClientSession::canModifyEvidence() const
 {
     return canModifyEvidence(m_parts.world->areaById(areaId()));
@@ -911,26 +902,6 @@ bool ClientSession::isFirstPerson() const
     return player()->first_person;
 }
 
-void ClientSession::setIniswap(const QString &f_character)
-{
-    player()->iniswap = f_character;
-}
-
-void ClientSession::setEmote(const QString &f_emote)
-{
-    player()->emote = f_emote;
-}
-
-void ClientSession::setOffset(const QString &f_offset)
-{
-    player()->offset = f_offset;
-}
-
-void ClientSession::setFlipping(const QString &f_flipping)
-{
-    player()->flipping = f_flipping;
-}
-
 QString ClientSession::iniswap() const
 {
     return player()->iniswap;
@@ -974,11 +945,6 @@ void ClientSession::setPairingWith(int f_char_id)
 QString ClientSession::lastIcMessage() const
 {
     return player()->last_message;
-}
-
-void ClientSession::setLastIcMessage(const QString &f_message)
-{
-    player()->last_message = f_message;
 }
 
 void ClientSession::updatePosition(const QString &f_position)
@@ -1128,235 +1094,6 @@ bool ClientSession::canActInArea() const
 {
     akashi::Area *l_area = m_parts.world->areaById(areaId());
     return !(l_area->lockState() == akashi::Area::LockState::Spectatable && !l_area->invited().contains(clientId()) && !canPerform(permission::area_enter));
-}
-
-bool ClientSession::isImmediateForced() const
-{
-    return m_parts.world->areaById(areaId())->forceImmediate();
-}
-
-QString ClientSession::areaSide() const
-{
-    return m_parts.world->areaById(areaId())->side();
-}
-
-QStringList ClientSession::lastAreaMessage() const
-{
-    return m_parts.world->areaById(areaId())->lastIcMessage();
-}
-
-akashi::PairInfo ClientSession::resolvePair(int f_pair_id) const
-{
-    // A pure query over committed state: the sender's own request commits
-    // through setPairingWith with the rest of the message.
-    akashi::PairInfo l_pair;
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-    const QList<int> l_joined = l_area->players();
-    for (int l_client_id : l_joined) {
-        ClientSession *l_client = m_parts.players->clientById(l_client_id);
-        if (l_client == nullptr) {
-            continue;
-        }
-        if (l_client->pairingWith() == player()->char_id && f_pair_id != player()->char_id && l_client->characterId() == f_pair_id && l_client->pos() == player()->pos) {
-            l_pair.name = l_client->iniswap();
-            l_pair.emote = l_client->emote();
-            l_pair.offset = l_client->offset();
-            l_pair.flip = l_client->flipping();
-            l_pair.paired = true;
-        }
-    }
-    return l_pair;
-}
-
-QStringList ClientSession::applyTestimony(const QStringList &f_fields)
-{
-    QStringList l_args = f_fields;
-    akashi::TestimonyRecorder *l_recorder = m_parts.world->areaById(areaId())->testimonyRecorder();
-    using State = akashi::TestimonyRecorder::State;
-
-    QString client_name = name();
-    if (client_name == "") {
-        client_name = character(); // fallback in case of empty ooc name
-    }
-
-    const State l_state = l_recorder->state();
-    if ((l_state == State::Recording || l_state == State::Add) && !l_args[4].isEmpty()) {
-        // -1 indicates title
-        if (l_recorder->statementIndex() == -1) {
-            l_args[4] = "~~-- " + l_args[4] + " --";
-            l_args[14] = "3";
-            m_parts.broadcaster->toArea(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("0")}.write(), areaId());
-        }
-        addStatement(l_args);
-    }
-    else if (l_state == State::Update) {
-        l_args = updateStatement(l_args);
-    }
-    else if (l_state == State::Playback) {
-        std::optional<std::pair<akashi::Statement, akashi::TestimonyRecorder::Playback>> l_jump = std::nullopt;
-        bool l_navigating = false;
-
-        static const QRegularExpression s_jump("(?<arrow>>|<)(?<int>\\d+)");
-        const QRegularExpressionMatch match = s_jump.match(l_args[4]);
-
-        if (l_args[4] == ">") {
-            l_navigating = true;
-            l_jump = l_recorder->jumpTo(l_recorder->statementIndex() + 1);
-            if (l_jump) {
-                sendServerMessageArea(client_name + " moved to the next statement.");
-                if (l_jump->second == akashi::TestimonyRecorder::Playback::Looped) {
-                    sendServerMessageArea("Last statement reached. Looping to first statement.");
-                }
-            }
-        }
-        else if (l_args[4] == "<") {
-            l_navigating = true;
-            l_jump = l_recorder->jumpTo(l_recorder->statementIndex() - 1);
-            if (l_jump) {
-                sendServerMessageArea(client_name + " moved to the previous statement.");
-                if (l_jump->second == akashi::TestimonyRecorder::Playback::StayedAtFirst) {
-                    sendServerMessage("First statement reached.");
-                }
-            }
-        }
-        else if (l_args[4] == "=") {
-            l_navigating = true;
-            l_jump = l_recorder->jumpTo(l_recorder->statementIndex());
-            if (l_jump) {
-                sendServerMessageArea(client_name + " repeated the current statement.");
-            }
-        }
-        else if (match.hasMatch()) {
-            l_navigating = true;
-            const int jump_idx = match.captured("int").toInt();
-            l_jump = l_recorder->jumpTo(jump_idx);
-            if (l_jump) {
-                sendServerMessageArea(client_name + " jumped to statement number " + QString::number(jump_idx) + ".");
-                if (l_jump->second == akashi::TestimonyRecorder::Playback::Looped) {
-                    sendServerMessageArea("Last statement reached. Looping to first statement.");
-                }
-                else if (l_jump->second == akashi::TestimonyRecorder::Playback::StayedAtFirst) {
-                    sendServerMessage("First statement reached.");
-                }
-            }
-        }
-
-        if (l_jump) {
-            // Replayed statements belong to nobody, so no client mistakes
-            // them for its own message and clears the player's input panel.
-            l_args = l_jump->first.playbackFields();
-            // The jumper follows the statement to its position through the
-            // one commit site, so the side-dependent evidence list refreshes.
-            updatePosition(l_jump->first.side());
-        }
-        else if (l_navigating) {
-            // The old code crashed here: playback with nothing recorded.
-            sendServerMessage("There is no testimony to play back.");
-        }
-    }
-
-    return l_args;
-}
-
-void ClientSession::addStatement(QStringList packet)
-{
-    if (checkTestimonySymbols(packet[4])) {
-        return;
-    }
-    akashi::TestimonyRecorder *l_recorder = m_parts.world->areaById(areaId())->testimonyRecorder();
-    using State = akashi::TestimonyRecorder::State;
-    akashi::Statement l_statement(packet);
-
-    if (l_recorder->state() == State::Recording) {
-        if (l_recorder->statementIndex() < m_parts.settings->maximum_statements()) {
-            l_statement.setTextColor(l_recorder->statementIndex() == -1 ? "3" : "1");
-            l_recorder->record(l_statement);
-        }
-        else {
-            sendServerMessage("Unable to add more statements. The maximum amount of statements has been reached.");
-        }
-    }
-    else if (l_recorder->state() == State::Add) {
-        // Behind the current statement; never before the title, which the
-        // old code got wrong and displaced the title with.
-        l_statement.setTextColor("1");
-        l_recorder->insert(std::max(l_recorder->statementIndex(), 0) + 1, l_statement);
-        l_recorder->setState(State::Playback);
-    }
-}
-
-QStringList ClientSession::updateStatement(QStringList packet)
-{
-    if (checkTestimonySymbols(packet[4])) {
-        return packet;
-    }
-    akashi::TestimonyRecorder *l_recorder = m_parts.world->areaById(areaId())->testimonyRecorder();
-    l_recorder->setState(akashi::TestimonyRecorder::State::Playback);
-    const int l_index = l_recorder->statementIndex();
-    if (l_index <= 0 || !l_recorder->statementAt(l_index)) {
-        sendServerMessage("Unable to update an empty statement. Please use /add.");
-        return packet;
-    }
-    akashi::Statement l_statement(packet);
-    l_statement.setTextColor("1");
-    l_recorder->replace(l_index, l_statement);
-    sendServerMessage("Updated current statement.");
-    return l_statement.icFields();
-}
-
-bool ClientSession::checkTestimonySymbols(const QString &message)
-{
-    if (message.contains('>') || message.contains('<')) {
-        sendServerMessage("Unable to add statements containing '>' or '<'.");
-        return true;
-    }
-    return false;
-}
-
-void ClientSession::broadcastIc(const QStringList &f_fields, int f_evidence_index)
-{
-    QStringList l_fields = f_fields;
-    if (player()->pos != "") {
-        l_fields[5] = player()->pos;
-    }
-    akashi::Area *l_area = m_parts.world->areaById(areaId());
-
-    // Presenting evidence in a hidden-CM area reveals it to everyone, and each
-    // client gets the index as it appears in its own filtered list.
-    int l_real_index = -1;
-    bool l_evidence_presented = false;
-    if (f_evidence_index > 0 && l_area->evidenceAccess() == akashi::EvidenceStore::Access::HiddenCm) {
-        l_real_index = l_area->evidenceIndexByVisibleIndex(f_evidence_index, player()->pos, canPerform(permission::area_cm));
-        if (l_real_index >= 0) {
-            l_area->setEvidenceOwnerToAll(l_real_index);
-            sendEvidenceList(l_area);
-            l_evidence_presented = true;
-        }
-    }
-
-    // The server owns the outgoing encode; the reveal above only adds
-    // the per-viewer index remap.
-    std::function<QStringList(ClientSession *)> l_viewer_fields;
-    if (l_evidence_presented) {
-        l_viewer_fields = [l_fields, l_area, l_real_index](ClientSession *f_client) {
-            QStringList l_client_fields = l_fields;
-            l_client_fields[11] = QString::number(l_area->visibleIndexByEvidenceIndex(l_real_index, f_client->pos(), f_client->canPerform(permission::area_cm)));
-            return l_client_fields;
-        };
-    }
-    m_parts.broadcaster->icToArea(l_fields, areaId(), l_viewer_fields);
-
-    m_parts.log->log({.type = log_type::IC,
-                      .area = l_area->name(),
-                      .char_name = character() + " " + characterName(),
-                      .ooc_name = name(),
-                      .ipid = session_ipid,
-                      .client_id = QString::number(clientId()),
-                      .message = player()->last_message});
-    l_area->updateLastIcMessage(l_fields);
-
-    l_area->startMessageFloodguard(m_parts.settings->message_floodguard());
-    m_parts.floodguard->start(m_parts.settings->global_message_floodguard());
 }
 
 bool ClientSession::hasSong(const QString &f_name) const

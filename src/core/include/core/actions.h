@@ -116,9 +116,11 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     void unregisterAll(const QString &f_owner_id) override;
 
     // Does an action, completely or not at all:
-    //  1. the player needs the permission;
+    //  1. the player needs the permission. Here the text filters of the player
+    //     run too, so f_permission may already change f_values;
     //  2. plugins change the values, and f_values has the new ones;
-    //  3. plugins and the area rules may refuse it;
+    //  3. plugins and the area rules may refuse it, then the area rules may
+    //     change the values;
     //  4. f_change checks the values and changes the area, or returns why not;
     //  5. f_packets makes what a client in the area is sent, with the values
     //     that this client may see. f_receives picks others than those in the
@@ -231,6 +233,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     Refusal letPluginsChange(Run &f_run, const ActionValues &f_values) const;
     Refusal letPluginsCheck(const Run &f_run) const;
     Refusal askRules(const Run &f_run) const;
+    Refusal letRulesChange(Run &f_run, const ActionValues &f_values) const;
     // Steps 4 and 5.
     Outcome change(Run &f_run, const ActionValues &f_values, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives);
     Refusal makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets, const ActionReceivers &f_receives) const;

@@ -74,6 +74,7 @@ class Backgrounds;
 class Broadcaster;
 class CoreModerationService;
 class Music;
+class IcChat;
 class OocChat;
 class RuleRegistry;
 class Scheduler;
@@ -625,6 +626,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::Actions *m_actions = nullptr;
     std::unique_ptr<akashi::Music> m_music;
     std::unique_ptr<akashi::Backgrounds> m_background_changes;
+    std::unique_ptr<akashi::IcChat> m_ic_chat;
     std::unique_ptr<akashi::OocChat> m_ooc_chat;
     std::unique_ptr<akashi::Broadcaster> m_broadcaster;
     std::shared_ptr<akashi::CoreModerationService> m_moderation;

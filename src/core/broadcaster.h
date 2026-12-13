@@ -3,10 +3,6 @@
 #include "akashi_core_export.h"
 #include "protocol/packet.h"
 
-#include <QStringList>
-
-#include <functional>
-
 namespace akashi {
 
 class Area;
@@ -24,10 +20,6 @@ class AKASHI_CORE_EXPORT Broadcaster
     void toAll(const Packet &f_packet) const;
     // Does nothing when there is no such area.
     void toArea(const Packet &f_packet, int f_area_id) const;
-
-    // One finished in-character message. f_viewer_fields gives the fields one
-    // player sees, without it everyone gets f_fields.
-    void icToArea(const QStringList &f_fields, int f_area_id, const std::function<QStringList(ClientSession *)> &f_viewer_fields = {}) const;
 
     // Tells everyone in the area which characters are taken.
     void takenCharacters(const Area &f_area) const;

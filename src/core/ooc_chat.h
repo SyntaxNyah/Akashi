@@ -57,7 +57,6 @@ class AKASHI_CORE_EXPORT OocChat
     Outcome say(const Actor &f_actor, int f_area_id, OocMessage f_message);
 
   private:
-    void filter(const ActionInfo &f_info, QVariantMap &f_values) const;
     Refusal mayTalk(const ClientSession &f_client, int f_area_id, ooc::Channel f_channel) const;
     ActionReceivers receivers(const Actor &f_actor, const OocMessage &f_message) const;
     QList<Packet> packets(const Actor &f_actor, const QString &f_area, const OocMessage &f_seen, const ClientSession &f_receiver) const;

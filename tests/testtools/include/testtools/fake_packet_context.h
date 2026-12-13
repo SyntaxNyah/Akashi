@@ -3,6 +3,7 @@
 
 #include "core/text_filter_registry.h"
 #include "packets/packet_context.h"
+#include "protocol/ao2/ic.h"
 
 #include <QHash>
 
@@ -167,57 +168,19 @@ class FakeContext : public akashi::PacketContext
         calls.append("setCasingPreferences");
     }
 
-    bool ic_chat_allowed = true;
     bool spectator = false;
     QString current_character = "Phoenix";
-    QString current_character_name;
     int current_character_id = 0;
-    bool first_person = false;
-    QString iniswap;
-    QString emote;
-    QString offset;
-    QString flipping;
-    QString last_ic_message;
-    QString position;
     QSet<QString> active_filter_ids;
     akashi::TextFilterRegistry *text_filter_registry = nullptr;
-    bool ic_message_allowed = true;
     bool area_act_allowed = true;
-    bool immediate_forced = false;
-    QString area_side;
-    QStringList last_area_message;
-    akashi::PairInfo pair;
-    // Written by the const resolvePair, like the calls list.
-    mutable int pair_request = -100;
-    int paired_with = -100;
-    QStringList broadcast_ic_fields;
-    int broadcast_ic_evidence = -100;
+    QList<ao2::IcToServer> ic_messages;
 
-    bool canUseIcChat() const override { return ic_chat_allowed; }
     bool isSpectator() const override { return spectator; }
     QString character() const override { return current_character; }
-    QString characterName() const override { return current_character_name; }
-
-    void setCharacterName(const QString &f_showname) override
-    {
-        current_character_name = f_showname;
-        calls.append("setCharacterName");
-    }
-
     int characterId() const override { return current_character_id; }
-    bool isFirstPerson() const override { return first_person; }
-    void setIniswap(const QString &f_character) override { iniswap = f_character; }
-    void setEmote(const QString &f_emote) override { emote = f_emote; }
-    void setOffset(const QString &f_offset) override { offset = f_offset; }
-    void setFlipping(const QString &f_flipping) override { flipping = f_flipping; }
-    QString lastIcMessage() const override { return last_ic_message; }
-    void setLastIcMessage(const QString &f_message) override { last_ic_message = f_message; }
-
-    void updatePosition(const QString &f_position) override
-    {
-        position = f_position;
-        calls.append("updatePosition");
-    }
+    bool canActInArea() const override { return area_act_allowed; }
+    void sayIc(const ao2::IcToServer &f_message) override { ic_messages.append(f_message); }
 
     std::optional<QString> applyTextFilters(const QString &f_text, akashi::TextChannel f_channel) const override
     {
@@ -226,37 +189,6 @@ class FakeContext : public akashi::PacketContext
             return text_filter_registry->apply(f_text, active_filter_ids, f_channel);
         }
         return f_text;
-    }
-    bool isIcMessageAllowed() const override { return ic_message_allowed; }
-    bool canActInArea() const override { return area_act_allowed; }
-    bool isImmediateForced() const override { return immediate_forced; }
-    QString areaSide() const override { return area_side; }
-    QStringList lastAreaMessage() const override { return last_area_message; }
-
-    void setPairingWith(int f_char_id) override
-    {
-        paired_with = f_char_id;
-        calls.append("setPairingWith");
-    }
-
-    akashi::PairInfo resolvePair(int f_pair_id) const override
-    {
-        pair_request = f_pair_id;
-        calls.append("resolvePair");
-        return pair;
-    }
-
-    QStringList applyTestimony(const QStringList &f_fields) override
-    {
-        calls.append("applyTestimony");
-        return f_fields;
-    }
-
-    void broadcastIc(const QStringList &f_fields, int f_evidence_index) override
-    {
-        broadcast_ic_fields = f_fields;
-        broadcast_ic_evidence = f_evidence_index;
-        calls.append("broadcastIc");
     }
 
     bool wtce_blocked = false;
@@ -327,19 +259,6 @@ class FakeContext : public akashi::PacketContext
         if (!before_rule_block.isEmpty() && (before_rule_block_event.isEmpty() || before_rule_block_event == f_event))
             return before_rule_block;
         return std::nullopt;
-    }
-    // The keys a scripted transform rewrites; they overlay the payload the
-    // way runTransforms merges changed keys.
-    QVariantMap transform_result;
-    QVariantMap last_transform_payload;
-    QVariantMap runTransformRules(const QString &f_event, const QVariantMap &f_payload) override
-    {
-        calls.append("runTransformRules:" + f_event);
-        last_transform_payload = f_payload;
-        QVariantMap l_result = f_payload;
-        for (auto it = transform_result.constBegin(); it != transform_result.constEnd(); ++it)
-            l_result.insert(it.key(), it.value());
-        return l_result;
     }
     void runAfterRule(const QString &f_event, const QVariantMap &) override { calls.append("runAfterRule:" + f_event); }
 

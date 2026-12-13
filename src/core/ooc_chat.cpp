@@ -10,8 +10,6 @@
 #include "world/area.h"
 #include "world/world.h"
 
-#include <limits>
-
 namespace akashi {
 
 using ooc::Channel;
@@ -56,18 +54,6 @@ OocChat::OocChat(Actions &f_actions, const World &f_world, const PlayerDirectory
     m_settings(f_settings)
 {
     m_actions.add<OocMessage>(sayInAreaKind(), std::bind_front(&OocChat::say, this));
-    m_actions.addChange(sayInAreaKind().name, std::numeric_limits<int>::min(), std::bind_front(&OocChat::filter, this), QStringLiteral("core"));
-}
-
-// The other channels are commands, and their text went through the filters
-// when it was typed.
-void OocChat::filter(const ActionInfo &f_info, QVariantMap &f_values) const
-{
-    const ClientSession *l_client = m_players.clientById(f_info.actor.client_id);
-    if (l_client && f_values["channel"] == "area") {
-        // A message without text is not sent.
-        f_values["message"] = l_client->applyTextFilters(f_values["message"].toString(), TextChannel::Ooc).value_or(QString());
-    }
 }
 
 Refusal OocChat::mayTalk(const ClientSession &f_client, int f_area_id, Channel f_channel) const
@@ -100,7 +86,7 @@ ActionReceivers OocChat::receivers(const Actor &f_actor, const OocMessage &f_mes
     case Channel::OwnedAreas:
         return [this, l_owner = f_actor.client_id](const ClientSession &f_client) {
             const Area *l_area = m_world.areaById(f_client.areaId());
-            return l_area && l_area->owners().contains(l_owner);
+            return l_area && l_area->players().contains(f_client.clientId()) && l_area->owners().contains(l_owner);
         };
     default:
         return {};
@@ -148,12 +134,22 @@ Outcome OocChat::say(const Actor &f_actor, int f_area_id, OocMessage f_message)
     if (f_message.name.isEmpty()) {
         f_message.name = f_actor.isPlayer() ? f_actor.ooc_name : f_actor.showname;
     }
-    const auto l_permission = [&](const ClientSession &f_client) { return mayTalk(f_client, f_area_id, f_message.channel); };
+    const auto l_permission = [&](const ClientSession &f_client) -> Refusal {
+        if (const Refusal l_refusal = mayTalk(f_client, f_area_id, f_message.channel)) {
+            return l_refusal;
+        }
+        // The other channels are commands, and their text went through the
+        // filters when it was typed.
+        if (f_message.channel == Channel::Area) {
+            f_message.message = f_client.applyTextFilters(f_message.message, TextChannel::Ooc).value_or(QString());
+        }
+        return f_message.message.isEmpty() ? Refusal(QString()) : std::nullopt; // what a filter took is not talked about
+    };
     const Channel l_channel = f_message.channel;
     QString l_area;
     const auto l_change = [&](Action &f_action) -> Refusal {
         if (f_message.message.isEmpty()) {
-            return QString(); // a filter took it, and that is not talked about
+            return "There is nothing to say.";
         }
         if (f_message.channel != l_channel) {
             return "A plugin cannot move a message to another channel.";

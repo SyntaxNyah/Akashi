@@ -3,11 +3,8 @@
 #include "core/character_list.h"
 #include "core/client_session.h"
 #include "core/player_directory.h"
-#include "protocol/ao2/names.h"
 #include "protocol/ao2/players.h"
 #include "world/world.h"
-
-#include <optional>
 
 namespace akashi {
 
@@ -35,24 +32,6 @@ void Broadcaster::toArea(const Packet &f_packet, int f_area_id) const
     for (const int l_id : l_ids) {
         if (ClientSession *l_client = m_players.clientById(l_id)) {
             l_client->sendPacket(f_packet);
-        }
-    }
-}
-
-void Broadcaster::icToArea(const QStringList &f_fields, int f_area_id, const std::function<QStringList(ClientSession *)> &f_viewer_fields) const
-{
-    if (!f_viewer_fields) {
-        toArea(Packet(ao2::HEADER_MS, f_fields), f_area_id);
-        return;
-    }
-    const Area *l_area = m_world.areaById(f_area_id);
-    if (!l_area) {
-        return;
-    }
-    const QVector<int> l_ids = l_area->players();
-    for (const int l_id : l_ids) {
-        if (ClientSession *l_client = m_players.clientById(l_id)) {
-            l_client->sendPacket(Packet(ao2::HEADER_MS, f_viewer_fields(l_client)));
         }
     }
 }

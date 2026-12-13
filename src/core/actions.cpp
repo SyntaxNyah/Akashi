@@ -203,10 +203,15 @@ Outcome Actions::runValues(const ActionKind &f_kind, const Actor &f_actor, int f
 Refusal Actions::ask(Run &f_run, const ActionValues &f_values, const ActionPermission &f_permission) const
 {
     const std::function<Refusal()> l_steps[] = {
-        [&] { return f_run.client ? f_permission(*f_run.client) : std::nullopt; },
+        [&] {
+            const Refusal l_refusal = f_run.client ? f_permission(*f_run.client) : std::nullopt;
+            f_run.info.values = f_values.read();
+            return l_refusal;
+        },
         [&] { return letPluginsChange(f_run, f_values); },
         [&] { return letPluginsCheck(f_run); },
         [&] { return askRules(f_run); },
+        [&] { return letRulesChange(f_run, f_values); },
     };
     for (const auto &l_step : l_steps) {
         if (const Refusal l_missing = findMissing(f_run)) {
@@ -259,6 +264,12 @@ Refusal Actions::findMissing(const Run &f_run) const
     return isThere(f_run.area) && l_player_is_there ? std::nullopt : Refusal(QStringLiteral("The area or the player is not there anymore."));
 }
 
+// Somebody who is still connecting is in no area, although their area id is 0.
+static bool isIn(const ClientSession &f_client, const Area &f_area)
+{
+    return f_area.players().contains(f_client.clientId());
+}
+
 // A removed area lives on until the server has nothing else to do, so a
 // pointer to it says nothing.
 bool Actions::isThere(const Area *f_area) const
@@ -285,7 +296,9 @@ Refusal Actions::letPluginsCheck(const Run &f_run) const
 }
 
 // What the old rules and observers get to see.
-static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_info, const Area &f_area, ServiceRegistry *f_services)
+// Before something is said, char_name is the character that it names. Afterwards
+// it is always the one the player has.
+static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_info, const Area &f_area, ServiceRegistry *f_services, bool f_has_happened)
 {
     RuleContext l_context;
     l_context.client_session_id = f_info.actor.client_id;
@@ -297,7 +310,9 @@ static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_inf
     if (f_info.actor.isPlayer()) {
         l_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_id);
         l_context.payload.insert(QStringLiteral("player_state_id"), f_info.actor.player_id);
-        l_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
+        if (f_has_happened || !l_context.payload.contains(QStringLiteral("char_name"))) {
+            l_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
+        }
         l_context.payload.insert(QStringLiteral("ooc_name"), f_info.actor.ooc_name);
         if (f_kind.tells_ipid) {
             l_context.payload.insert(QStringLiteral("ipid"), f_info.actor.ipid);
@@ -313,9 +328,29 @@ Refusal Actions::askRules(const Run &f_run) const
     }
     const Area &l_area = *f_run.area;
     const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const RuleVerdict l_verdict = RuleRegistry::checkBefore(f_run.kind.rule, ruleContext(f_run.kind, f_run.info, l_area, m_services), l_area.beforeRules(),
+    const RuleVerdict l_verdict = RuleRegistry::checkBefore(f_run.kind.rule, ruleContext(f_run.kind, f_run.info, l_area, m_services, false), l_area.beforeRules(),
                                                             l_floor ? l_floor->before_rules : QVector<BeforeRuleEntry>());
     return l_verdict.allowed ? std::nullopt : Refusal(l_verdict.reason);
+}
+
+Refusal Actions::letRulesChange(Run &f_run, const ActionValues &f_values) const
+{
+    if (!f_run.client || f_run.kind.rule.isEmpty()) {
+        return std::nullopt;
+    }
+    const Area &l_area = *f_run.area;
+    const Floor *l_floor = m_world.floorById(l_area.floorId());
+    const QVariantMap l_changed = RuleRegistry::runTransforms(f_run.kind.rule, ruleContext(f_run.kind, f_run.info, l_area, m_services, false),
+                                                              l_area.transformRules(), l_floor ? l_floor->transform_rules : QVector<TransformRuleEntry>());
+    QVariantMap l_values = f_run.info.values;
+    for (auto it = l_values.begin(); it != l_values.end(); ++it) {
+        it.value() = l_changed.value(it.key());
+    }
+    if (!f_values.write(l_values)) {
+        return QStringLiteral("A rule of this area gave values that this cannot have.");
+    }
+    f_run.info.values = f_values.read();
+    return std::nullopt;
 }
 
 Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets, const ActionReceivers &f_receives) const
@@ -325,7 +360,7 @@ Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const Pac
     const QVector<ClientSession *> l_clients = m_players.clients();
     const QList<QPointer<ClientSession>> l_receivers(l_clients.begin(), l_clients.end());
     for (const QPointer<ClientSession> &l_client : l_receivers) {
-        if (!l_client || !(f_receives ? f_receives(*l_client) : l_client->areaId() == f_run.area->id())) {
+        if (!l_client || !(f_receives ? f_receives(*l_client) : isIn(*l_client, *f_run.area))) {
             continue;
         }
         QVariantMap l_seen = f_run.info.values;
@@ -364,7 +399,7 @@ void Actions::tell(Run f_run) const
         // Areas are numbered by their place, which may have moved by now.
         f_run.info.area_id = f_run.area->id();
         for (const Receiver &l_receiver : std::as_const(f_run.receivers)) {
-            if (!l_receiver.client || (f_run.only_area && l_receiver.client->areaId() != f_run.info.area_id)) {
+            if (!l_receiver.client || (f_run.only_area && !isIn(*l_receiver.client, *f_run.area))) {
                 continue;
             }
             for (const Packet &l_packet : l_receiver.packets) {
@@ -404,7 +439,7 @@ void Actions::tellRules(const Run &f_run) const
     }
     const Area &l_area = *f_run.area;
     const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const RuleContext l_context = ruleContext(f_run.kind, f_run.info, l_area, m_services);
+    const RuleContext l_context = ruleContext(f_run.kind, f_run.info, l_area, m_services, true);
     RuleRegistry::runAfter(f_run.kind.rule, l_context, l_area.afterRules(), l_floor ? l_floor->after_rules : QVector<AfterRuleEntry>());
     m_rules.notifyObservers(f_run.kind.rule, l_context);
 }

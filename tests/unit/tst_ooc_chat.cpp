@@ -72,6 +72,7 @@ struct Rig
             l_client->calculateIpid();
             l_client->setName(l_name);
             l_client->setAreaId(l_id == 2 ? 1 : 0);
+            world.areaById(l_client->areaId())->addClient(-1, l_id);
             players.addClient(l_id, l_client);
             clients.append(l_client);
         }

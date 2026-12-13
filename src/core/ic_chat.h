@@ -1,0 +1,99 @@
+#pragma once
+
+#include "akashi_core_export.h"
+#include "core/actions.h"
+#include "protocol/ao2/ic.h"
+
+#include <QObject>
+#include <QString>
+
+class ServerSettings;
+
+namespace akashi {
+
+class Floodguard;
+class PlayerDirectory;
+
+// What somebody says in character. The names of the values are those of the
+// event ic_message_sent and of the packet.
+struct AKASHI_CORE_EXPORT IcLine : public ao2::IcToServer
+{
+    Q_GADGET
+    Q_PROPERTY(QString message MEMBER message_text)
+    Q_PROPERTY(QString char_name MEMBER char_name)
+    Q_PROPERTY(QString showname MEMBER showname)
+    Q_PROPERTY(QString emote MEMBER emote)
+    Q_PROPERTY(QString preanim MEMBER preanim)
+    Q_PROPERTY(QString side MEMBER side)
+    Q_PROPERTY(QString sfx_name MEMBER sfx_name)
+    Q_PROPERTY(QString objection_mod MEMBER objection_mod)
+    Q_PROPERTY(int evidence MEMBER evidence)
+    Q_PROPERTY(int text_color MEMBER text_color)
+    Q_PROPERTY(int flip MEMBER flip)
+    Q_PROPERTY(int pair MEMBER pair_requested)
+    Q_PROPERTY(QString offset MEMBER self_offset)
+
+  public:
+    IcLine();
+    explicit IcLine(const ao2::IcToServer &f_packet) :
+        ao2::IcToServer(f_packet) {}
+
+    // Brings the values into the form that clients understand, or says that
+    // it cannot. The reason is empty for what no real client sends.
+    Refusal tidy();
+};
+
+// Everything that people say in character, with the testimony and the evidence
+// that go with it.
+class AKASHI_CORE_EXPORT IcChat
+{
+  public:
+    IcChat(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard);
+
+    Outcome say(const Actor &f_actor, int f_area_id, IcLine f_line);
+
+  private:
+    // Told before the message. Without a packet it is the evidence list, which
+    // is different for everybody.
+    struct Notice
+    {
+        std::optional<Packet> packet;
+        bool only_speaker = false;
+    };
+
+    // What the clients get to see of a line.
+    struct Shown
+    {
+        // With the partner, if there is one.
+        ao2::IcToClient partner;
+        // Where the speaker stands. Empty leaves what the message says.
+        QString position;
+        bool is_title = false;
+        std::optional<int> text_color;
+        // A statement of the testimony, shown instead of the message.
+        std::optional<ao2::IcToClient> statement;
+        // The place of the evidence in the list of the area, if it was hidden.
+        int revealed_evidence = -1;
+        QList<Notice> notices;
+
+        ao2::IcToClient of(const ao2::IcMessage &f_line) const;
+        void tellSpeaker(const Packet &f_packet) { notices.append({f_packet, true}); }
+        void tellArea(const Packet &f_packet) { notices.append({f_packet, false}); }
+    };
+
+    Refusal maySpeak(const ClientSession &f_client, const QString &f_text) const;
+    const ClientSession *partnerOf(const ClientSession &f_client, const Area &f_area) const;
+    Outcome presentEvidence(const Actor &f_actor, int f_area_id, int &f_index, int &f_revealed);
+    void testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, const IcLine &f_line, Shown &f_shown) const;
+    void replay(Area &f_area, const Actor &f_actor, PlayerState *f_player, const QString &f_text, Shown &f_shown) const;
+    // Moves the speaker, who then sees other evidence.
+    void move(const Area &f_area, PlayerState *f_player, const QString &f_position, Shown &f_shown) const;
+    Packet serverMessage(const QString &f_text) const;
+
+    Actions &m_actions;
+    const PlayerDirectory &m_players;
+    const ServerSettings &m_settings;
+    Floodguard &m_floodguard;
+};
+
+} // namespace akashi
