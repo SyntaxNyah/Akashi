@@ -49,7 +49,7 @@ class FixturePlugin : public QObject, public akashi::Plugin
         static int s_starts = 0;
         akashi::CommandSpec l_spec;
         l_spec.name = QStringLiteral(FIXTURE_ID);
-        l_spec.gate = {QStringLiteral("none")};
+        l_spec.permissions = {QStringLiteral("none")};
         l_spec.description = QStringLiteral(FIXTURE_CODE) + QStringLiteral(" start %1").arg(++s_starts);
         const bool l_added = f_context.addCommand(l_spec, [](akashi::CommandContext &) {});
 

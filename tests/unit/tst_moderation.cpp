@@ -79,8 +79,8 @@ void tst_Moderation::modcallNamesItsTarget()
 
 // The pre-join ZZ hole is closed by the packet spec's user permission at
 // dispatch (ClientSession::handleRegisteredPacket), not by the handler -
-// the handler itself has no session-state gate. This pins that split so a
-// gate quietly moving in here gets noticed; the wire-level drop is what
+// the handler itself has no session-state check. This pins that split so a
+// check quietly moving in here gets noticed; the wire-level drop is what
 // tst_protocol's preJoinPacketsAreDropped proves.
 void tst_Moderation::modcallHandlerLeavesPreJoinGatingToTheDispatcher()
 {

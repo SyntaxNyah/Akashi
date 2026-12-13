@@ -3,7 +3,7 @@
 #define DB_VERSION 5
 
 #include "akashi_core_export.h"
-#include "core/crypto_helper.h"
+#include "shared/crypto_helper.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -56,6 +56,17 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
         long long duration; //!< The duration of the ban, in seconds.
         int id;             //!< The unique ID of the ban.
         QString moderator;  //!< The moderator who issued the ban.
+
+        static constexpr long long PERMANENT = -2; //!< The duration of a ban without an end.
+
+        bool isPermanent() const;
+        QDateTime issued() const;
+        QDateTime until() const; //!< Only for a ban that ends.
+
+        /**
+         * @brief The end of the ban as text, or f_permanent when it has none.
+         */
+        QString untilText(const QString &f_permanent, const QString &f_format = QStringLiteral("MM/dd/yyyy, hh:mm")) const;
     };
 
     /**
@@ -287,7 +298,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
 
     /**
      * @brief The stand-in ban returned when a ban lookup itself fails, so the
-     * connection gate fails closed instead of admitting the client.
+     * connection check fails closed instead of admitting the client.
      */
     static BanInfo databaseErrorBan();
 

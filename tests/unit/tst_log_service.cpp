@@ -23,14 +23,14 @@ class TestWriter : public akashi::LogWriter
     void write(const akashi::LogEvent &f_event) override
     {
         received.append(f_event);
-        if (gate) {
-            gate->release();
+        if (hold) {
+            hold->release();
         }
     }
 
     QString id;
     QList<akashi::LogEvent> received;
-    QSemaphore *gate = nullptr;
+    QSemaphore *hold = nullptr;
 };
 
 // Counts how many of its writers are alive.
@@ -301,7 +301,7 @@ void tst_LogService::writerReceivesEvent()
 
     QSemaphore l_sem;
     auto l_writer = std::make_shared<TestWriter>();
-    l_writer->gate = &l_sem;
+    l_writer->hold = &l_sem;
     l_service.registerWriter(l_writer, QStringLiteral("test"));
 
     akashi::LogEvent l_event;
@@ -329,17 +329,17 @@ void tst_LogService::writerFormatsOnTheWorkerThread()
         void write(const akashi::LogEvent &f_event) override
         {
             formatted = service->formatEvent(f_event);
-            gate->release();
+            hold->release();
         }
         akashi::LogService *service = nullptr;
-        QSemaphore *gate = nullptr;
+        QSemaphore *hold = nullptr;
         QString formatted;
     };
 
     QSemaphore l_sem;
     auto l_writer = std::make_shared<FormattingWriter>();
     l_writer->service = &l_service;
-    l_writer->gate = &l_sem;
+    l_writer->hold = &l_sem;
     l_service.registerWriter(l_writer, QStringLiteral("test"));
 
     akashi::LogEvent l_event;
@@ -362,7 +362,7 @@ void tst_LogService::multipleWritersReceive()
     QSemaphore l_sem;
     auto l_writer1 = std::make_shared<TestWriter>(QStringLiteral("test-1"));
     auto l_writer2 = std::make_shared<TestWriter>(QStringLiteral("test-2"));
-    l_writer2->gate = &l_sem;
+    l_writer2->hold = &l_sem;
     l_service.registerWriter(l_writer1, QStringLiteral("a"));
     l_service.registerWriter(l_writer2, QStringLiteral("b"));
 
@@ -384,7 +384,7 @@ void tst_LogService::unregisterByOwner()
     QSemaphore l_sem;
     auto l_kept = std::make_shared<TestWriter>(QStringLiteral("kept"));
     auto l_removed = std::make_shared<TestWriter>(QStringLiteral("removed"));
-    l_kept->gate = &l_sem;
+    l_kept->hold = &l_sem;
     l_service.registerWriter(l_removed, QStringLiteral("plugin-a"));
     l_service.registerWriter(l_kept, QStringLiteral("plugin-b"));
 
@@ -406,7 +406,7 @@ void tst_LogService::unregisterUnknownOwnerKeepsWriters()
 
     QSemaphore l_sem;
     auto l_writer = std::make_shared<TestWriter>();
-    l_writer->gate = &l_sem;
+    l_writer->hold = &l_sem;
     l_service.registerWriter(l_writer, QStringLiteral("plugin-a"));
 
     l_service.unregisterAll(QStringLiteral("plugin-b"));
@@ -428,7 +428,7 @@ void tst_LogService::sameWriterIdRegisteredTwiceIsRefused()
 
     QSemaphore l_sem;
     auto l_writer = std::make_shared<TestWriter>();
-    l_writer->gate = &l_sem;
+    l_writer->hold = &l_sem;
     l_service.registerWriter(l_writer, QStringLiteral("plugin-a"));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("test.*plugin-b.*plugin-a")));
     l_service.registerWriter(l_writer, QStringLiteral("plugin-b"));
@@ -452,7 +452,7 @@ void tst_LogService::sameWriterIdRegisteredTwiceIsRefused()
     l_service.unregisterAll(QStringLiteral("plugin-a"));
     QSemaphore l_witness_sem;
     auto l_witness = std::make_shared<TestWriter>(QStringLiteral("witness"));
-    l_witness->gate = &l_witness_sem;
+    l_witness->hold = &l_witness_sem;
     l_service.registerWriter(l_witness, QStringLiteral("plugin-c"));
     l_service.log(l_event);
     QVERIFY(l_witness_sem.tryAcquire(1, 5000));

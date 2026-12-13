@@ -36,7 +36,7 @@ bool AuthenticatorRegistry::registerAuthenticator(std::shared_ptr<Authenticator>
     const QString l_id = f_authenticator->systemId();
     if (const Entry *l_existing = findEntry(l_id)) {
         qCWarning(akashiServer) << "Refused authenticator" << l_id << "from" << f_owner
-                                << "- the id is already registered by" << l_existing->owner;
+                                << "- the id is already registered by" << l_existing->owner_id;
         return false;
     }
     m_entries.append({std::move(f_authenticator), f_owner});
@@ -47,14 +47,14 @@ void AuthenticatorRegistry::unregisterAll(const QString &f_owner)
 {
     AKASHI_ASSERT_OWNER_THREAD();
     const Entry *l_active = findEntry(m_active_id);
-    if (l_active && l_active->owner == f_owner) {
+    if (l_active && l_active->owner_id == f_owner) {
         qCWarning(akashiPlugins) << "The authentication system" << m_active_id << "left with its plugin; nobody can log in until it is back";
     }
-    m_entries.removeIf([&](const Entry &e) { return e.owner == f_owner; });
+    removeOwnedBy(m_entries, f_owner);
 
     QList<OpenLogin> l_ended;
     for (auto it = m_open_logins->entries.begin(); it != m_open_logins->entries.end();) {
-        if (it.value().owner == f_owner) {
+        if (it.value().owner_id == f_owner) {
             l_ended.append(it.value());
             it = m_open_logins->entries.erase(it);
         }
@@ -114,7 +114,7 @@ void AuthenticatorRegistry::authenticate(const AuthRequest &f_request, std::func
     }
 
     const quint64 l_id = ++m_open_logins->last_id;
-    m_open_logins->entries.insert(l_id, {l_entry->owner, std::move(f_done)});
+    m_open_logins->entries.insert(l_id, {l_entry->owner_id, std::move(f_done)});
     // Held for the call: the answer may come at once and stop the plugin.
     const std::shared_ptr<Authenticator> l_authenticator = l_entry->authenticator;
     const std::weak_ptr<OpenLogins> l_open_logins = m_open_logins;
@@ -144,7 +144,7 @@ QStringList AuthenticatorRegistry::removePlugin(const QString &f_plugin_id)
 {
     QList<std::weak_ptr<Authenticator>> l_removed;
     for (const Entry &l_entry : std::as_const(m_entries)) {
-        if (l_entry.owner == f_plugin_id) {
+        if (l_entry.owner_id == f_plugin_id) {
             l_removed.append(l_entry.authenticator);
         }
     }

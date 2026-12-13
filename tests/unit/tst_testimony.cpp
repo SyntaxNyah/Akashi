@@ -181,7 +181,7 @@ void tst_Testimony::jumpLoopsPastTheEndAndStaysAtTheFirst()
 void tst_Testimony::stateTransitionsCarryNoGuards()
 {
     // The state field is a bare setter: any jump goes through, and no
-    // state gates the recording calls - the commands own the choreography.
+    // state limits the recording calls - the commands own the choreography.
     TestimonyRecorder l_recorder;
     l_recorder.setState(TestimonyRecorder::State::Playback);
     QCOMPARE(l_recorder.state(), TestimonyRecorder::State::Playback);

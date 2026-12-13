@@ -390,10 +390,10 @@ void tst_PermissionRegistry::duplicateSourceIdKeepsTheFirst()
     akashi::PermissionRegistry l_registry;
     seed(l_registry);
     QVERIFY(l_registry.registerGrantSource(
-        QStringLiteral("gate"), QStringLiteral("the first"),
+        QStringLiteral("check"), QStringLiteral("the first"),
         [](const akashi::PermissionQuery &) { return true; }, QStringLiteral("core")));
     QVERIFY(!l_registry.registerGrantSource(
-        QStringLiteral("gate"), QStringLiteral("the second"),
+        QStringLiteral("check"), QStringLiteral("the second"),
         [](const akashi::PermissionQuery &) { return false; }, QStringLiteral("plugin_x")));
     QVERIFY(l_registry.resolve(joined(QStringLiteral("ic_chat"))));
 }

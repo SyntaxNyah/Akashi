@@ -2,7 +2,7 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "shared/filesystem_service.h"
+#include "shared/files.h"
 #include "world/config_loading.h"
 #include "world/jukebox.h"
 #include "world/rule_registry.h"
@@ -18,12 +18,11 @@
 
 namespace akashi {
 
-World::World(RuleRegistry *f_rules, ServiceRegistry *f_services, FileSystemService *f_filesystem,
+World::World(RuleRegistry *f_rules, ServiceRegistry *f_services,
              QSettings *f_areas_ini, QObject *parent) :
     QObject(parent),
     m_rules(f_rules),
     m_services(f_services),
-    m_filesystem(f_filesystem),
     m_areas_ini(f_areas_ini)
 {
 }
@@ -130,14 +129,14 @@ Area *World::buildArea(int f_area_id, const QString &f_name, int f_floor_id, QSe
 
 void World::applyDefaultFloorRules(Floor &f_floor)
 {
-    // The gates every floor enforces out of the box.
-    struct GateDefault
+    // The checks every floor enforces out of the box.
+    struct RuleDefault
     {
         QString event;
         QString action;
         QVariantMap args;
     };
-    const QVector<GateDefault> l_gate_defaults = {
+    const QVector<RuleDefault> l_check_defaults = {
         {AreaEvents::IcMessageSent, QStringLiteral("check_blankposting"), {}},
         {AreaEvents::IcMessageSent, QStringLiteral("check_iniswap"), {}},
         {AreaEvents::IcMessageSent, QStringLiteral("check_showname"), {}},
@@ -153,19 +152,19 @@ void World::applyDefaultFloorRules(Floor &f_floor)
         {AreaEvents::CharacterChanged, QStringLiteral("check_character"), {{QStringLiteral("policy"), QStringLiteral("unique_per_area")}}},
         {AreaEvents::WtceUsed, QStringLiteral("check_wtce"), {{QStringLiteral("message"), QStringLiteral("WTCE animations have been disabled in this area.")}}},
     };
-    for (const GateDefault &l_gate : l_gate_defaults) {
-        if (auto l_function = m_rules->buildBefore(l_gate.action, *m_services, l_gate.args)) {
-            f_floor.before_rules.append({l_gate.event, l_gate.action, *l_function, QStringLiteral("core"), l_gate.args});
+    for (const RuleDefault &l_check : l_check_defaults) {
+        if (auto l_function = m_rules->buildBefore(l_check.action, *m_services, l_check.args)) {
+            f_floor.before_rules.append({l_check.event, l_check.action, *l_function, QStringLiteral("core"), l_check.args});
         }
     }
 
-    // The transforms every floor runs between gate and commit: the shout
+    // The transforms every floor runs between check and commit: the shout
     // downgrade and the medieval flavor, both reading their area knobs.
-    const QVector<GateDefault> l_transform_defaults = {
+    const QVector<RuleDefault> l_transform_defaults = {
         {AreaEvents::IcMessageSent, QStringLiteral("strip_shouts"), {}},
         {AreaEvents::IcMessageSent, QStringLiteral("apply_medieval"), {}},
     };
-    for (const GateDefault &l_transform : l_transform_defaults) {
+    for (const RuleDefault &l_transform : l_transform_defaults) {
         if (auto l_function = m_rules->buildTransform(l_transform.action, *m_services, l_transform.args)) {
             f_floor.transform_rules.append({l_transform.event, l_transform.action, *l_function, QStringLiteral("core"), l_transform.args});
         }
@@ -194,21 +193,13 @@ void World::buildFromConfig(const QString &f_rules_path)
 {
     // Assembles the area list, reading an optional floor assignment per area.
     // Sections without a numeric prefix (like "floors") are not areas.
-    QStringList l_raw_names = m_areas_ini->childGroups();
-    l_raw_names.removeIf([](const QString &f_raw) {
-        bool l_is_area = false;
-        f_raw.split(":").constFirst().toInt(&l_is_area);
-        return !l_is_area;
-    });
-    std::sort(l_raw_names.begin(), l_raw_names.end(), [](const QString &a, const QString &b) { return a.split(":")[0].toInt() < b.split(":")[0].toInt(); });
+    const QStringList l_raw_names = config::areaSections(*m_areas_ini);
 
     QHash<QString, int> l_floor_name_to_id;
     QStringList l_area_floor_names;
 
-    for (const QString &l_raw : std::as_const(l_raw_names)) {
-        QStringList l_parts = l_raw.split(":");
-        l_parts.removeFirst();
-        m_area_names.append(l_parts.join(":"));
+    for (const QString &l_raw : l_raw_names) {
+        m_area_names.append(config::parseAreaSection(l_raw)->name);
 
         m_areas_ini->beginGroup(l_raw);
         QString l_floor_name = m_areas_ini->value("floor", "Default").toString();
@@ -414,7 +405,7 @@ std::optional<QString> World::save(const QString &f_path)
         l_root[QString::number(i) + ":" + m_area_names[i]] = areaToJson(m_areas[i], floorById(m_areas[i]->floorId())->name);
     }
 
-    return m_filesystem->writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented));
+    return writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented));
 }
 
 std::optional<QString> World::saveFloor(int f_floor_id, const QString &f_path)
@@ -440,7 +431,7 @@ std::optional<QString> World::saveFloor(int f_floor_id, const QString &f_path)
         l_root[QString::number(l_x) + ":" + m_area_names[l_area_id]] = areaToJson(m_areas[l_area_id], l_floor->name);
     }
 
-    return m_filesystem->writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented));
+    return writeFile(f_path, QJsonDocument(l_root).toJson(QJsonDocument::Indented));
 }
 
 // --- Reshaping ---
@@ -592,13 +583,7 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
     // path the startup loader uses.
     const config::AreaRulesConfig l_rule_config = config::loadAreaRules(f_path);
     QSettings l_file_settings(f_path, m_areas_ini->format());
-    QStringList l_raw_names = l_file_settings.childGroups();
-    l_raw_names.removeIf([](const QString &f_raw) {
-        bool l_is_area = false;
-        f_raw.split(":").constFirst().toInt(&l_is_area);
-        return !l_is_area;
-    });
-    std::sort(l_raw_names.begin(), l_raw_names.end(), [](const QString &a, const QString &b) { return a.split(":")[0].toInt() < b.split(":")[0].toInt(); });
+    const QStringList l_raw_names = config::areaSections(l_file_settings);
     if (l_raw_names.isEmpty()) {
         return QStringLiteral("The floor file defines no areas.");
     }
@@ -657,15 +642,12 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
         l_apply_rules(it.value(), m_floors[f_floor_id].before_rules, m_floors[f_floor_id].after_rules, m_floors[f_floor_id].transform_rules);
     }
 
-    for (const QString &l_raw : std::as_const(l_raw_names)) {
-        QStringList l_parts = l_raw.split(":");
-        const int l_local_index = l_parts.takeFirst().toInt();
-        const QString l_area_name = l_parts.join(":");
-
+    for (const QString &l_raw : l_raw_names) {
+        const config::AreaSection l_section = *config::parseAreaSection(l_raw);
         const int l_area_id = m_areas.size();
-        m_area_names.append(l_area_name);
-        Area *l_area = buildArea(l_area_id, l_area_name, f_floor_id, &l_file_settings, l_raw);
-        l_apply_rules(l_rule_config.area_rules.value(l_local_index), l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+        m_area_names.append(l_section.name);
+        Area *l_area = buildArea(l_area_id, l_section.name, f_floor_id, &l_file_settings, l_raw);
+        l_apply_rules(l_rule_config.area_rules.value(l_section.index), l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
     }
     return std::nullopt;
 }

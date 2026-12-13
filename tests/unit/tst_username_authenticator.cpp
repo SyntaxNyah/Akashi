@@ -1,7 +1,7 @@
 // AI-generated: written by Claude.
 #include "core/core_authenticators.h"
-#include "core/crypto_helper.h"
 #include "core/db_manager.h"
+#include "shared/crypto_helper.h"
 
 #include <QDeadlineTimer>
 #include <QSqlDatabase>

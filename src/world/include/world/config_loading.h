@@ -13,10 +13,24 @@
 #include <QVariantMap>
 #include <QVector>
 
+#include <optional>
 #include <utility>
+
+class QSettings;
 
 namespace akashi {
 namespace config {
+
+// The key of an area in areas.json, like "0:Basement".
+struct AreaSection
+{
+    int index = 0;
+    QString name;
+};
+// Nothing for a key without a number in front, like "floors".
+AKASHI_CORE_EXPORT std::optional<AreaSection> parseAreaSection(const QString &f_key);
+// The keys of all areas in the file, sorted by their number.
+AKASHI_CORE_EXPORT QStringList areaSections(const QSettings &f_settings);
 
 // Song name to its category and duration, as loaded from music.json.
 using MusicList = QHash<QString, std::pair<QString, int>>;
@@ -58,7 +72,6 @@ struct AreaGrantsConfig
     QHash<int, QVector<GrantDeclaration>> area_grants;
 };
 
-AKASHI_CORE_EXPORT QStringList loadTextFile(const QString &f_path);
 AKASHI_CORE_EXPORT MusicCatalog loadMusicList(const QString &f_path);
 AKASHI_CORE_EXPORT AreaRulesConfig loadAreaRules(const QString &f_path);
 AKASHI_CORE_EXPORT AreaGrantsConfig loadAreaGrants(const QString &f_path);

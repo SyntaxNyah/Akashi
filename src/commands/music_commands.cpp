@@ -12,14 +12,6 @@
 
 namespace akashi::commands {
 
-static QString reprimand(ServerContext *f_server, bool f_positive = false)
-{
-    if (f_positive)
-        return f_server->praiseList().at(CommandContext::genRand(0, f_server->praiseList().size() - 1));
-    else
-        return f_server->reprimandsList().at(CommandContext::genRand(0, f_server->reprimandsList().size() - 1));
-}
-
 void cmdPlay(CommandContext &f_context)
 {
     QString l_song = f_context.arguments().join(" ");
@@ -36,7 +28,7 @@ void cmdPlay(CommandContext &f_context)
         f_context.reply("The song you tried to play is not from an approved CDN.");
         return;
     }
-    // Free play is gated by the check_free_play floor rule.
+    // Free play is checked by the check_free_play floor rule.
     if (auto l_refusal = l_self->playMusic(l_song, akashi::MusicSource::PlayCommand, {}, {})) {
         f_context.reply(*l_refusal);
     }
@@ -54,7 +46,7 @@ void cmdPlayAmbience(CommandContext &f_context)
         f_context.reply("The song you tried to play is not from an approved CDN.");
         return;
     }
-    // Free play is gated by the check_free_play floor rule.
+    // Free play is checked by the check_free_play floor rule.
     if (auto l_refusal = l_self->playAmbience(l_song, akashi::MusicSource::PlayCommand)) {
         f_context.reply(*l_refusal);
     }
@@ -71,31 +63,12 @@ void cmdCurrentMusic(CommandContext &f_context)
 
 void cmdBlockDj(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::dj_blocked);
-        if (!applySanction(f_context, *l_target, akashi::sanction::dj_blocked))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already DJ blocked!");
-        else {
-            f_context.reply("DJ blocked player.");
-            l_target->reply("You were blocked from changing the music by a moderator. " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, akashi::sanction::dj_blocked, "That player is already DJ blocked!", "DJ blocked player.", "You were blocked from changing the music by a moderator.");
 }
 
 void cmdUnblockDj(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::dj_blocked);
-        liftSanction(f_context, *l_target, akashi::sanction::dj_blocked);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not DJ blocked!");
-        else {
-            f_context.reply("DJ permissions restored to player.");
-            l_target->reply("A moderator restored your music permissions. " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, akashi::sanction::dj_blocked, "That player is not DJ blocked!", "DJ permissions restored to player.", "A moderator restored your music permissions.");
 }
 
 void cmdToggleMusic(CommandContext &f_context)

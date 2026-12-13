@@ -2,6 +2,7 @@
 
 #include "akashi/logging_categories.h"
 #include "core/server_settings.h"
+#include "shared/files.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -84,16 +85,15 @@ void ServerPublisher::finished(QNetworkReply *f_reply)
 
     // An HTTP-level refusal carries the masterserver's error report in the
     // body; a transport failure has no body worth parsing.
-    QJsonParseError error;
-    const QJsonDocument document = QJsonDocument::fromJson(data, &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+    const std::optional<QJsonObject> report = akashi::parseJsonObject(data);
+    if (!report) {
         if (!data.isEmpty()) {
             qCWarning(akashiNet).noquote() << "Raw response body:" << QString::fromUtf8(data);
         }
         return;
     }
 
-    const QJsonArray errors = document.object()["errors"].toArray();
+    const QJsonArray errors = report->value("errors").toArray();
     for (const auto &ref : errors) {
         const QJsonObject entry = ref.toObject();
         qCWarning(akashiNet).noquote() << "Error:" << entry["type"].toString() << ". Message:" << entry["message"].toString();

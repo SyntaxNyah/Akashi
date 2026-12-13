@@ -1,8 +1,8 @@
 #include "world/jukebox.h"
 
+#include "shared/random.h"
 #include "world/floor.h"
 
-#include <QRandomGenerator>
 #include <QTimer>
 #include <QUrl>
 #include <QVector>
@@ -45,7 +45,7 @@ class QueuePolicy : public JukeboxPolicy
         if (m_queue.size() == 1) {
             return m_queue.first();
         }
-        return m_queue.takeAt(QRandomGenerator::global()->bounded(m_queue.size()));
+        return m_queue.takeAt(randomInt(0, int(m_queue.size()) - 1));
     }
 
     void reset() override

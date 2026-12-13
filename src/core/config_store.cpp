@@ -1,8 +1,9 @@
 #include "core/config_store.h"
 
 #include "akashi/logging_categories.h"
-#include "core/json_settings.h"
 #include "core/setting_notifier.h"
+#include "shared/convert.h"
+#include "shared/json_settings.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -12,43 +13,6 @@
 #include <algorithm>
 
 namespace akashi {
-
-// Converts a raw file value to the declared type. Returns false if it does not fit.
-static bool convertValue(const QVariant &f_raw, int f_type_id, QVariant &f_out)
-{
-    if (f_type_id == QMetaType::Bool) {
-        if (f_raw.typeId() == QMetaType::Bool) {
-            f_out = f_raw;
-            return true;
-        }
-        const QString l_text = f_raw.toString().toLower();
-        if (l_text == "true" || l_text == "1") {
-            f_out = true;
-            return true;
-        }
-        if (l_text == "false" || l_text == "0") {
-            f_out = false;
-            return true;
-        }
-        return false;
-    }
-    if (f_type_id == QMetaType::Int) {
-        bool l_ok = false;
-        f_out = f_raw.toInt(&l_ok);
-        return l_ok;
-    }
-    if (f_type_id == QMetaType::Double) {
-        bool l_ok = false;
-        f_out = f_raw.toDouble(&l_ok);
-        return l_ok;
-    }
-    if (f_type_id == QMetaType::QStringList) {
-        f_out = f_raw.toStringList();
-        return true;
-    }
-    f_out = f_raw.toString();
-    return true;
-}
 
 ConfigStore::ConfigStore(const QString &f_root, QObject *parent) :
     QObject(parent),
@@ -165,7 +129,7 @@ void ConfigStore::unregisterFormat(const QString &f_name)
 bool ConfigStore::ownsFormat(const QString &f_owner) const
 {
     return std::any_of(m_formats.cbegin(), m_formats.cend(), [&f_owner](const FormatEntry &f_entry) {
-        return f_entry.owner == f_owner;
+        return f_entry.owner_id == f_owner;
     });
 }
 
@@ -300,10 +264,7 @@ void ConfigStore::migrateConfigFile(const QString &f_name, const QString &f_exte
         QVariant l_value = l_source.value(l_key);
         const ConfigEntry *l_entry = findEntry(f_name, l_key);
         if (l_entry) {
-            QVariant l_typed;
-            if (convertValue(l_value, l_entry->typeId(), l_typed)) {
-                l_value = l_typed;
-            }
+            l_value = convertValue(l_value, l_entry->typeId()).value_or(l_value);
         }
         l_target.setValue(l_key, l_value);
     }
@@ -336,18 +297,18 @@ bool ConfigStore::loadDeclaredValues(const QString &f_name)
             continue;
         }
 
-        QVariant l_value;
-        if (!convertValue(l_raw, l_entry.typeId(), l_value)) {
+        const std::optional<QVariant> l_value = convertValue(l_raw, l_entry.typeId());
+        if (!l_value) {
             qCCritical(akashiConfig) << l_file_label << l_entry.key() << "must be of type" << QMetaType(l_entry.typeId()).name() << "- got" << l_raw.toString();
             l_valid = false;
             continue;
         }
-        if (!l_entry.checkValue(l_value)) {
+        if (!l_entry.checkValue(*l_value)) {
             qCCritical(akashiConfig) << l_file_label << l_entry.key() << "has an invalid value" << l_raw.toString();
             l_valid = false;
             continue;
         }
-        l_values.insert(l_entry.key(), l_value);
+        l_values.insert(l_entry.key(), *l_value);
     }
 
     m_values.insert(f_name, l_values);

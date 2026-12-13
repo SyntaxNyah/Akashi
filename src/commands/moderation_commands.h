@@ -6,6 +6,7 @@ namespace akashi {
 class CommandRegistry;
 class CommandContext;
 class TargetPlayer;
+class ClientSession;
 }
 
 namespace akashi::commands {
@@ -55,5 +56,14 @@ bool applySanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_ta
 // Lifts a sanction by hand: the stored row, the pending lift and the
 // session flags of everyone it covered all clear.
 void liftSanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_target, const QString &f_sanction_id);
+
+// The client named by its ID in an argument. Tells the caller when there is none.
+akashi::ClientSession *targetClient(akashi::CommandContext &f_context, int f_argument_index = 0);
+
+// A whole sanction command and its opposite. The moderator is told that it was
+// done, or that it changed nothing; the target reads f_told with a random
+// reprimand or praise behind it.
+void sanctionTarget(akashi::CommandContext &f_context, const QString &f_sanction_id, const QString &f_already, const QString &f_done, const QString &f_told);
+void unsanctionTarget(akashi::CommandContext &f_context, const QString &f_sanction_id, const QString &f_not_sanctioned, const QString &f_done, const QString &f_told);
 
 } // namespace akashi::commands

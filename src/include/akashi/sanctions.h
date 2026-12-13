@@ -4,7 +4,7 @@
 
 // The sanction ids core applies. A sanction is a flag in a client's
 // sanction set; its effect lives wherever that flag is read (a text
-// filter, a gate). Plugin sanctions are plain strings of their own.
+// filter, a check). Plugin sanctions are plain strings of their own.
 namespace akashi::sanction {
 inline const QString muted = QStringLiteral("muted");
 inline const QString ooc_muted = QStringLiteral("ooc_muted");

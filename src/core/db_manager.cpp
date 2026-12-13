@@ -25,6 +25,41 @@ static bool execLogged(QSqlDatabase &f_db, const QString &f_sql, const char *f_w
     return false;
 }
 
+// The ban in the current row of a SELECT * on the bans table.
+static DbManager::BanInfo readBan(const QSqlQuery &f_query)
+{
+    DbManager::BanInfo l_ban;
+    l_ban.id = f_query.value(0).toInt();
+    l_ban.ipid = f_query.value(1).toString();
+    l_ban.hdid = f_query.value(2).toString();
+    l_ban.ip = QHostAddress(f_query.value(3).toString());
+    l_ban.time = static_cast<unsigned long>(f_query.value(4).toULongLong());
+    l_ban.reason = f_query.value(5).toString();
+    l_ban.duration = f_query.value(6).toLongLong();
+    l_ban.moderator = f_query.value(7).toString();
+    return l_ban;
+}
+
+bool DbManager::BanInfo::isPermanent() const
+{
+    return duration == PERMANENT;
+}
+
+QDateTime DbManager::BanInfo::issued() const
+{
+    return QDateTime::fromSecsSinceEpoch(time);
+}
+
+QDateTime DbManager::BanInfo::until() const
+{
+    return issued().addSecs(duration);
+}
+
+QString DbManager::BanInfo::untilText(const QString &f_permanent, const QString &f_format) const
+{
+    return isPermanent() ? f_permanent : until().toString(f_format);
+}
+
 DbManager::DbManager(QSqlDatabase f_database) :
     db(f_database)
 {
@@ -78,15 +113,8 @@ std::pair<bool, DbManager::BanInfo> DbManager::queryBan(const QString &f_column,
     // Every ban is checked, an older ban can still be active while newer ones expired.
     BanInfo ban;
     while (query.next()) {
-        ban.id = query.value(0).toInt();
-        ban.ipid = query.value(1).toString();
-        ban.hdid = query.value(2).toString();
-        ban.ip = QHostAddress(query.value(3).toString());
-        ban.time = static_cast<unsigned long>(query.value(4).toULongLong());
-        ban.reason = query.value(5).toString();
-        ban.duration = query.value(6).toLongLong();
-        ban.moderator = query.value(7).toString();
-        if (ban.duration == -2)
+        ban = readBan(query);
+        if (ban.isPermanent())
             return {true, ban};
         unsigned long current_time = QDateTime::currentSecsSinceEpoch();
         if (ban.time + ban.duration > current_time)
@@ -143,16 +171,7 @@ QList<DbManager::BanInfo> DbManager::recentBans()
     query.setForwardOnly(true);
     execLogged(query, "recent bans lookup");
     while (query.next()) {
-        BanInfo ban;
-        ban.id = query.value(0).toInt();
-        ban.ipid = query.value(1).toString();
-        ban.hdid = query.value(2).toString();
-        ban.ip = QHostAddress(query.value(3).toString());
-        ban.time = static_cast<unsigned long>(query.value(4).toULongLong());
-        ban.reason = query.value(5).toString();
-        ban.duration = query.value(6).toLongLong();
-        ban.moderator = query.value(7).toString();
-        return_list.append(ban);
+        return_list.append(readBan(query));
     }
     std::reverse(return_list.begin(), return_list.end());
     return return_list;
@@ -345,16 +364,7 @@ QList<DbManager::BanInfo> DbManager::banInfo(QString lookup_type, QString id)
     query.setForwardOnly(true);
     execLogged(query, "ban info lookup");
     while (query.next()) {
-        BanInfo ban;
-        ban.id = query.value(0).toInt();
-        ban.ipid = query.value(1).toString();
-        ban.hdid = query.value(2).toString();
-        ban.ip = QHostAddress(query.value(3).toString());
-        ban.time = static_cast<unsigned long>(query.value(4).toULongLong());
-        ban.reason = query.value(5).toString();
-        ban.duration = query.value(6).toLongLong();
-        ban.moderator = query.value(7).toString();
-        return_list.append(ban);
+        return_list.append(readBan(query));
     }
     std::reverse(return_list.begin(), return_list.end());
     return return_list;

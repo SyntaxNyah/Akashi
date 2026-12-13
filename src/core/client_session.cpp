@@ -374,7 +374,7 @@ std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, co
 {
     // Rules bind everyone, moderators included - an area can be made
     // silent, never moderator-proof. Staff exemptions are named
-    // permissions the individual gates honor (bypass_locks,
+    // permissions the individual checks honor (bypass_locks,
     // change_locked_background, the free-play bypass), so no blanket
     // skip exists to forget or misconfigure.
     akashi::RuleContext l_ctx;
@@ -444,7 +444,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
 
     // Switching to spectator is a release, not a claim, so no before-rule
     // fires for it. The doors that force the character select screen send
-    // their DONE even when the curse gate holds the release, exactly as
+    // their DONE even when the curse check holds the release, exactly as
     // their old manual sends did.
     if (f_char_id < 0) {
         std::optional<QString> l_refused = std::nullopt;
@@ -465,7 +465,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
         return l_refused;
     }
 
-    // Person gate: the charcurse sanction pins the player to its list.
+    // Person check: the charcurse sanction pins the player to its list.
     if (isCharCursed() && !charcurse_list.contains(f_char_id)) {
         return QString();
     }
@@ -524,9 +524,9 @@ void ClientSession::handleCommand(QString command, int argc, QStringList argv)
     dispatchCommand(*l_command, argv, l_registry->shadowsOf(l_command->spec.name));
 }
 
-// Runs one layer of the command's shadow chain. The gate and variant
+// Runs one layer of the command's shadow chain. The permission check and variant
 // selection run on THIS argument list - so when a shadow hands rewritten
-// arguments forward, they meet the same gate again and can neither
+// arguments forward, they meet the same check again and can neither
 // soften nor sharpen the verb they came through.
 void ClientSession::dispatchCommand(const akashi::CommandRegistry::Resolved &f_command, QStringList f_arguments,
                                     QList<akashi::CommandShadow> f_shadows)
@@ -534,7 +534,7 @@ void ClientSession::dispatchCommand(const akashi::CommandRegistry::Resolved &f_c
     const akashi::CommandSpec &l_spec = f_command.spec;
     const int argc = f_arguments.size();
 
-    // A variant command carries its gates per argument shape; the
+    // A variant command carries its permissions per argument shape; the
     // matched form decides which permissions apply and what runs.
     const akashi::CommandVariant *l_variant = l_spec.match(argc);
     if (!l_spec.variants.isEmpty() && !l_variant) {
@@ -545,10 +545,10 @@ void ClientSession::dispatchCommand(const akashi::CommandRegistry::Resolved &f_c
         return;
     }
 
-    // Permission check: the matched form's whole gate. The same gate
+    // Permission check: all the matched form needs. The same check
     // CommandRegistry::canUse answers /commands with.
-    const akashi::Gate &l_gate = l_variant ? l_variant->gate : l_spec.gate;
-    if (!l_gate.passes([this](const QString &f_permission) { return canPerform(f_permission); })) {
+    const akashi::RequiredPermissions &l_required = l_variant ? l_variant->permissions : l_spec.permissions;
+    if (!l_required.passes([this](const QString &f_permission) { return canPerform(f_permission); })) {
         sendServerMessage("You do not have permission to use that command.");
         return;
     }
@@ -842,9 +842,9 @@ std::optional<akashi::BanRecord> ClientSession::hardwareBan() const
     akashi::BanRecord l_record;
     l_record.id = l_ban.second.id;
     l_record.reason = l_ban.second.reason;
-    l_record.permanent = l_ban.second.duration == -2;
+    l_record.permanent = l_ban.second.isPermanent();
     if (!l_record.permanent) {
-        l_record.end = QDateTime::fromSecsSinceEpoch(l_ban.second.time).addSecs(l_ban.second.duration);
+        l_record.end = l_ban.second.until();
     }
     return l_record;
 }

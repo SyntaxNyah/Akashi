@@ -30,7 +30,7 @@ class AKASHI_CORE_EXPORT Codec
     virtual Packet encode(const Message &f_message) const;
 };
 
-// Future-proofing: decodes nothing. Registered under a feature-gated
+// Future-proofing: decodes nothing. Registered under a feature-dependent
 // codec, it makes a packet from a client outside that feature go nowhere
 // instead of falling back to the wildcard codec's empty message.
 class AKASHI_CORE_EXPORT DropCodec : public Codec
@@ -89,7 +89,7 @@ class AKASHI_CORE_EXPORT PacketCodecRegistry
         int priority;
         int order;
         std::shared_ptr<Codec> codec;
-        QString owner;
+        QString owner_id;
     };
 
     std::shared_ptr<Codec> best(const QString &f_header, const ClientProfile &f_profile) const;

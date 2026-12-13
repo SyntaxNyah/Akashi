@@ -9,8 +9,12 @@
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "proto/packet.h"
-#include "shared/filesystem_service.h"
+#include "shared/files.h"
 #include "world/area.h"
+
+#include <QDir>
+#include <QFile>
+#include <QTextStream>
 
 namespace akashi::commands {
 
@@ -225,9 +229,16 @@ void cmdAdd(CommandContext &f_context)
     }
 }
 
+static const QString TESTIMONY_FOLDER = QStringLiteral("storage/testimony");
+
+static QString testimonyPath(const QString &f_name)
+{
+    return TESTIMONY_FOLDER + "/" + f_name + ".txt";
+}
+
 void cmdSaveTestimony(CommandContext &f_context)
 {
-    // The gate is the spec's save_testimony requirement; /permitsaving
+    // The permission is the spec's save_testimony requirement; /permitsaving
     // hands that permission to a person as a grant, so no session flag
     // and no inline check exist anymore.
     akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
@@ -236,14 +247,13 @@ void cmdSaveTestimony(CommandContext &f_context)
         return;
     }
 
-    const std::optional<QString> l_testimony_name = akashi::FileSystemService::sanitizedFileName(f_context.argument(0));
-    const std::optional<QString> l_path =
-        l_testimony_name ? f_context.server()->fileSystem()->resolve(akashi::FileSystemService::Scope::Storage, "testimony/" + *l_testimony_name + ".txt") : std::nullopt;
-    if (!l_path) {
+    const std::optional<QString> l_testimony_name = sanitizedFileName(f_context.argument(0));
+    if (!l_testimony_name) {
         f_context.reply("Invalid testimony name. Use only letters, numbers, dashes and underscores.");
         return;
     }
-    if (QFile::exists(*l_path)) {
+    const QString l_path = testimonyPath(*l_testimony_name);
+    if (QFile::exists(l_path)) {
         f_context.reply("Unable to save testimony. Testimony name already exists.");
         return;
     }
@@ -252,7 +262,7 @@ void cmdSaveTestimony(CommandContext &f_context)
     for (int i = 0; i < l_recorder->statementCount(); i++) {
         l_data += l_recorder->statementAt(i)->toSavedLine().toUtf8() + "\n";
     }
-    if (auto l_error = f_context.server()->fileSystem()->writeFile(*l_path, l_data)) {
+    if (auto l_error = writeFile(l_path, l_data)) {
         f_context.reply("Unable to save testimony: " + *l_error);
         return;
     }
@@ -261,20 +271,18 @@ void cmdSaveTestimony(CommandContext &f_context)
 
 void cmdLoadTestimony(CommandContext &f_context)
 {
-    QDir l_dir_testimony("storage/testimony");
-    if (!l_dir_testimony.exists()) {
+    if (!QDir(TESTIMONY_FOLDER).exists()) {
         f_context.reply("Unable to load testimonies. Testimony storage not found.");
         return;
     }
 
-    const std::optional<QString> l_testimony_name = akashi::FileSystemService::sanitizedFileName(f_context.argument(0));
-    const std::optional<QString> l_path =
-        l_testimony_name ? f_context.server()->fileSystem()->resolve(akashi::FileSystemService::Scope::Storage, "testimony/" + *l_testimony_name + ".txt") : std::nullopt;
-    if (!l_path) {
+    const std::optional<QString> l_testimony_name = sanitizedFileName(f_context.argument(0));
+    if (!l_testimony_name) {
         f_context.reply("Invalid testimony name. Use only letters, numbers, dashes and underscores.");
         return;
     }
-    QFile l_file(*l_path);
+    const QString l_path = testimonyPath(*l_testimony_name);
+    QFile l_file(l_path);
     if (!l_file.exists()) {
         f_context.reply("Unable to load testimony. Testimony name not found.");
         return;

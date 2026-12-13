@@ -1,6 +1,7 @@
 #include "core/websocket_receiver.h"
 
 #include "akashi/logging_categories.h"
+#include "shared/text.h"
 
 #include <QTimer>
 #include <QWebSocket>
@@ -86,17 +87,16 @@ QStringList WebSocketTransport::parseCapabilityTokens(const QNetworkRequest &f_r
 {
     QStringList l_features;
     const QString l_offered = QString::fromUtf8(f_request.rawHeader("Sec-WebSocket-Protocol"));
-    const QStringList l_tokens = l_offered.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const QStringList l_tokens = splitList(l_offered);
     for (const QString &l_token : l_tokens) {
-        const QString l_trimmed = l_token.trimmed();
         // The network_ namespace carries FL feature names; a three-part
         // [arch]_[packet]_[version] key is kept whole. Anything else is
         // some other protocol's token and stays foreign.
-        if (l_trimmed.startsWith(QStringLiteral("network_")) && l_trimmed.size() > 8) {
-            l_features.append(l_trimmed.mid(8));
+        if (l_token.startsWith(QStringLiteral("network_")) && l_token.size() > 8) {
+            l_features.append(l_token.mid(8));
         }
-        else if (l_trimmed.count(QLatin1Char('_')) >= 2) {
-            l_features.append(l_trimmed);
+        else if (l_token.count(QLatin1Char('_')) >= 2) {
+            l_features.append(l_token);
         }
     }
     return l_features;
@@ -110,15 +110,11 @@ QStringList WebSocketTransport::connectTimeFeatures() const
 TrustedProxyList WebSocketTransport::parseTrustedProxies(const QString &f_csv)
 {
     TrustedProxyList l_subnets;
-    const QStringList l_entries = f_csv.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const QStringList l_entries = splitList(f_csv);
     for (const QString &l_entry : l_entries) {
-        const QString l_trimmed = l_entry.trimmed();
-        if (l_trimmed.isEmpty()) {
-            continue;
-        }
-        const std::pair<QHostAddress, int> l_subnet = QHostAddress::parseSubnet(l_trimmed);
+        const std::pair<QHostAddress, int> l_subnet = QHostAddress::parseSubnet(l_entry);
         if (l_subnet.first.isNull()) {
-            qCWarning(akashiServer) << "Ignoring invalid trusted proxy entry:" << l_trimmed;
+            qCWarning(akashiServer) << "Ignoring invalid trusted proxy entry:" << l_entry;
             continue;
         }
         l_subnets.append({l_subnet.first, l_subnet.second});

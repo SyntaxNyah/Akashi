@@ -1,7 +1,7 @@
 #include "core/permission_registry.h"
 
 #include "akashi/logging_categories.h"
-#include "core/json_settings.h"
+#include "shared/json_settings.h"
 #include "shared/thread_assert.h"
 
 #include <QDebug>
@@ -81,9 +81,7 @@ QStringList PermissionRegistry::unregisterPermissions(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
     const QStringList l_dropped = permissionsOwnedBy(f_owner_id);
-    m_permissions.removeIf([&f_owner_id](std::pair<const QString &, PermissionEntry &> f_item) {
-        return f_item.second.owner_id == f_owner_id;
-    });
+    removeOwnedBy(m_permissions, f_owner_id);
     // An offer naming a permission that no longer exists would keep
     // resolving by name alone, so the catalog entry and every offer that
     // leans on it leave together.
@@ -293,9 +291,7 @@ bool PermissionRegistry::setSourceInterests(const QString &f_source_id, const QS
 void PermissionRegistry::unregisterGrantSources(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    m_sources.removeIf([&f_owner_id](const SourceEntry &e) {
-        return e.owner_id == f_owner_id;
-    });
+    removeOwnedBy(m_sources, f_owner_id);
 }
 
 bool PermissionRegistry::registerSanctionMask(const QString &f_sanction_id, const QString &f_permission_id, const QString &f_owner_id)
@@ -322,12 +318,7 @@ bool PermissionRegistry::registerSanctionMask(const QString &f_sanction_id, cons
 void PermissionRegistry::unregisterSanctionMasks(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    for (auto it = m_sanction_masks.begin(); it != m_sanction_masks.end();) {
-        it->removeIf([&f_owner_id](const MaskEntry &f_mask) {
-            return f_mask.owner_id == f_owner_id;
-        });
-        it = it->isEmpty() ? m_sanction_masks.erase(it) : std::next(it);
-    }
+    removeOwnedFromLists(m_sanction_masks, f_owner_id);
 }
 
 bool PermissionRegistry::audienceCovers(const Audience &f_audience, const PermissionQuery &f_query,

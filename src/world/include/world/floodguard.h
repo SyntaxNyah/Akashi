@@ -11,7 +11,7 @@
 
 namespace akashi {
 
-// The IC message rate gate: start() closes it and the timer reopens it
+// The IC message rate limit: start() closes it and the timer reopens it
 // after the duration. The area and the whole server each hold one; a
 // message must pass both.
 class AKASHI_CORE_EXPORT Floodguard : public QObject

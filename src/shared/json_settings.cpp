@@ -1,4 +1,6 @@
-#include "core/json_settings.h"
+#include "shared/json_settings.h"
+
+#include "shared/files.h"
 
 #include <QIODevice>
 #include <QJsonArray>
@@ -39,12 +41,11 @@ static void insertNested(QJsonObject &object, QStringList path, const QVariant &
 
 bool JsonSettings::readJsonFile(QIODevice &device, QSettings::SettingsMap &map)
 {
-    QJsonParseError error;
-    const QJsonDocument document = QJsonDocument::fromJson(device.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+    const std::optional<QJsonObject> root = akashi::parseJsonObject(device.readAll());
+    if (!root) {
         return false;
     }
-    flattenObject(QString(), document.object(), map);
+    flattenObject(QString(), *root, map);
     return true;
 }
 

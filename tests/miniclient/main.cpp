@@ -1430,17 +1430,17 @@ class CommandsDance : public QObject
             {"/announce test announcement", "Announcement"},
             {"/forcepos def " + l_tid, "Forced"},
 
-            // -- authentication_commands.cpp: the gated command forms --
+            // -- authentication_commands.cpp: the command forms with permissions --
             // The self form is free; the leader's simple-auth login reads as SUPER.
             {"/listperms", "SUPER"},
             // Clears a leftover account, so the run is repeatable ("Successfully
             // removed user testmod" or "Unable to remove user testmod").
             {"/removeuser testmod", "user testmod"},
             {"/adduser testmod Sup3r!Secret", "Created user testmod"},
-            // The username form passes its modify_users gate and hits the account.
+            // The username form has the modify_users permission and hits the account.
             {"/listperms testmod", "has the following permissions"},
             {"/listperms ghost-user", "wasn't found"},
-            // The two-argument form passes its super gate.
+            // The two-argument form has the super permission.
             {"/changepass N3w!Secret9 testmod", "Successfully changed password"},
             // The self form needs an advanced-auth account behind the login.
             {"/changepass OwnP4ss!word", "must be logged in"},
@@ -2198,7 +2198,7 @@ class ScriptingDance : public QObject
         {Step::Command, "/about", "The Lua showcase"},
         {Step::Command, "/about akashi.lua-host", "PUC-Rio"},
 
-        // A permission-gated script command toggling a script text filter
+        // A script command that needs a permission toggling a script text filter
         // on a target, watched live through the IC transform.
         {Step::Command, "/uwu <id>", "engaged"},
         {Step::Ic, "hello little world", "hewwo wittwe wowwd"},
@@ -2209,7 +2209,7 @@ class ScriptingDance : public QObject
         // rule blocks by content, the Python after rule tallies what
         // actually happened - a blocked message never reaches it. Rules
         // bind everyone, moderators included; the logout just keeps the
-        // gate under test on the plainest possible client.
+        // check under test on the plainest possible client.
         {Step::Command, "/addrule ic_message_sent lua.no_word word=banana", "Added lua.no_word"},
         {Step::Command, "/addrule ic_message_sent py.tally", "Added py.tally"},
         {Step::Command, "/logout", "Logged out."},

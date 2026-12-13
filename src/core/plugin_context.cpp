@@ -15,11 +15,13 @@
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "proto/packet_service.h"
-#include "shared/filesystem_service.h"
+#include "shared/convert.h"
+#include "shared/files.h"
 #include "world/area.h"
 #include "world/rule_registry.h"
 #include "world/world.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMetaProperty>
@@ -123,28 +125,37 @@ bool PluginContext::setSetting(const QString &f_key, const QVariant &f_value)
     }
     QVariant l_value = f_value;
     for (const ConfigEntry &l_entry : std::as_const(m_settings)) {
-        if (l_entry.key() == f_key && l_value.typeId() != l_entry.typeId()) {
-            if (!l_value.convert(QMetaType(l_entry.typeId()))) {
-                qCWarning(akashiPlugins) << "Plugin" << m_info.id << "wrote" << f_value << "to its setting" << f_key << "which holds another type; kept the old value";
-                return false;
-            }
+        if (l_entry.key() != f_key || l_value.typeId() == l_entry.typeId()) {
+            continue;
         }
+        const std::optional<QVariant> l_converted = convertValue(f_value, l_entry.typeId());
+        if (!l_converted) {
+            qCWarning(akashiPlugins) << "Plugin" << m_info.id << "wrote" << f_value << "to its setting" << f_key << "which holds another type; kept the old value";
+            return false;
+        }
+        l_value = *l_converted;
     }
     l_config->setValue(settingsFile(), f_key, l_value);
     l_config->settings(settingsFile())->sync();
     return true;
 }
 
+// Everything a plugin reads or writes stays in here.
+static QString pluginFolder(const QString &f_plugin_id)
+{
+    return QFileInfo("data/plugins/" + f_plugin_id).absoluteFilePath();
+}
+
 QString PluginContext::dataFolder()
 {
-    const auto l_files = server<FileSystemService>("akashi.filesystem");
-    return l_files ? l_files->pluginDataDir(m_info.id) : QString();
+    const QString l_folder = pluginFolder(m_info.id);
+    QDir().mkpath(l_folder);
+    return l_folder;
 }
 
 QByteArray PluginContext::readFile(const QString &f_path) const
 {
-    const auto l_files = server<FileSystemService>("akashi.filesystem");
-    const auto l_path = l_files ? l_files->pluginResolve(m_info.id, f_path) : std::nullopt;
+    const std::optional<QString> l_path = pathInside(pluginFolder(m_info.id), f_path);
     if (!l_path) {
         return {};
     }
@@ -154,19 +165,13 @@ QByteArray PluginContext::readFile(const QString &f_path) const
 
 bool PluginContext::writeFile(const QString &f_path, const QByteArray &f_data)
 {
-    const auto l_files = server<FileSystemService>("akashi.filesystem");
-    if (!l_files) {
-        return false;
-    }
-    l_files->pluginDataDir(m_info.id);
-    const auto l_path = l_files->pluginResolve(m_info.id, f_path);
-    return l_path && !l_files->writeFile(*l_path, f_data);
+    const std::optional<QString> l_path = pathInside(pluginFolder(m_info.id), f_path);
+    return l_path && !akashi::writeFile(*l_path, f_data);
 }
 
 bool PluginContext::fileExists(const QString &f_path) const
 {
-    const auto l_files = server<FileSystemService>("akashi.filesystem");
-    const auto l_path = l_files ? l_files->pluginResolve(m_info.id, f_path) : std::nullopt;
+    const std::optional<QString> l_path = pathInside(pluginFolder(m_info.id), f_path);
     return l_path && QFileInfo::exists(*l_path);
 }
 
@@ -593,22 +598,12 @@ bool PluginContext::setAreaProperty(int f_area_id, const QString &f_name, const 
         return false;
     }
 
-    // Qt would turn any unknown text into true and any non-number into 0.
-    QVariant l_value = f_value;
+    // Text is what scripts have; the area stores real types.
     if (f_value.typeId() == QMetaType::QString) {
-        const QString l_text = f_value.toString();
-        if (l_property.typeId() == QMetaType::Bool) {
-            l_value = l_text == QStringLiteral("true") || l_text == QStringLiteral("1");
-        }
-        else if (l_property.typeId() == QMetaType::Int) {
-            bool l_is_number = false;
-            l_value = l_text.toInt(&l_is_number);
-            if (!l_is_number) {
-                return false;
-            }
-        }
+        const std::optional<QVariant> l_value = convertValue(f_value, l_property.typeId());
+        return l_value && l_property.write(l_area, *l_value);
     }
-    return l_property.write(l_area, l_value);
+    return l_property.write(l_area, f_value);
 }
 
 QString PluginContext::floorName(int f_floor_id) const

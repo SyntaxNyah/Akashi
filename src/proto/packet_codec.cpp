@@ -1,5 +1,6 @@
 #include "proto/packet_codec.h"
 
+#include "shared/owned_registry.h"
 #include "shared/thread_assert.h"
 
 namespace akashi {
@@ -91,9 +92,7 @@ void PacketCodecRegistry::registerCodec(const QString &f_header, CodecRule f_rul
 void PacketCodecRegistry::unregisterAll(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    for (QList<Entry> &l_entries : m_entries) {
-        l_entries.removeIf([&f_owner_id](const Entry &f_entry) { return f_entry.owner == f_owner_id; });
-    }
+    removeOwnedFromLists(m_entries, f_owner_id);
 }
 
 std::shared_ptr<Codec> PacketCodecRegistry::best(const QString &f_header, const ClientProfile &f_profile) const

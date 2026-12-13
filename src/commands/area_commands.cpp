@@ -2,6 +2,7 @@
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
+#include "commands/moderation_commands.h"
 #include "core/client_session.h"
 #include "core/command_registry.h"
 #include "core/server_context.h"
@@ -224,19 +225,11 @@ void cmdUncmOther(CommandContext &f_context)
 void cmdInvite(CommandContext &f_context)
 {
     akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    bool ok;
-    int l_invited_id = f_context.argument(0).toInt(&ok);
-    if (!ok) {
-        f_context.reply("That does not look like a valid ID.");
-        return;
-    }
-
-    akashi::ClientSession *target_client = f_context.server()->clientById(l_invited_id);
+    akashi::ClientSession *target_client = targetClient(f_context);
     if (target_client == nullptr) {
-        f_context.reply("No client with that ID found.");
         return;
     }
-    else if (!l_area->invite(l_invited_id)) {
+    else if (!l_area->invite(target_client->clientId())) {
         f_context.reply("That ID is already on the invite list.");
         return;
     }
@@ -247,23 +240,15 @@ void cmdInvite(CommandContext &f_context)
 void cmdUninvite(CommandContext &f_context)
 {
     akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    bool ok;
-    int l_uninvited_id = f_context.argument(0).toInt(&ok);
-    if (!ok) {
-        f_context.reply("That does not look like a valid ID.");
-        return;
-    }
-
-    akashi::ClientSession *target_client = f_context.server()->clientById(l_uninvited_id);
+    akashi::ClientSession *target_client = targetClient(f_context);
     if (target_client == nullptr) {
-        f_context.reply("No client with that ID found.");
         return;
     }
-    else if (f_context.targetIsImmune(l_uninvited_id)) {
+    else if (f_context.targetIsImmune(target_client->clientId())) {
         f_context.reply("You cannot uninvite a CM!");
         return;
     }
-    else if (!l_area->uninvite(l_uninvited_id)) {
+    else if (!l_area->uninvite(target_client->clientId())) {
         f_context.reply("That ID is not on the invite list.");
         return;
     }
@@ -332,7 +317,7 @@ void cmdAreaKick(CommandContext &f_context)
     int target_area_id = 0;
 
     if (f_context.argc() >= 2) {
-        // The cross-area form's gamemaster-AND-kick gate is the variant's
+        // The cross-area form's gamemaster-AND-kick permissions are the variant's
         // requirement group; only the argument shape is checked here.
         bool ok;
         target_area_id = f_context.argument(1).toInt(&ok);
@@ -738,10 +723,10 @@ void registerAreaCommands(CommandRegistry &f_registry)
 
     {
         // The walk-in claim is a declared escalation, so /why and /help
-        // tell the truth about it instead of a gate hiding in the body.
+        // tell the truth about it instead of a check hiding in the body.
         CommandSpec l_cm;
         l_cm.name = QStringLiteral("cm");
-        l_cm.gate = {akashi::permission::user};
+        l_cm.permissions = {akashi::permission::user};
         l_cm.usage = QStringLiteral("/cm [id]");
         l_cm.description = QStringLiteral("Claims CM or adds another client as CM.");
         l_cm.escalates_to = akashi::permission::area_cm;
@@ -766,7 +751,7 @@ void registerAreaCommands(CommandRegistry &f_registry)
     {
         CommandSpec l_uninvite;
         l_uninvite.name = QStringLiteral("uninvite");
-        l_uninvite.gate = {akashi::permission::cm_uninvite};
+        l_uninvite.permissions = {akashi::permission::cm_uninvite};
         l_uninvite.min_args = 1;
         l_uninvite.usage = QStringLiteral("/uninvite <id>");
         l_uninvite.description = QStringLiteral("Removes a client from the area invite list.");
@@ -796,8 +781,8 @@ void registerAreaCommands(CommandRegistry &f_registry)
         l_area_kick.description = QStringLiteral("Kicks a client or all non-CMs from the area.");
         l_area_kick.target_immune_if = akashi::permission::area_cm;
         l_area_kick.variants = {
-            {.id = QStringLiteral("own_area"), .min_args = 1, .max_args = 1, .gate = {akashi::permission::cm_kick}, .usage = QStringLiteral("/area_kick <id|all>"), .description = QStringLiteral("Kicks to the first area."), .handler = cmdAreaKick},
-            {.id = QStringLiteral("cross_area"), .min_args = 2, .max_args = -1, .gate = akashi::Gate::allOf({akashi::permission::area_cm, akashi::permission::kick}), .usage = QStringLiteral("/area_kick <id|all> <area>"), .description = QStringLiteral("Kicks to a specific area."), .handler = cmdAreaKick},
+            {.id = QStringLiteral("own_area"), .min_args = 1, .max_args = 1, .permissions = {akashi::permission::cm_kick}, .usage = QStringLiteral("/area_kick <id|all>"), .description = QStringLiteral("Kicks to the first area."), .handler = cmdAreaKick},
+            {.id = QStringLiteral("cross_area"), .min_args = 2, .max_args = -1, .permissions = akashi::RequiredPermissions::allOf({akashi::permission::area_cm, akashi::permission::kick}), .usage = QStringLiteral("/area_kick <id|all> <area>"), .description = QStringLiteral("Kicks to a specific area."), .handler = cmdAreaKick},
         };
         f_registry.registerCommand(l_area_kick, QStringLiteral("core"));
     }

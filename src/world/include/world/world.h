@@ -20,7 +20,6 @@ class QSettings;
 
 namespace akashi {
 
-class FileSystemService;
 class RuleRegistry;
 class ServiceRegistry;
 
@@ -34,7 +33,7 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     Q_OBJECT
 
   public:
-    World(RuleRegistry *f_rules, ServiceRegistry *f_services, FileSystemService *f_filesystem,
+    World(RuleRegistry *f_rules, ServiceRegistry *f_services,
           QSettings *f_areas_ini, QObject *parent = nullptr);
 
     QString serviceId() const override;
@@ -113,7 +112,6 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
 
     RuleRegistry *m_rules;
     ServiceRegistry *m_services;
-    FileSystemService *m_filesystem;
     QSettings *m_areas_ini;
 
     QVector<Area *> m_areas;

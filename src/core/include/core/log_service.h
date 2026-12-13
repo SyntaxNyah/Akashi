@@ -102,7 +102,7 @@ class AKASHI_CORE_EXPORT LogService : public QObject, public Service, public Own
     struct WriterEntry
     {
         std::shared_ptr<LogWriter> writer;
-        QString owner;
+        QString owner_id;
     };
 
     mutable QMutex m_mutex;

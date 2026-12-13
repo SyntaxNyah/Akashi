@@ -1,6 +1,8 @@
 #include "proto/packet_interceptors.h"
 
-#include <algorithm>
+#include "shared/owned_registry.h"
+
+#include <utility>
 
 namespace akashi {
 
@@ -10,17 +12,13 @@ bool PacketInterceptors::registerInterceptor(const QString &f_header, int f_orde
     if (!f_fn) {
         return false;
     }
-    // Insert behind every entry of the same order, so equal orders run in
-    // registration order.
-    const auto l_at = std::upper_bound(m_entries.cbegin(), m_entries.cend(), f_order,
-                                       [](int f_value, const Entry &f_entry) { return f_value < f_entry.order; });
-    m_entries.insert(l_at, {f_header, f_order, std::move(f_fn), f_owner_id});
+    insertByOrder(m_entries, {f_header, f_order, std::move(f_fn), f_owner_id});
     return true;
 }
 
 void PacketInterceptors::unregisterAll(const QString &f_owner_id)
 {
-    m_entries.removeIf([&f_owner_id](const Entry &f_entry) { return f_entry.owner_id == f_owner_id; });
+    removeOwnedBy(m_entries, f_owner_id);
 }
 
 bool PacketInterceptors::intercept(Packet &f_packet, PacketContext &f_context) const

@@ -4,9 +4,8 @@
 #include "core/client_session.h"
 #include "core/command_registry.h"
 #include "core/server_context.h"
+#include "shared/random.h"
 #include "world/area.h"
-
-#include <QRandomGenerator>
 
 namespace akashi {
 
@@ -191,7 +190,7 @@ std::optional<TargetPlayer> CommandContext::resolveTarget(int f_argument_index)
 
 int CommandContext::genRand(int f_min, int f_max)
 {
-    return QRandomGenerator::system()->bounded(f_min, f_max + 1);
+    return randomInt(f_min, f_max);
 }
 
 akashi::ServiceRegistry *CommandContext::services() const

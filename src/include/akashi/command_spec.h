@@ -13,9 +13,9 @@ class CommandContext;
 using CommandHandler = std::function<void(CommandContext &)>;
 
 // A shadow's way forward: invoke it with the (possibly rewritten)
-// argument list, and the gate plus variant selection re-run on those
+// argument list, and the permission check plus variant selection re-run on those
 // arguments before anything deeper executes - a rewrite can never
-// smuggle arguments past the gate. Not calling it swallows the command.
+// smuggle arguments past the check. Not calling it swallows the command.
 using CommandNext = std::function<void(const QStringList &)>;
 
 // A shadow over an existing command: it runs in the command's place and
@@ -30,23 +30,23 @@ struct CommandShadow
     QString owner_id;
 };
 
-// A command form's whole gate: any-of over all-of. One permission is a
+// The permissions a command form needs: any-of over all-of. One permission is a
 // group of one, so the ordinary case still reads as a plain name -
 // {"area.cm","kick"} in one group needs both, two groups of one needs
-// either. An empty gate is an open command.
-struct Gate
+// either. No permissions means an open command.
+struct RequiredPermissions
 {
-    Gate() = default;
-    Gate(const QString &f_permission) :
+    RequiredPermissions() = default;
+    RequiredPermissions(const QString &f_permission) :
         groups{{f_permission}}
     {}
-    Gate(std::initializer_list<QString> f_any_of)
+    RequiredPermissions(std::initializer_list<QString> f_any_of)
     {
         for (const QString &l_permission : f_any_of) {
             groups.append({l_permission});
         }
     }
-    Gate(const QStringList &f_any_of)
+    RequiredPermissions(const QStringList &f_any_of)
     {
         for (const QString &l_permission : f_any_of) {
             groups.append({l_permission});
@@ -54,20 +54,20 @@ struct Gate
     }
 
     // Every named permission must resolve for this to pass.
-    static Gate allOf(const QStringList &f_permissions)
+    static RequiredPermissions allOf(const QStringList &f_permissions)
     {
-        Gate l_gate;
+        RequiredPermissions l_required;
         if (!f_permissions.isEmpty()) {
-            l_gate.groups.append(f_permissions);
+            l_required.groups.append(f_permissions);
         }
-        return l_gate;
+        return l_required;
     }
 
     QList<QStringList> groups;
 
     bool isEmpty() const { return groups.isEmpty(); }
 
-    // The gate itself, asked the one way. The dispatcher, /commands and
+    // The check itself, asked the one way. The dispatcher, /commands and
     // /help all call this, so a listing can never disagree with what
     // dispatch actually does.
     bool passes(const std::function<bool(const QString &)> &f_can_perform) const
@@ -90,9 +90,9 @@ struct Gate
         return false;
     }
 
-    // Every permission the gate can ask about, in declaration order and
+    // Every permission named here, in declaration order and
     // without repeats - what /why walks to explain a command.
-    QStringList permissions() const
+    QStringList names() const
     {
         QStringList l_names;
         for (const QStringList &l_group : groups) {
@@ -118,19 +118,19 @@ struct Gate
         return l_terms.join(QStringLiteral(", "));
     }
 
-    bool operator==(const Gate &) const = default;
+    bool operator==(const RequiredPermissions &) const = default;
 };
 
-// One gated form of a command. Variants let one command carry different
-// permission requirements per argument shape, resolved at the dispatch gate
+// One form of a command, with its own permissions. Variants let one command carry different
+// permission requirements per argument shape, checked by the dispatcher
 // before the handler runs - no permission check hides inside a handler body,
-// so extension overrides and the command list see every gate.
+// so extension overrides and the command list see every permission.
 struct CommandVariant
 {
     QString id; // names the form for extension overrides ("command.id")
     int min_args = 0;
-    int max_args = -1; // -1 accepts any count at or above min_args
-    Gate gate;         // checked at the dispatch gate
+    int max_args = -1;               // -1 accepts any count at or above min_args
+    RequiredPermissions permissions; // checked by the dispatcher
     QString usage;
     QString description;
     CommandHandler handler;
@@ -146,14 +146,14 @@ struct CommandSpec
 {
     QString name;
     QStringList aliases;
-    Gate gate;
+    RequiredPermissions permissions;
     int min_args = 0;
     QString usage;
     QString description;
     int sensitive_args_from = -1;
 
     // When non-empty, dispatch picks the first variant whose argument count
-    // matches and gates on ITS gate; the spec-level gate, min_args and
+    // matches and checks ITS permissions; the spec-level permissions, min_args and
     // registered handler are not consulted.
     QList<CommandVariant> variants;
 

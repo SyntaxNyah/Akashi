@@ -73,7 +73,7 @@ class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
                                    const QVector<BeforeRuleEntry> &f_area_rules,
                                    const QVector<BeforeRuleEntry> &f_floor_rules);
 
-    // Runs the transforms between gate and commit: area entries first
+    // Runs the transforms between check and commit: area entries first
     // (suppressing same-named floor actions), each entry's returned keys
     // merged into a working payload the later entries see. Returns the
     // final payload for the verb to commit.
@@ -129,7 +129,7 @@ class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
     {
         std::variant<BeforeActionFactory, AfterActionFactory, TransformActionFactory> factory;
         RulePhase phase;
-        QString owner;
+        QString owner_id;
     };
 
     struct ObserverEntry
@@ -137,7 +137,7 @@ class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
         QString event;
         int order = 0;
         ObserverFunction function;
-        QString owner;
+        QString owner_id;
     };
 
     QHash<QString, ActionFactory> m_actions;

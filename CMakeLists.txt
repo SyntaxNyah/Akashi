@@ -47,8 +47,8 @@ configure_file(src/core/softwareinformation.h.in softwareinformation.h)
 
 # What a plugin builds against is in src/include, and nothing else. The
 # include/ directory of each layer holds what the other layers, the tests and
-# plugins that use the server's internals can reach; src/shared is for what
-# every layer needs. Everything else in src/ is private to the core build.
+# plugins that use the server's internals can reach; src/shared is a library
+# of its own for what every layer needs. Everything else in src/ is private to the core build.
 set(AKASHI_SOURCES
   src/core/log_service.cpp
   src/core/include/core/log_service.h
@@ -70,7 +70,6 @@ set(AKASHI_SOURCES
   src/core/console_panel.h
   src/core/logging_categories.cpp
   src/include/akashi/logging_categories.h
-  src/core/crypto_helper.h
   src/core/db_manager.cpp
   src/core/db_manager.h
   src/core/player_directory.cpp
@@ -93,9 +92,6 @@ set(AKASHI_SOURCES
   src/include/akashi/schedule.h
   src/core/service.cpp
   src/core/service_registry.cpp
-  src/core/filesystem_service.cpp
-  src/core/json_settings.cpp
-  src/core/json_settings.h
   src/core/client_session.cpp
   src/core/client_session.h
   src/core/command_context.cpp
@@ -119,7 +115,6 @@ set(AKASHI_SOURCES
   src/core/include/core/plugin_consumer.h
   src/core/script_host_registry.cpp
   src/core/include/core/script_host_registry.h
-  src/shared/include/shared/owned_registry.h
   src/core/include/core/plugin_manager.h
   src/core/text_filter_registry.cpp
   src/core/include/core/text_filter_registry.h
@@ -162,7 +157,6 @@ set(AKASHI_SOURCES
   src/core/include/core/config_store.h
   src/core/include/core/setting_notifier.h
   src/core/include/core/database_service.h
-  src/shared/include/shared/filesystem_service.h
   src/include/akashi/grants.h
   src/include/akashi/jukebox_policy.h
   src/core/include/core/network_service.h
@@ -171,7 +165,6 @@ set(AKASHI_SOURCES
   src/include/akashi/script_host.h
   src/include/akashi/service.h
   src/include/akashi/text_filter.h
-  src/shared/include/shared/thread_assert.h
   src/include/akashi/authenticator_plugin.h
   src/include/akashi/log_writer_plugin.h
   src/include/akashi/permission_types.h
@@ -200,6 +193,7 @@ target_compile_definitions(akashi_sdk INTERFACE QT_NO_KEYWORDS)
 
 # The protocol and world layers: static libraries folded into the
 # akashi_core library, each with its own public include directory.
+add_subdirectory(src/shared)
 add_subdirectory(src/proto)
 add_subdirectory(src/world)
 
@@ -279,6 +273,7 @@ target_link_libraries(akashi_core
         Qt6::Network
         Qt6::WebSockets
     PRIVATE
+        akashi_shared
         akashi_proto
         akashi_world
         ${CMAKE_DL_LIBS}

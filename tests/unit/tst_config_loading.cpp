@@ -1,10 +1,12 @@
 // AI-generated: written by Claude.
 #include "core/config_store.h"
 #include "core/server_settings.h"
+#include "shared/files.h"
 #include "world/config_loading.h"
 
 #include <QFile>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
@@ -32,6 +34,7 @@ class tst_ConfigLoading : public QObject
     void areaRulesReadTransformBuckets();
     void deprecatedSettingNamesRemapOrRefuse();
     void malformedAreaRulesFilesLoadNothing();
+    void areaSectionsAreSortedByNumber();
     void malformedMusicListLoadsNothing();
     void malformedBanFilesWarnAndLoadNothing();
 
@@ -55,7 +58,7 @@ void tst_ConfigLoading::bindIP()
 
 void tst_ConfigLoading::charlist()
 {
-    QStringList l_characters = akashi::config::loadTextFile(m_store->filePath("characters.txt"));
+    QStringList l_characters = akashi::readLines(m_store->filePath("characters.txt"));
     QCOMPARE(l_characters.at(0), "Zak");
     QCOMPARE(l_characters.at(1), "Adrian");
     QCOMPARE(l_characters.at(2), "Armstrong");
@@ -65,7 +68,7 @@ void tst_ConfigLoading::charlist()
 
 void tst_ConfigLoading::backgrounds()
 {
-    QStringList l_backgrounds = akashi::config::loadTextFile(m_store->filePath("backgrounds.txt"));
+    QStringList l_backgrounds = akashi::readLines(m_store->filePath("backgrounds.txt"));
 
     QCOMPARE(l_backgrounds.at(0), "Anime");
     QCOMPARE(l_backgrounds.at(1), "Zetta");
@@ -266,10 +269,10 @@ void tst_ConfigLoading::deprecatedSettingNamesRemapOrRefuse()
     QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"music\" is deprecated - remapped to \"music_allowed\""));
     QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"blankposting\" is deprecated - remapped to the check_blankposting action"));
     QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"iniswap\" is deprecated - remapped to the check_iniswap action"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer gates \"shouts\".*strip_shouts"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer gates \"shownames\".*check_showname"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer gates \"wtce\".*check_wtce"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer gates \"ic_messages\".*floodguard"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"shouts\".*strip_shouts"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"shownames\".*check_showname"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"wtce\".*check_wtce"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"ic_messages\".*floodguard"));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("bypass argument names.*gamemaster.*legacy name"));
 
     const akashi::config::AreaRulesConfig l_config = akashi::config::loadAreaRules(l_path);
@@ -319,17 +322,31 @@ void tst_ConfigLoading::malformedAreaRulesFilesLoadNothing()
     QVERIFY(l_missing.area_rules.isEmpty());
 }
 
+void tst_ConfigLoading::areaSectionsAreSortedByNumber()
+{
+    QTemporaryDir l_dir;
+    const QString l_path = l_dir.filePath("areas.ini");
+    QSettings l_settings(l_path, QSettings::IniFormat);
+    for (const QString &l_key : {"10:Attic", "2:Court: Hall", "floors", "2:Annex"}) {
+        l_settings.setValue(l_key + "/floor", "Default");
+    }
+    // Two areas with the same number keep the order of the file.
+    QCOMPARE(akashi::config::areaSections(l_settings), QStringList({"2:Annex", "2:Court: Hall", "10:Attic"}));
+    QCOMPARE(akashi::config::parseAreaSection("2:Court: Hall")->name, QStringLiteral("Court: Hall"));
+    QVERIFY(!akashi::config::parseAreaSection("floors"));
+}
+
 void tst_ConfigLoading::malformedMusicListLoadsNothing()
 {
     QTemporaryDir l_dir;
     const QString l_broken = writeAreasFile(l_dir, "{ this is not json");
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unable to load musiclist"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unable to load music list"));
     const akashi::config::MusicCatalog l_catalog = akashi::config::loadMusicList(l_broken);
     QVERIFY(l_catalog.songs.isEmpty());
     QVERIFY(l_catalog.ordered.isEmpty());
 
     // A missing file warns that it cannot open and loads nothing.
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unable to open musiclist"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Unable to load music list"));
     const akashi::config::MusicCatalog l_missing = akashi::config::loadMusicList(l_dir.filePath("missing.json"));
     QVERIFY(l_missing.songs.isEmpty());
     QVERIFY(l_missing.ordered.isEmpty());

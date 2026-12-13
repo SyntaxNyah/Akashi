@@ -78,7 +78,7 @@ void tst_AreaMusic::musicChangeCallsTheVerb()
 
 void tst_AreaMusic::musicChangeRespectsTheBlocks()
 {
-    // The session and person gates refuse before the verb runs.
+    // The session and person checks refuse before the verb runs.
     FakeContext l_spectator;
     l_spectator.spectator = true;
     run(Packet("MC", {"song1.opus", "0"}), l_spectator);
@@ -119,7 +119,7 @@ void tst_AreaMusic::unknownArgumentMovesToTheNamedArea()
 
 void tst_AreaMusic::judgeSplashCallsTheVerb()
 {
-    // The cooldown gates in the handler; the verb owns the rules, the
+    // The cooldown is checked in the handler; the verb owns the rules, the
     // broadcast and the judge log.
     FakeContext l_context;
     run(Packet("RT", {"testimony1"}), l_context);

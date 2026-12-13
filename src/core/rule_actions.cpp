@@ -26,8 +26,8 @@ namespace akashi {
 namespace {
 
 // Every action resolves the acting client the same way - by the session,
-// since gates and reactions are about the person, not the user slot; a
-// null client means the event fired without anyone attached, so gates
+// since checks and reactions are about the person, not the user slot; a
+// null client means the event fired without anyone attached, so checks
 // pass and sends no-op.
 akashi::ClientSession *clientFor(ServerContext *f_server, const RuleContext &f_context)
 {
@@ -39,7 +39,7 @@ akashi::Area *areaFor(ServerContext *f_server, const RuleContext &f_context)
     return f_server->areaById(f_context.area_id);
 }
 
-// --- Gate factories. Each builds one before-rule from its arguments. ---
+// --- Check factories. Each builds one before-rule from its arguments. ---
 
 // The unconditional "no".
 BeforeRuleFunction block(ServerContext *, ServiceRegistry &, const QVariantMap &f_args)
@@ -103,7 +103,7 @@ BeforeRuleFunction checkCharacter(ServerContext *, ServiceRegistry &f_services, 
 // Blocks while a boolean area setting is off, unless the player holds the
 // bypass permission. The setting vocabulary is Area's Q_PROPERTY surface
 // (music_allowed, wtce_allowed, ...), read through the metaobject, so a
-// new area knob is gateable with zero code here.
+// new area knob can be checked with zero code here.
 BeforeRuleFunction checkSetting(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_setting = f_args.value(QStringLiteral("setting")).toString();
@@ -225,7 +225,7 @@ BeforeRuleFunction checkFreePlay(ServerContext *f_server, ServiceRegistry &, con
 }
 
 // Blocks WT/CE splashes (payload kind "wtce") while the area's wtce setting
-// is off. Penalties (kind "penalty") were never gated by the setting and
+// is off. Penalties (kind "penalty") were never limited by the setting and
 // pass through.
 BeforeRuleFunction checkWtce(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
 {
@@ -265,7 +265,7 @@ TransformRuleFunction stripShouts(ServerContext *f_server, ServiceRegistry &, co
 }
 
 // Runs one named text filter over the payload's message. Transforms
-// rewrite, they never gate: a filter that drops leaves the message alone.
+// rewrite, they never refuse: a filter that drops leaves the message alone.
 TransformRuleFunction applyFilter(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_filter = f_args.value(QStringLiteral("filter")).toString();
@@ -436,7 +436,7 @@ using BeforeFactory = BeforeRuleFunction (*)(ServerContext *, ServiceRegistry &,
 using AfterFactory = AfterRuleFunction (*)(ServerContext *, ServiceRegistry &, const QVariantMap &);
 using TransformFactory = TransformRuleFunction (*)(ServerContext *, ServiceRegistry &, const QVariantMap &);
 
-struct GateDef
+struct CheckDef
 {
     const char *name;
     BeforeFactory build;
@@ -454,7 +454,7 @@ struct TransformDef
     TransformFactory build;
 };
 
-constexpr GateDef s_gates[] = {
+constexpr CheckDef s_checks[] = {
     {"block", &block},
     {"check_character", &checkCharacter},
     {"check_setting", &checkSetting},
@@ -491,8 +491,8 @@ constexpr ReactionDef s_reactions[] = {
 void registerCoreRuleActions(ServerContext *f_server, RuleRegistry *f_registry)
 {
     const QString l_owner = QStringLiteral("core");
-    for (const GateDef &l_gate : s_gates) {
-        f_registry->registerBeforeAction(QLatin1String(l_gate.name), std::bind_front(l_gate.build, f_server), l_owner);
+    for (const CheckDef &l_check : s_checks) {
+        f_registry->registerBeforeAction(QLatin1String(l_check.name), std::bind_front(l_check.build, f_server), l_owner);
     }
     for (const TransformDef &l_transform : s_transforms) {
         f_registry->registerTransformAction(QLatin1String(l_transform.name), std::bind_front(l_transform.build, f_server), l_owner);

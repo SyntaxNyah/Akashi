@@ -37,7 +37,7 @@ class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
     // must carry an id and a handler.
     bool registerCommand(const CommandSpec &f_spec, const QString &f_owner_id);
 
-    // Adds another gated form to an existing variant-based command. Refuses
+    // Adds another form to an existing variant-based command. Refuses
     // unknown commands, duplicate ids, argument windows a declared form
     // already covers, and commands without variants (their single handler
     // would become unreachable).
@@ -45,7 +45,7 @@ class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
                          const QString &f_owner_id = {});
 
     // Stacks a shadow over an existing command: higher priority runs
-    // earlier, ties keep registration order. The dispatcher re-gates on
+    // earlier, ties keep registration order. The dispatcher checks permissions again on
     // every argument list a shadow hands forward, so a shadow can
     // neither soften nor sharpen the verb it wraps. Shadows pop with
     // their owner, restoring the original binding; an unknown command
@@ -80,7 +80,7 @@ class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
 
     // Applies command_extensions.json. The validator answers whether a
     // permission name exists; an override naming an unknown permission is
-    // skipped loudly instead of loading a broken gate. A "+" joins the
+    // skipped loudly instead of loading a broken requirement. A "+" joins the
     // members of an all-of group: "gamemaster+kick ban" reads as
     // (gamemaster AND kick) OR ban.
     void applyExtensions(const QString &f_path, const std::function<bool(const QString &)> &f_known_permission = {});

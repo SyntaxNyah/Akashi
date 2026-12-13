@@ -1,22 +1,13 @@
 #include "medieval_parser.h"
 
 #include "akashi/logging_categories.h"
+#include "shared/files.h"
+#include "shared/random.h"
 
-#include <QFile>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QRandomGenerator>
 
 #include <algorithm>
-
-inline int MedievalParser::randomInt(int min, int max)
-{
-    if (min > max) {
-        return 0;
-    }
-    return QRandomGenerator::global()->bounded(min, max + 1);
-}
 
 inline bool MedievalParser::containsCaseInsensitive(const QVector<QString> &vector, const QString &str)
 {
@@ -25,18 +16,16 @@ inline bool MedievalParser::containsCaseInsensitive(const QVector<QString> &vect
 
 MedievalParser::MedievalParser(const QString &f_config_path)
 {
-    QFile l_datafile_json(f_config_path);
-    if (!l_datafile_json.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCWarning(akashiPlugins) << "Unable to open the Medieval Mode data file.";
-        datafile_valid = false;
-        return;
+    if (const std::optional<QJsonObject> l_root = akashi::readJsonObject(f_config_path, QStringLiteral("Medieval Mode data"), akashi::IfMissing::Warn)) {
+        parseData(*l_root);
     }
-    parseData(l_datafile_json.readAll());
 }
 
 MedievalParser::MedievalParser(const QByteArray &f_json_data)
 {
-    parseData(f_json_data);
+    if (const std::optional<QJsonObject> l_root = akashi::parseJsonObject(f_json_data)) {
+        parseData(*l_root);
+    }
 }
 
 QString MedievalParser::degrootify(QString message)
@@ -55,19 +44,11 @@ QString MedievalParser::degrootify(QString message)
     return modifySpeech(final_text, do_pends, false);
 }
 
-void MedievalParser::parseData(const QByteArray &f_json)
+void MedievalParser::parseData(const QJsonObject &f_data)
 {
     datafile_valid = true;
 
-    QJsonParseError l_error;
-    const QJsonDocument &l_datafile_list_json = QJsonDocument::fromJson(f_json, &l_error);
-    if (!(l_error.error == QJsonParseError::NoError)) {
-        qCWarning(akashiPlugins) << "Unable to load Medieval Mode data file. The following error occurred: " + l_error.errorString();
-        datafile_valid = false;
-        return;
-    }
-
-    const QJsonObject &l_Json_prepend_object = l_datafile_list_json["prepended_words"].toObject();
+    const QJsonObject &l_Json_prepend_object = f_data["prepended_words"].toObject();
     for (const QString &word : l_Json_prepend_object.keys()) {
         prepended_words.append(word);
     }
@@ -77,7 +58,7 @@ void MedievalParser::parseData(const QByteArray &f_json)
         return;
     }
 
-    const QJsonObject &l_Json_append_object = l_datafile_list_json["appended_words"].toObject();
+    const QJsonObject &l_Json_append_object = f_data["appended_words"].toObject();
     for (const QString &word : l_Json_append_object.keys()) {
         appended_words.append(word);
     }
@@ -87,7 +68,7 @@ void MedievalParser::parseData(const QByteArray &f_json)
         return;
     }
 
-    const QJsonArray &l_Json_replacement_array = l_datafile_list_json["word_replacements"].toArray();
+    const QJsonArray &l_Json_replacement_array = f_data["word_replacements"].toArray();
     for (const QJsonValue &replacement : l_Json_replacement_array) {
         const QJsonObject &rep_obj = replacement.toObject();
         WordReplacement replacement_struct;
@@ -136,7 +117,7 @@ void MedievalParser::parseData(const QByteArray &f_json)
 
 QString MedievalParser::randomPre()
 {
-    if (randomInt(1, 4) != 1) {
+    if (akashi::randomInt(1, 4) != 1) {
         return "";
     }
     if (prepended_words.isEmpty()) {
@@ -144,7 +125,7 @@ QString MedievalParser::randomPre()
     }
 
     static int prevPre = 0;
-    prevPre += (randomInt(1, 4));
+    prevPre += (akashi::randomInt(1, 4));
     while (prevPre >= prepended_words.size()) {
         prevPre -= prepended_words.size();
     }
@@ -154,7 +135,7 @@ QString MedievalParser::randomPre()
 
 QString MedievalParser::randomPost()
 {
-    if (randomInt(1, 5) != 1) {
+    if (akashi::randomInt(1, 5) != 1) {
         return "";
     }
     if (appended_words.isEmpty()) {
@@ -162,7 +143,7 @@ QString MedievalParser::randomPost()
     }
 
     static int prevPost = 0;
-    prevPost += randomInt(1, 4);
+    prevPost += akashi::randomInt(1, 4);
     while (prevPost >= appended_words.size()) {
         prevPost -= appended_words.size();
     }
@@ -173,7 +154,7 @@ QString MedievalParser::randomPost()
 MatchResult MedievalParser::wordMatches(WordReplacement *rep, ReplacementCheck *check)
 {
     if (rep->chance != 1) {
-        if (randomInt(1, rep->chance) > 1) {
+        if (akashi::randomInt(1, rep->chance) > 1) {
             return MATCHES_NOT;
         }
     }
@@ -222,7 +203,7 @@ bool MedievalParser::replaceWord(ReplacementCheck *check, QString *rep_str, bool
             for (int count = 0; count < l_prepend_count; count++) {
                 int rnd = 0;
                 do {
-                    rnd = randomInt(0, rep_ptr->prepended.size() - 1);
+                    rnd = akashi::randomInt(0, rep_ptr->prepended.size() - 1);
                 } while (vector_used.contains(rnd));
                 vector_used.append(rnd);
 
@@ -236,7 +217,7 @@ bool MedievalParser::replaceWord(ReplacementCheck *check, QString *rep_str, bool
             }
         }
 
-        rep_str->append(l_pool[randomInt(0, l_pool.size() - 1)]);
+        rep_str->append(akashi::randomEntry(l_pool));
 
         return true;
     }
@@ -244,7 +225,7 @@ bool MedievalParser::replaceWord(ReplacementCheck *check, QString *rep_str, bool
     if (!symbols && !word_list_only) {
         const char16_t fc = check->word[0].unicode();
 
-        if (fc == u'h' && randomInt(1, 2) == 1) {
+        if (fc == u'h' && akashi::randomInt(1, 2) == 1) {
             *rep_str = check->word.replace(0, 1, "'");
             return true;
         }
@@ -254,14 +235,14 @@ bool MedievalParser::replaceWord(ReplacementCheck *check, QString *rep_str, bool
             const char16_t slc = check->word[check->word.size() - 2].unicode();
             const char16_t lllc = check->word[check->word.size() - 3].unicode();
 
-            if (slc == u'e' && lc == u'd' && lllc != u'e' && randomInt(1, 4) == 1) {
+            if (slc == u'e' && lc == u'd' && lllc != u'e' && akashi::randomInt(1, 4) == 1) {
                 *rep_str = check->word.replace(check->word.size() - 2, 1, "'");
                 return true;
             }
 
-            if (slc == u'k' && lc == u'e' && randomInt(1, 3) == 1) {
+            if (slc == u'k' && lc == u'e' && akashi::randomInt(1, 3) == 1) {
                 *rep_str = check->word;
-                if (randomInt(1, 2) == 1) {
+                if (akashi::randomInt(1, 2) == 1) {
                     rep_str->append("th");
                 }
                 else {
@@ -274,14 +255,14 @@ bool MedievalParser::replaceWord(ReplacementCheck *check, QString *rep_str, bool
         if (check->word.size() >= 3) {
             const char16_t slc = check->word[check->word.size() - 2].unicode();
 
-            if (randomInt(1, 5) == 1 &&
+            if (akashi::randomInt(1, 5) == 1 &&
                 (lc == u't' || lc == u'p' || lc == u'k' || lc == u'g' || lc == u'b' || lc == u'w')) {
                 *rep_str = check->word;
                 rep_str->append("eth");
                 return true;
             }
 
-            if (lc == u's' && slc == u's' && randomInt(1, 5) == 1) {
+            if (lc == u's' && slc == u's' && akashi::randomInt(1, 5) == 1) {
                 *rep_str = check->word;
                 rep_str->append("est");
                 return true;
@@ -295,7 +276,7 @@ bool MedievalParser::replaceWord(ReplacementCheck *check, QString *rep_str, bool
                 if (sc != u'-') {
                     rep_str->append("a-");
 
-                    if (randomInt(1, 2) == 1) {
+                    if (akashi::randomInt(1, 2) == 1) {
                         rep_str->append(check->word);
                     }
                     else {

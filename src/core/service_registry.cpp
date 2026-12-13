@@ -41,7 +41,7 @@ void ServiceRegistry::unregisterServicesOwnedBy(const QString &f_owner_id)
     // Collected first so the map is not changed while iterating it.
     QStringList l_owned;
     for (auto l_iterator = m_services.constBegin(); l_iterator != m_services.constEnd(); ++l_iterator) {
-        if (l_iterator.value().owner == f_owner_id) {
+        if (l_iterator.value().owner_id == f_owner_id) {
             l_owned.append(l_iterator.key());
         }
     }
@@ -67,7 +67,7 @@ QHash<QString, std::weak_ptr<Service>> ServiceRegistry::servicesOwnedBy(const QS
     AKASHI_ASSERT_THREAD_AFFINITY();
     QHash<QString, std::weak_ptr<Service>> l_owned;
     for (auto l_iterator = m_services.constBegin(); l_iterator != m_services.constEnd(); ++l_iterator) {
-        if (l_iterator.value().owner == f_owner_id) {
+        if (l_iterator.value().owner_id == f_owner_id) {
             l_owned.insert(l_iterator.key(), l_iterator.value().service);
         }
     }

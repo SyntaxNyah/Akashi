@@ -59,12 +59,12 @@ class AKASHI_CORE_EXPORT AuthenticatorRegistry : public Service, public OwnedReg
     struct Entry
     {
         std::shared_ptr<Authenticator> authenticator;
-        QString owner;
+        QString owner_id;
     };
 
     struct OpenLogin
     {
-        QString owner;
+        QString owner_id;
         std::function<void(const AuthOutcome &)> done;
     };
     struct OpenLogins

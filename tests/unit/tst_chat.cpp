@@ -25,7 +25,7 @@ class tst_Chat : public QObject
     void oocSlashRunsACommand();
     void oocBroadcastsPlainMessages();
     void oocOversizedMessageDropsQuietly();
-    void oocBeforeRuleGatesPlainChat();
+    void oocBeforeRuleChecksPlainChat();
     void oocRunsTheOocFilterChain();
     void evidenceDeleteChecksAccessAndBounds();
     void evidenceEditChecksAccessAndBounds();
@@ -124,7 +124,7 @@ void tst_Chat::oocBroadcastsPlainMessages()
     FakeContext l_context;
     run(Packet("CT", {"someone", "an ordinary chat line"}), l_context);
     QCOMPARE(l_context.ooc_broadcasts, QStringList({"an ordinary chat line"}));
-    // The ooc_message_sent rules gate before the broadcast and react after.
+    // The ooc_message_sent rules check before the broadcast and react after.
     QVERIFY(l_context.calls.indexOf("checkBeforeRule:ooc_message_sent") < l_context.calls.indexOf("broadcastOoc"));
     QVERIFY(l_context.calls.indexOf("broadcastOoc") < l_context.calls.indexOf("runAfterRule:ooc_message_sent"));
 
@@ -142,7 +142,7 @@ void tst_Chat::oocOversizedMessageDropsQuietly()
     QCOMPARE(l_context.calls, QStringList({"setOocName"}));
 }
 
-void tst_Chat::oocBeforeRuleGatesPlainChat()
+void tst_Chat::oocBeforeRuleChecksPlainChat()
 {
     FakeContext l_blocked;
     l_blocked.before_rule_block = "The gallery is silent.";
@@ -206,7 +206,7 @@ void tst_Chat::evidenceDeleteChecksAccessAndBounds()
     l_context.evidence_total = 3;
     run(Packet("DE", {"1"}), l_context);
     QCOMPARE(l_context.deleted_evidence, QList<int>({1}));
-    // The rules gate first, the delete lands before the fresh list, and the
+    // The rules check first, the delete lands before the fresh list, and the
     // after-rules only run because something was actually removed.
     QCOMPARE(l_context.calls, QStringList({"checkBeforeRule:evidence_removed", "deleteEvidence", "sendEvidenceList", "runAfterRule:evidence_removed"}));
 

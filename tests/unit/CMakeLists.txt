@@ -6,7 +6,6 @@ set(UNIT_TESTS
     configstore
     databaseservice
     dbmanager
-    filesystem
     floodguard
     crypto
     jsonsettings
@@ -49,6 +48,7 @@ set(UNIT_TESTS
     plugin_context
     plugin_manager
     script_functions
+    shared_helpers
 )
 
 # The generated script function files have to match their list.

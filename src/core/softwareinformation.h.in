@@ -4,7 +4,8 @@
 // never the generated copy. The git values are stamped at configure time,
 // so they refresh when CMake runs, not on every commit.
 
-#include <QRandomGenerator>
+#include "shared/random.h"
+
 #include <QString>
 #include <QStringList>
 
@@ -59,7 +60,7 @@ inline const QStringList motb = {
 // The screen every boot opens with.
 inline QString bootSplash()
 {
-    const QString l_motb = motb.at(QRandomGenerator::global()->bounded(motb.size()));
+    const QString l_motb = akashi::randomEntry(motb);
     const QString l_line = QStringLiteral("==================================================");
     QStringList l_screen;
     l_screen << l_line

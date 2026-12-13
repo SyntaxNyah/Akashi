@@ -56,15 +56,13 @@ class AKASHI_CORE_EXPORT TextFilterRegistry : public Service, public OwnedRegist
     {
         QString id;
         int order;
-        int sequence;
         ContextTextFilterFn filter;
         bool always_active;
-        QString owner;
+        QString owner_id;
         QSet<TextChannel> channels;
     };
 
     QList<Entry> m_entries;
-    int m_counter = 0;
     QThread *m_owner_thread;
 };
 

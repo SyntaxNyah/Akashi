@@ -147,7 +147,7 @@ int akashi_register_command(AkashiPlugin *f_plugin, const char *f_name, size_t f
     l_spec.min_args = f_min_args;
     const QString l_permission = toString(f_permission, f_permission_length);
     if (!l_permission.isEmpty()) {
-        l_spec.gate = {l_permission};
+        l_spec.permissions = {l_permission};
     }
     if (l_spec.name.isEmpty() || !f_handler) {
         return 0;

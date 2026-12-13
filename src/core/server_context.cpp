@@ -38,7 +38,6 @@
 #include "core/config_store.h"
 #include "core/console_menu.h"
 #include "core/core_authenticators.h"
-#include "core/crypto_helper.h"
 #include "core/database_service.h"
 #include "core/db_manager.h"
 #include "core/discord_hook.h"
@@ -64,7 +63,9 @@
 #include "proto/moderation.h"
 #include "proto/packet.h"
 #include "proto/packet_service.h"
-#include "shared/filesystem_service.h"
+#include "shared/crypto_helper.h"
+#include "shared/files.h"
+#include "shared/random.h"
 #include "shared/thread_assert.h"
 #include "world/area.h"
 #include "world/config_loading.h"
@@ -75,9 +76,6 @@
 
 #include <QDateTime>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
@@ -169,7 +167,6 @@ ExitCode ServerContext::start()
     }
 
     m_services = new akashi::ServiceRegistry(this);
-    m_services->registerService(std::make_shared<akashi::FileSystemService>());
     m_services->registerService(std::make_shared<akashi::NetworkService>());
     m_services->registerService(std::shared_ptr<akashi::ConfigStore>(m_config_store, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::DatabaseService>(m_database_service, [](auto *) {}));
@@ -227,18 +224,7 @@ ExitCode ServerContext::start()
     // may address; re-applying is idempotent.
     connect(m_plugin_manager, &akashi::PluginManager::pluginLoaded, this, &ServerContext::onPluginLoaded);
 
-    QStringList l_plugin_allowlist;
-    const QString l_allowlist_path = m_config_store->filePath(QStringLiteral("plugins.ini"));
-    QFile l_allowlist_file(l_allowlist_path);
-    if (l_allowlist_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream l_stream(&l_allowlist_file);
-        while (!l_stream.atEnd()) {
-            QString l_line = l_stream.readLine().trimmed();
-            if (!l_line.isEmpty() && !l_line.startsWith(QLatin1Char('#')))
-                l_plugin_allowlist.append(l_line);
-        }
-    }
-
+    const QStringList l_plugin_allowlist = akashi::readEntries(configPath("plugins.ini"));
     m_plugin_manager->startPlugins(l_plugin_allowlist);
     m_command_registry->applyExtensions(configPath("command_extensions.json"),
                                         std::bind_front(&akashi::PermissionRegistry::isRegistered, m_permission_registry));
@@ -374,15 +360,15 @@ void ServerContext::buildCore()
     m_server_settings = new ServerSettings(m_config_store);
     m_areas_ini = m_config_store->settings("areas");
 
-    m_text_data.magic_8ball = akashi::config::loadTextFile(configPath("text/8ball.txt"));
-    m_text_data.praises = akashi::config::loadTextFile(configPath("text/praise.txt"));
-    m_text_data.reprimands = akashi::config::loadTextFile(configPath("text/reprimands.txt"));
-    m_text_data.gimps = akashi::config::loadTextFile(configPath("text/gimp.txt"));
-    m_text_data.filters = akashi::config::loadTextFile(configPath("text/filter.txt"));
+    m_text_data.magic_8ball = akashi::readLines(configPath("text/8ball.txt"));
+    m_text_data.praises = akashi::readLines(configPath("text/praise.txt"));
+    m_text_data.reprimands = akashi::readLines(configPath("text/reprimands.txt"));
+    m_text_data.gimps = akashi::readLines(configPath("text/gimp.txt"));
+    m_text_data.filters = akashi::readLines(configPath("text/filter.txt"));
     m_text_data.compiled_filters.clear();
     for (const QString &l_pattern : std::as_const(m_text_data.filters))
         m_text_data.compiled_filters.append(QRegularExpression(l_pattern, QRegularExpression::CaseInsensitiveOption));
-    m_text_data.cdns = akashi::config::loadTextFile(configPath("text/cdns.txt"));
+    m_text_data.cdns = akashi::readLines(configPath("text/cdns.txt"));
     if (m_text_data.cdns.isEmpty())
         m_text_data.cdns = QStringList{"cdn.discord.com"};
 
@@ -411,7 +397,6 @@ void ServerContext::buildCore()
     if (m_services) {
         m_packets = m_services->resolve<akashi::PacketService>("akashi.packets");
     }
-    m_filesystem = m_services->resolve<akashi::FileSystemService>("akashi.filesystem").get();
     db_manager = new DbManager(m_database_service->database());
     acl_roles_handler = new akashi::AclRolesHandler(this);
     acl_roles_handler->loadFile(configPath("permissions.json"));
@@ -432,7 +417,7 @@ void ServerContext::buildCore()
     m_discord_hook = new akashi::DiscordHook(l_network_service ? l_network_service->networkManager() : nullptr, this);
     m_services->registerService(std::shared_ptr<akashi::DiscordHook>(m_discord_hook, [](auto *) {}));
 
-    m_world = new akashi::World(m_rule_registry, m_services, m_filesystem, m_areas_ini, this);
+    m_world = new akashi::World(m_rule_registry, m_services, m_areas_ini, this);
     m_services->registerService(std::shared_ptr<akashi::World>(m_world, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::PlayerDirectory>(&m_player_directory, [](auto *) {}));
     connect(m_world, &akashi::World::areaBuilt, this, &ServerContext::onAreaBuilt);
@@ -502,14 +487,11 @@ std::optional<QString> ServerContext::applyWordFilter(const QString &f_text) con
 
 std::optional<QString> ServerContext::applyGimpFilter(const QString &f_text) const
 {
-    const auto &l_list = gimpList();
+    const QStringList l_list = gimpList();
     // A present-but-empty gimp.txt leaves nothing to swap in; pass the real
     // text through rather than index an empty list. Returning nullopt here
     // would drop the message and silently mute the gimped player instead.
-    if (l_list.isEmpty()) {
-        return f_text;
-    }
-    return l_list.at(QRandomGenerator::global()->bounded(l_list.size()));
+    return l_list.isEmpty() ? f_text : akashi::randomEntry(l_list);
 }
 
 std::optional<QString> ServerContext::applyMedievalFilter(const QString &f_text) const
@@ -608,15 +590,12 @@ void ServerContext::showRecentBans()
         return;
     }
     for (const DbManager::BanInfo &l_ban : l_bans) {
-        const QDateTime l_issued = QDateTime::fromSecsSinceEpoch(l_ban.time);
-        const QString l_until = l_ban.duration == -2
-                                    ? QStringLiteral("permanent")
-                                    : l_issued.addSecs(l_ban.duration).toString(QStringLiteral("yyyy-MM-dd hh:mm"));
+        const QString l_format = QStringLiteral("yyyy-MM-dd hh:mm");
         l_session->printOut(QStringLiteral("#%1 | %2 | banned %3 | until %4 | by %5 | %6")
                                 .arg(l_ban.id)
                                 .arg(l_ban.ipid,
-                                     l_issued.toString(QStringLiteral("yyyy-MM-dd hh:mm")),
-                                     l_until, l_ban.moderator, l_ban.reason));
+                                     l_ban.issued().toString(l_format),
+                                     l_ban.untilText(QStringLiteral("permanent"), l_format), l_ban.moderator, l_ban.reason));
     }
 }
 
@@ -814,8 +793,8 @@ ExitCode ServerContext::startListening()
         server_publisher = new ServerPublisher(m_receiver->port(), &m_player_count, m_server_settings, this);
     }
 
-    m_characters = akashi::config::loadTextFile(configPath("characters.txt"));
-    m_backgrounds = akashi::config::loadTextFile(configPath("backgrounds.txt"));
+    m_characters = akashi::readLines(configPath("characters.txt"));
+    m_backgrounds = akashi::readLines(configPath("backgrounds.txt"));
 
     // Seed the default floor's music catalog from music.json.
     auto l_music = akashi::config::loadMusicList(configPath("music.json"));
@@ -1262,13 +1241,7 @@ void ServerContext::inboundClient(akashi::Transport *f_transport)
         is_at_multiclient_limit = true;
 
     if (is_banned) {
-        QString ban_duration;
-        if (!(ban.second.duration == -2)) {
-            ban_duration = QDateTime::fromSecsSinceEpoch(ban.second.time).addSecs(ban.second.duration).toString("MM/dd/yyyy, hh:mm");
-        }
-        else {
-            ban_duration = "Permanently.";
-        }
+        const QString ban_duration = ban.second.untilText(QStringLiteral("Permanently."));
         akashi::Packet ban_reason("BD", {"Reason: " + ban.second.reason + "\nBan ID: " + QString::number(ban.second.id) + "\nUntil: " + ban_duration});
         l_socket->write(ban_reason);
     }
@@ -1438,17 +1411,17 @@ void ServerContext::reloadSettings()
 
 void ServerContext::reloadTextData()
 {
-    m_text_data.gimps = akashi::config::loadTextFile(configPath("text/gimp.txt"));
-    m_text_data.filters = akashi::config::loadTextFile(configPath("text/filter.txt"));
+    m_text_data.gimps = akashi::readLines(configPath("text/gimp.txt"));
+    m_text_data.filters = akashi::readLines(configPath("text/filter.txt"));
     m_text_data.compiled_filters.clear();
     for (const QString &l_pattern : std::as_const(m_text_data.filters))
         m_text_data.compiled_filters.append(QRegularExpression(l_pattern, QRegularExpression::CaseInsensitiveOption));
-    m_text_data.cdns = akashi::config::loadTextFile(configPath("text/cdns.txt"));
+    m_text_data.cdns = akashi::readLines(configPath("text/cdns.txt"));
     if (m_text_data.cdns.isEmpty())
         m_text_data.cdns = QStringList{"cdn.discord.com"};
-    m_text_data.praises = akashi::config::loadTextFile(configPath("text/praise.txt"));
-    m_text_data.reprimands = akashi::config::loadTextFile(configPath("text/reprimands.txt"));
-    m_text_data.magic_8ball = akashi::config::loadTextFile(configPath("text/8ball.txt"));
+    m_text_data.praises = akashi::readLines(configPath("text/praise.txt"));
+    m_text_data.reprimands = akashi::readLines(configPath("text/reprimands.txt"));
+    m_text_data.magic_8ball = akashi::readLines(configPath("text/8ball.txt"));
     m_medieval_parser = std::make_unique<MedievalParser>(configPath("text/autorp.json"));
 }
 
@@ -1586,10 +1559,7 @@ ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long l
     l_ban.duration = f_duration_secs;
     l_ban.time = QDateTime::currentSecsSinceEpoch();
 
-    QString l_duration_text = f_perma_text;
-    if (l_ban.duration != -2) {
-        l_duration_text = QDateTime::fromSecsSinceEpoch(l_ban.time).addSecs(l_ban.duration).toString("MM/dd/yyyy, hh:mm");
-    }
+    const QString l_duration_text = l_ban.untilText(f_perma_text);
 
     const QList<akashi::ClientSession *> l_targets = clientsByIpid(f_ipid);
     if (l_targets.isEmpty()) {
@@ -1851,11 +1821,6 @@ DbManager *ServerContext::databaseManager() const
     return db_manager;
 }
 
-akashi::FileSystemService *ServerContext::fileSystem() const
-{
-    return m_filesystem;
-}
-
 akashi::ServiceRegistry *ServerContext::services() const
 {
     return m_services;
@@ -1968,8 +1933,8 @@ void ServerContext::setMotd(const QString &f_motd)
 
 QStringList ServerContext::gimpList() const { return m_text_data.gimps; }
 QStringList ServerContext::cdnList() const { return m_text_data.cdns; }
-QStringList ServerContext::praiseList() const { return m_text_data.praises; }
-QStringList ServerContext::reprimandsList() const { return m_text_data.reprimands; }
+QString ServerContext::randomPraise() const { return akashi::randomEntry(m_text_data.praises); }
+QString ServerContext::randomReprimand() const { return akashi::randomEntry(m_text_data.reprimands); }
 QStringList ServerContext::magic8BallAnswers() const { return m_text_data.magic_8ball; }
 
 QStringList ServerContext::diceFaces(const QString &f_name) const
@@ -2109,7 +2074,7 @@ std::optional<QString> ServerContext::saveFloor(int f_floor_id)
     if (!l_floor) {
         return QStringLiteral("There is no floor with that ID.");
     }
-    const auto l_file_name = akashi::FileSystemService::sanitizedFileName(QString(l_floor->name).replace(' ', '_'));
+    const auto l_file_name = akashi::sanitizedFileName(QString(l_floor->name).replace(' ', '_'));
     if (!l_file_name) {
         return QStringLiteral("The floor's name does not work as a file name.");
     }
@@ -2118,7 +2083,7 @@ std::optional<QString> ServerContext::saveFloor(int f_floor_id)
 
 std::optional<QString> ServerContext::loadFloor(const QString &f_name)
 {
-    const auto l_file_name = akashi::FileSystemService::sanitizedFileName(QString(f_name).replace(' ', '_'));
+    const auto l_file_name = akashi::sanitizedFileName(QString(f_name).replace(' ', '_'));
     if (!l_file_name) {
         return QStringLiteral("That does not look like a floor name.");
     }
@@ -2176,13 +2141,7 @@ std::optional<QString> ServerContext::reloadWorld()
     // Pick up the file's current content, then refuse before any teardown
     // if it holds no usable world.
     m_config_store->reload();
-    const QStringList l_groups = m_areas_ini->childGroups();
-    const bool l_has_area = std::any_of(l_groups.begin(), l_groups.end(), [](const QString &f_raw) {
-        bool l_is_area = false;
-        f_raw.split(":").first().toInt(&l_is_area);
-        return l_is_area;
-    });
-    if (!l_has_area) {
+    if (akashi::config::areaSections(*m_areas_ini).isEmpty()) {
         return QStringLiteral("areas.json defines no areas; the world stays as it is.");
     }
 

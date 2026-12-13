@@ -69,7 +69,7 @@ AKASHI_CORE_EXPORT QString describeGrant(const Grant &f_grant, const QString &f_
 // Resolution is a fixed pipeline: the sanction mask - the model's one
 // subtraction - and then the additive union of worn roles, standing
 // grants and live facts. Everything else (target immunity, escalations,
-// AND-groups) is dispatch predicate work that lives at the gates.
+// AND-groups) is dispatch predicate work that lives with the commands.
 class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegistry
 {
   public:
@@ -95,7 +95,7 @@ class AKASHI_CORE_EXPORT PermissionRegistry : public Service, public OwnedRegist
     std::optional<PermissionInfo> permissionById(const QString &f_permission_id) const;
     QStringList permissionsOwnedBy(const QString &f_owner_id) const;
 
-    // The one gate every standing offer passes: the permission must be
+    // The one check every standing offer passes: the permission must be
     // registered (the rose-garden rule), and a restricted act may not
     // ride an everyone-shaped audience. Callers that store an offer
     // elsewhere ask this first; addGrant asks it for them.

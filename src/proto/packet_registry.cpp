@@ -1,5 +1,6 @@
 #include "proto/packet_registry.h"
 
+#include "shared/owned_registry.h"
 #include "shared/thread_assert.h"
 
 #include <utility>
@@ -24,9 +25,7 @@ bool PacketRegistry::registerHandler(const PacketSpec &f_spec, std::shared_ptr<P
 void PacketRegistry::unregisterAll(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    m_entries.removeIf([&f_owner_id](std::pair<const QString &, Entry &> f_item) {
-        return f_item.second.owner == f_owner_id;
-    });
+    removeOwnedBy(m_entries, f_owner_id);
 }
 
 std::optional<PacketSpec> PacketRegistry::spec(const QString &f_header) const

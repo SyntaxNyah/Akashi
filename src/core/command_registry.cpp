@@ -1,11 +1,10 @@
 #include "core/command_registry.h"
 
 #include "akashi/logging_categories.h"
+#include "shared/files.h"
 #include "shared/thread_assert.h"
 
 #include <QDebug>
-#include <QFile>
-#include <QJsonDocument>
 #include <QJsonObject>
 
 #include <algorithm>
@@ -139,22 +138,10 @@ void CommandRegistry::unregisterAll(const QString &f_owner_id)
             return true;
         }
         // A surviving command may still carry the owner's added variants.
-        l_entry.spec.variants.removeIf([&f_owner_id](const CommandVariant &v) {
-            return v.owner_id == f_owner_id;
-        });
+        removeOwnedBy(l_entry.spec.variants, f_owner_id);
         return false;
     });
-    for (auto it = m_shadows.begin(); it != m_shadows.end();) {
-        it->removeIf([&f_owner_id](const CommandShadow &s) {
-            return s.owner_id == f_owner_id;
-        });
-        if (it->isEmpty()) {
-            it = m_shadows.erase(it);
-        }
-        else {
-            ++it;
-        }
-    }
+    removeOwnedFromLists(m_shadows, f_owner_id);
 }
 
 QString CommandRegistry::resolve(const QString &f_name) const
@@ -216,24 +203,24 @@ bool CommandRegistry::canUse(const QString &f_command, const std::function<bool(
         return false;
     }
     if (l_spec->variants.isEmpty()) {
-        return l_spec->gate.passes(f_can_perform);
+        return l_spec->permissions.passes(f_can_perform);
     }
     for (const CommandVariant &l_variant : l_spec->variants) {
-        if (l_variant.gate.passes(f_can_perform)) {
+        if (l_variant.permissions.passes(f_can_perform)) {
             return true;
         }
     }
     return false;
 }
 
-// Reads one extension permission string into a gate: "gamemaster+kick
+// Reads one extension permission string: "gamemaster+kick
 // ban" is (gamemaster AND kick) OR ban. Answers false - the override
 // must be skipped whole - when the validator knows a name is a typo; a
-// half-applied gate could be softer than intended.
-static bool parseExtensionGate(const QString &f_text, const std::function<bool(const QString &)> &f_known,
-                               Gate &f_gate)
+// half-applied requirement could be softer than intended.
+static bool parseExtensionPermissions(const QString &f_text, const std::function<bool(const QString &)> &f_known,
+                                      RequiredPermissions &f_required)
 {
-    f_gate.groups.clear();
+    f_required.groups.clear();
     const QStringList l_terms = f_text.split(QChar(' '), Qt::SkipEmptyParts);
     for (const QString &l_term : l_terms) {
         const QStringList l_members = l_term.split(QChar('+'), Qt::SkipEmptyParts);
@@ -244,7 +231,7 @@ static bool parseExtensionGate(const QString &f_text, const std::function<bool(c
             }
         }
         if (!l_members.isEmpty()) {
-            f_gate.groups.append(l_members);
+            f_required.groups.append(l_members);
         }
     }
     return true;
@@ -253,21 +240,14 @@ static bool parseExtensionGate(const QString &f_text, const std::function<bool(c
 void CommandRegistry::applyExtensions(const QString &f_path, const std::function<bool(const QString &)> &f_known_permission)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly)) {
+    const std::optional<QJsonObject> l_root = readJsonObject(f_path, QStringLiteral("command extensions"));
+    if (!l_root) {
         return;
     }
-    QJsonDocument l_doc = QJsonDocument::fromJson(l_file.readAll());
-    if (!l_doc.isObject()) {
-        qCWarning(akashiCommands) << f_path << "is not a valid command extensions file";
-        return;
-    }
-
-    const QJsonObject l_root = l_doc.object();
-    for (auto it = l_root.begin(); it != l_root.end(); ++it) {
+    for (auto it = l_root->begin(); it != l_root->end(); ++it) {
         QString l_name = it.key().toLower();
 
-        // "command.variant" addresses one gated form of a variant command.
+        // "command.variant" addresses one form of a variant command.
         QString l_variant_id;
         if (const int l_dot = l_name.indexOf(QChar('.')); l_dot >= 0) {
             l_variant_id = l_name.mid(l_dot + 1);
@@ -287,9 +267,9 @@ void CommandRegistry::applyExtensions(const QString &f_path, const std::function
             for (CommandVariant &l_variant : l_entry->spec.variants) {
                 if (l_variant.id == l_variant_id) {
                     if (l_ext.contains(QStringLiteral("permissions"))) {
-                        Gate l_gate;
-                        if (parseExtensionGate(l_ext.value(QStringLiteral("permissions")).toString(), f_known_permission, l_gate)) {
-                            l_variant.gate = l_gate;
+                        RequiredPermissions l_required;
+                        if (parseExtensionPermissions(l_ext.value(QStringLiteral("permissions")).toString(), f_known_permission, l_required)) {
+                            l_variant.permissions = l_required;
                         }
                     }
                     l_found = true;
@@ -320,13 +300,13 @@ void CommandRegistry::applyExtensions(const QString &f_path, const std::function
 
         if (l_ext.contains(QStringLiteral("permissions"))) {
             if (!l_entry->spec.variants.isEmpty()) {
-                qCWarning(akashiCommands) << "command_extensions:" << l_name << "has gated forms; address one as"
+                qCWarning(akashiCommands) << "command_extensions:" << l_name << "has forms with their own permissions; address one as"
                                           << l_name + QStringLiteral(".<variant>") << "instead";
             }
             else {
-                Gate l_gate;
-                if (parseExtensionGate(l_ext.value(QStringLiteral("permissions")).toString(), f_known_permission, l_gate)) {
-                    l_entry->spec.gate = l_gate;
+                RequiredPermissions l_required;
+                if (parseExtensionPermissions(l_ext.value(QStringLiteral("permissions")).toString(), f_known_permission, l_required)) {
+                    l_entry->spec.permissions = l_required;
                 }
             }
         }

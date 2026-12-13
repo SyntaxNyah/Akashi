@@ -29,7 +29,6 @@
 
 #include <QCoreApplication>
 #include <QDebug>
-#include <QFile>
 #include <QHostAddress>
 #include <QMap>
 #include <QPointer>
@@ -65,7 +64,6 @@ class AuthThrottle;
 class CommandRegistry;
 class ConfigStore;
 class DatabaseService;
-class FileSystemService;
 class LogService;
 class DiscordHook;
 class PacketService;
@@ -512,11 +510,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     DbManager *databaseManager() const;
 
     /**
-     * @brief Returns the filesystem guard used for safe file access.
-     */
-    akashi::FileSystemService *fileSystem() const;
-
-    /**
      * @brief Returns the registry of shared services.
      */
     akashi::ServiceRegistry *services() const;
@@ -601,8 +594,8 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
     QStringList gimpList() const;
     QStringList cdnList() const;
-    QStringList praiseList() const;
-    QStringList reprimandsList() const;
+    QString randomPraise() const;
+    QString randomReprimand() const;
     QStringList magic8BallAnswers() const;
     QStringList diceFaces(const QString &f_name) const;
 
@@ -858,7 +851,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     QSet<QString> m_cm_powers;
 
     /**
-     * @brief The server-wide IC rate gate; areas each hold their own.
+     * @brief The server-wide IC rate limit; areas each hold their own.
      */
     akashi::Floodguard m_message_floodguard;
 
@@ -866,11 +859,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @brief The database manager on the server, used to store users' bans and authorisation details.
      */
     DbManager *db_manager = nullptr;
-
-    /**
-     * @brief The filesystem guard, resolved from the service registry.
-     */
-    akashi::FileSystemService *m_filesystem = nullptr;
 
     /**
      * @brief The registry of shared services, owned by the server context.

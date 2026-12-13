@@ -2,10 +2,10 @@
 #include "core/scheduler.h"
 
 #include "akashi/logging_categories.h"
+#include "shared/text.h"
 #include "shared/thread_assert.h"
 
 #include <QDebug>
-#include <QRegularExpression>
 #include <QTimer>
 
 #include <algorithm>
@@ -84,42 +84,8 @@ std::optional<QDateTime> parseWhen(const QString &f_text, const QDateTime &f_now
         return std::nullopt;
     }
 
-    // A compound duration: any run of count-unit tokens, added together.
-    static const QRegularExpression DURATION_SHAPE(QStringLiteral("^(?:\\d+[ywdhms])+$"),
-                                                   QRegularExpression::CaseInsensitiveOption);
-    if (DURATION_SHAPE.match(l_text).hasMatch()) {
-        static const QRegularExpression DURATION_TOKEN(QStringLiteral("(\\d+)([ywdhms])"),
-                                                       QRegularExpression::CaseInsensitiveOption);
-        qint64 l_seconds = 0;
-        auto l_tokens = DURATION_TOKEN.globalMatch(l_text);
-        while (l_tokens.hasNext()) {
-            const auto l_token = l_tokens.next();
-            const qint64 l_count = l_token.captured(1).toLongLong();
-            switch (l_token.captured(2).at(0).toLower().unicode()) {
-            case 'y':
-                l_seconds += l_count * 365ll * 24 * 60 * 60;
-                break;
-            case 'w':
-                l_seconds += l_count * 7ll * 24 * 60 * 60;
-                break;
-            case 'd':
-                l_seconds += l_count * 24ll * 60 * 60;
-                break;
-            case 'h':
-                l_seconds += l_count * 60ll * 60;
-                break;
-            case 'm':
-                l_seconds += l_count * 60ll;
-                break;
-            case 's':
-                l_seconds += l_count;
-                break;
-            }
-        }
-        if (l_seconds <= 0) {
-            return std::nullopt;
-        }
-        return f_now.addSecs(l_seconds);
+    if (const std::optional<qint64> l_seconds = parseDuration(l_text)) {
+        return *l_seconds > 0 ? std::optional(f_now.addSecs(*l_seconds)) : std::nullopt;
     }
 
     // A weekday name means the coming midnight of that day.
@@ -235,7 +201,7 @@ void Scheduler::cancel(const QString &f_id)
 void Scheduler::unregisterAll(const QString &f_owner_id)
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
-    m_jobs.removeIf([&f_owner_id](const Job &f_job) { return f_job.owner_id == f_owner_id; });
+    removeOwnedBy(m_jobs, f_owner_id);
     rearm();
 }
 

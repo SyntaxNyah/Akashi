@@ -11,12 +11,12 @@
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "core/service_registry.h"
+#include "shared/text.h"
 #include "world/area.h"
 #include "world/floor.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QRegularExpression>
 #include <QSet>
 
 #include <functional>
@@ -25,57 +25,30 @@
 
 namespace akashi::commands {
 
-static long long parseTime(const QString &f_input)
+// The length of a ban as typed, "perma" for one without an end. Tells the
+// moderator when it makes no sense.
+static std::optional<qint64> banDuration(CommandContext &f_context, const QString &f_text)
 {
-    static const QRegularExpression s_duration("(?:(?:(?<year>.*?)y)*(?:(?<week>.*?)w)*(?:(?<day>.*?)d)*(?:(?<hr>.*?)h)*(?:(?<min>.*?)m)*(?:(?<sec>.*?)s)*)");
-    QRegularExpressionMatch match = s_duration.match(f_input);
-    QString str_year, str_week, str_hour, str_day, str_minute, str_second;
-    int year, week, day, hour, minute, second;
-
-    str_year = match.captured("year");
-    str_week = match.captured("week");
-    str_day = match.captured("day");
-    str_hour = match.captured("hr");
-    str_minute = match.captured("min");
-    str_second = match.captured("sec");
-
-    bool l_is_well_formed = false;
-    QString concat_str(str_year + str_week + str_day + str_hour + str_minute + str_second);
-    concat_str.toInt(&l_is_well_formed);
-
-    if (!l_is_well_formed) {
-        return -1;
+    if (f_text == QStringLiteral("perma")) {
+        return DbManager::BanInfo::PERMANENT;
     }
-
-    year = str_year.toInt();
-    week = str_week.toInt();
-    day = str_day.toInt();
-    hour = str_hour.toInt();
-    minute = str_minute.toInt();
-    second = str_second.toInt();
-
-    long long l_total = 0;
-    l_total += 31622400 * year;
-    l_total += 604800 * week;
-    l_total += 86400 * day;
-    l_total += 3600 * hour;
-    l_total += 60 * minute;
-    l_total += second;
-
-    if (l_total < 0)
-        return -1;
-
-    return l_total;
+    const std::optional<qint64> l_seconds = parseDuration(f_text);
+    if (!l_seconds) {
+        f_context.reply("Invalid time format. Format example: 1h30m");
+    }
+    return l_seconds;
 }
 
-static QString reprimand(ServerContext *f_server, bool f_positive = false)
+static void describeBan(QStringList &f_lines, const DbManager::BanInfo &f_ban)
 {
-    if (f_positive) {
-        return f_server->praiseList().at(CommandContext::genRand(0, f_server->praiseList().size() - 1));
-    }
-    else {
-        return f_server->reprimandsList().at(CommandContext::genRand(0, f_server->reprimandsList().size() - 1));
-    }
+    f_lines << "Ban ID: " + QString::number(f_ban.id);
+    f_lines << "Affected IPID: " + f_ban.ipid;
+    f_lines << "Affected HDID: " + f_ban.hdid;
+    f_lines << "Reason for ban: " + f_ban.reason;
+    f_lines << "Date of ban: " + f_ban.issued().toString("MM/dd/yyyy, hh:mm");
+    f_lines << "Ban lasts until: " + f_ban.untilText("The heat death of the universe");
+    f_lines << "Moderator: " + f_ban.moderator;
+    f_lines << "-----";
 }
 
 static void sendNotice(CommandContext &f_context, const QString &f_notice, bool f_global = false)
@@ -103,14 +76,8 @@ void cmdBan(CommandContext &f_context)
             l_args_str += " " + f_context.argument(i);
     }
 
-    long long l_duration_seconds = 0;
-    if (f_context.argument(1) == "perma")
-        l_duration_seconds = -2;
-    else
-        l_duration_seconds = parseTime(f_context.argument(1));
-
-    if (l_duration_seconds == -1) {
-        f_context.reply("Invalid time format. Format example: 1h30m");
+    const std::optional<qint64> l_duration_seconds = banDuration(f_context, f_context.argument(1));
+    if (!l_duration_seconds) {
         return;
     }
 
@@ -126,7 +93,7 @@ void cmdBan(CommandContext &f_context)
 
     const QString l_ipid = f_context.argument(0);
     const auto l_result = f_context.server()->banPlayers(
-        l_ipid, l_duration_seconds, l_args_str, l_moderator, QStringLiteral("Permanently."),
+        l_ipid, *l_duration_seconds, l_args_str, l_moderator, QStringLiteral("Permanently."),
         [&l_args_str](int f_ban_id, const QString &f_until) {
             return l_args_str + "\nID: " + QString::number(f_ban_id) + "\nUntil: " + f_until;
         });
@@ -197,7 +164,7 @@ void cmdMods(CommandContext &f_context)
     f_context.reply(l_entries.join("\n"));
 }
 
-// The caller's permissions, asked the way the dispatch gate asks.
+// The caller's permissions, asked the way the dispatcher asks.
 static std::function<bool(const QString &)> callerPermissions(CommandContext &f_context)
 {
     return [&f_context](const QString &f_permission) {
@@ -205,7 +172,7 @@ static std::function<bool(const QString &)> callerPermissions(CommandContext &f_
     };
 }
 
-// The areas where a command's gate resolves for this caller, capped for
+// The areas where this caller may use a command, capped for
 // readability, with the overflow counted instead of hidden.
 static QString areasWhereUsable(CommandContext &f_context, CommandRegistry *f_registry, const QString &f_name)
 {
@@ -289,7 +256,7 @@ void cmdHelp(CommandContext &f_context)
         if (!l_spec->usage.isEmpty())
             l_text = l_spec->usage;
         l_text += "\n" + (l_spec->description.isEmpty() ? QString("No details available.") : l_spec->description);
-        // A variant command lists each of its forms with its own gate; an
+        // A variant command lists each of its forms with its own permissions; an
         // all-of group renders its members joined by "+".
         for (const CommandVariant &l_variant : l_spec->variants) {
             if (l_variant.usage.isEmpty())
@@ -297,11 +264,11 @@ void cmdHelp(CommandContext &f_context)
             l_text += "\n  " + l_variant.usage;
             if (!l_variant.description.isEmpty())
                 l_text += " - " + l_variant.description;
-            if (!l_variant.gate.isEmpty())
-                l_text += " [" + l_variant.gate.describe() + "]";
+            if (!l_variant.permissions.isEmpty())
+                l_text += " [" + l_variant.permissions.describe() + "]";
         }
         // The declared value-dependent escalation and target immunity are
-        // part of the gate, so the help shows them.
+        // part of the permissions, so the help shows them.
         if (!l_spec->escalates_to.isEmpty()) {
             l_text += "\nNeeds " + l_spec->escalates_to;
             if (!l_spec->escalates_when.isEmpty())
@@ -455,23 +422,23 @@ void cmdWhy(CommandContext &f_context)
     CommandRegistry *l_registry = f_context.server()->commandRegistry();
     if (l_registry->contains(l_query)) {
         // Players think in commands: resolve the binding, explain every
-        // permission the gate can ask for, and surface the declared
+        // permission the command can ask for, and surface the declared
         // escalation and immunity - the parts outside canPerform.
         const auto l_spec = l_registry->spec(l_query);
         QStringList l_permissions;
-        const auto l_collect = [&l_permissions](const Gate &f_gate) {
-            for (const QString &l_permission : f_gate.permissions())
+        const auto l_collect = [&l_permissions](const RequiredPermissions &f_required) {
+            for (const QString &l_permission : f_required.names())
                 if (!l_permissions.contains(l_permission))
                     l_permissions.append(l_permission);
         };
         if (l_spec->variants.isEmpty()) {
-            l_lines << "/" + l_spec->name + " needs: " + l_spec->gate.describe();
-            l_collect(l_spec->gate);
+            l_lines << "/" + l_spec->name + " needs: " + l_spec->permissions.describe();
+            l_collect(l_spec->permissions);
         }
         else {
             for (const CommandVariant &l_variant : l_spec->variants) {
-                l_lines << l_variant.usage + " needs: " + l_variant.gate.describe();
-                l_collect(l_variant.gate);
+                l_lines << l_variant.usage + " needs: " + l_variant.permissions.describe();
+                l_collect(l_variant.permissions);
             }
         }
         if (!l_spec->escalates_to.isEmpty()) {
@@ -527,19 +494,7 @@ void cmdBans(CommandContext &f_context)
     l_recent_bans << "-----";
     const QList<DbManager::BanInfo> l_bans_list = f_context.server()->databaseManager()->recentBans();
     for (const DbManager::BanInfo &l_ban : l_bans_list) {
-        QString l_banned_until;
-        if (l_ban.duration == -2)
-            l_banned_until = "The heat death of the universe";
-        else
-            l_banned_until = QDateTime::fromSecsSinceEpoch(l_ban.time).addSecs(l_ban.duration).toString("MM/dd/yyyy, hh:mm");
-        l_recent_bans << "Ban ID: " + QString::number(l_ban.id);
-        l_recent_bans << "Affected IPID: " + l_ban.ipid;
-        l_recent_bans << "Affected HDID: " + l_ban.hdid;
-        l_recent_bans << "Reason for ban: " + l_ban.reason;
-        l_recent_bans << "Date of ban: " + QDateTime::fromSecsSinceEpoch(l_ban.time).toString("MM/dd/yyyy, hh:mm");
-        l_recent_bans << "Ban lasts until: " + l_banned_until;
-        l_recent_bans << "Moderator: " + l_ban.moderator;
-        l_recent_bans << "-----";
+        describeBan(l_recent_bans, l_ban);
     }
     f_context.reply(l_recent_bans.join("\n"));
 }
@@ -637,91 +592,74 @@ void liftSanction(CommandContext &f_context, TargetPlayer &f_target, const QStri
     f_context.server()->removeSanction(f_target.ipid(), f_sanction_id);
 }
 
+akashi::ClientSession *targetClient(CommandContext &f_context, int f_argument_index)
+{
+    const auto l_target = f_context.resolveTarget(f_argument_index);
+    return l_target ? f_context.server()->clientById(l_target->clientId()) : nullptr;
+}
+
+void sanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_already, const QString &f_done, const QString &f_told)
+{
+    auto l_target = f_context.resolveTarget();
+    if (!l_target) {
+        return;
+    }
+    const bool l_was_sanctioned = l_target->hasSanction(f_sanction_id);
+    if (!applySanction(f_context, *l_target, f_sanction_id)) {
+        return;
+    }
+    if (l_was_sanctioned) {
+        f_context.reply(f_already);
+        return;
+    }
+    f_context.reply(f_done);
+    l_target->reply(f_told + " " + f_context.server()->randomReprimand());
+}
+
+void unsanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_not_sanctioned, const QString &f_done, const QString &f_told)
+{
+    auto l_target = f_context.resolveTarget();
+    if (!l_target) {
+        return;
+    }
+    const bool l_was_sanctioned = l_target->hasSanction(f_sanction_id);
+    liftSanction(f_context, *l_target, f_sanction_id);
+    if (!l_was_sanctioned) {
+        f_context.reply(f_not_sanctioned);
+        return;
+    }
+    f_context.reply(f_done);
+    l_target->reply(f_told + " " + f_context.server()->randomPraise());
+}
+
 void cmdMute(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::muted);
-        if (!applySanction(f_context, *l_target, akashi::sanction::muted))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already muted!");
-        else {
-            f_context.reply("Muted player.");
-            l_target->reply("You were muted by a moderator. " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, akashi::sanction::muted, "That player is already muted!", "Muted player.", "You were muted by a moderator.");
 }
 
 void cmdUnmute(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::muted);
-        liftSanction(f_context, *l_target, akashi::sanction::muted);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not muted!");
-        else {
-            f_context.reply("Unmuted player.");
-            l_target->reply("You were unmuted by a moderator. " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, akashi::sanction::muted, "That player is not muted!", "Unmuted player.", "You were unmuted by a moderator.");
 }
 
 void cmdOocMute(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::ooc_muted);
-        if (!applySanction(f_context, *l_target, akashi::sanction::ooc_muted))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already OOC muted!");
-        else {
-            f_context.reply("OOC muted player.");
-            l_target->reply("You were OOC muted by a moderator. " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, akashi::sanction::ooc_muted, "That player is already OOC muted!", "OOC muted player.", "You were OOC muted by a moderator.");
 }
 
 void cmdOocUnmute(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::ooc_muted);
-        liftSanction(f_context, *l_target, akashi::sanction::ooc_muted);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not OOC muted!");
-        else {
-            f_context.reply("OOC unmuted player.");
-            l_target->reply("You were OOC unmuted by a moderator. " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, akashi::sanction::ooc_muted, "That player is not OOC muted!", "OOC unmuted player.", "You were OOC unmuted by a moderator.");
 }
 
 void cmdBlockWtce(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::wtce_blocked);
-        if (!applySanction(f_context, *l_target, akashi::sanction::wtce_blocked))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already judge blocked!");
-        else {
-            f_context.reply("Revoked player's access to judge controls.");
-            l_target->reply("A moderator revoked your judge controls access. " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, akashi::sanction::wtce_blocked, "That player is already judge blocked!", "Revoked player's access to judge controls.", "A moderator revoked your judge controls access.");
 }
 
 void cmdUnblockWtce(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(akashi::sanction::wtce_blocked);
-        liftSanction(f_context, *l_target, akashi::sanction::wtce_blocked);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not judge blocked!");
-        else {
-            f_context.reply("Restored player's access to judge controls.");
-            l_target->reply("A moderator restored your judge controls access. " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, akashi::sanction::wtce_blocked, "That player is not judge blocked!", "Restored player's access to judge controls.", "A moderator restored your judge controls access.");
 }
 
 void cmdAllowBlankposting(CommandContext &f_context)
@@ -760,19 +698,7 @@ void cmdBanInfo(CommandContext &f_context)
     QString l_id = f_context.argument(0);
     const QList<DbManager::BanInfo> l_bans = f_context.server()->databaseManager()->banInfo(l_lookup_type, l_id);
     for (const DbManager::BanInfo &l_ban : l_bans) {
-        QString l_banned_until;
-        if (l_ban.duration == -2)
-            l_banned_until = "The heat death of the universe";
-        else
-            l_banned_until = QDateTime::fromSecsSinceEpoch(l_ban.time).addSecs(l_ban.duration).toString("MM/dd/yyyy, hh:mm");
-        l_ban_info << "Ban ID: " + QString::number(l_ban.id);
-        l_ban_info << "Affected IPID: " + l_ban.ipid;
-        l_ban_info << "Affected HDID: " + l_ban.hdid;
-        l_ban_info << "Reason for ban: " + l_ban.reason;
-        l_ban_info << "Date of ban: " + QDateTime::fromSecsSinceEpoch(l_ban.time).toString("MM/dd/yyyy, hh:mm");
-        l_ban_info << "Ban lasts until: " + l_banned_until;
-        l_ban_info << "Moderator: " + l_ban.moderator;
-        l_ban_info << "-----";
+        describeBan(l_ban_info, l_ban);
     }
     f_context.reply(l_ban_info.join("\n"));
 }
@@ -842,16 +768,11 @@ void cmdUpdateBan(CommandContext &f_context)
     }
     QVariant l_updated_info;
     if (f_context.argument(1) == "duration") {
-        long long l_duration_seconds = 0;
-        if (f_context.argument(2) == "perma")
-            l_duration_seconds = -2;
-        else
-            l_duration_seconds = parseTime(f_context.argument(2));
-        if (l_duration_seconds == -1) {
-            f_context.reply("Invalid time format. Format example: 1h30m");
+        const std::optional<qint64> l_duration_seconds = banDuration(f_context, f_context.argument(2));
+        if (!l_duration_seconds) {
             return;
         }
-        l_updated_info = QVariant(l_duration_seconds);
+        l_updated_info = QVariant(*l_duration_seconds);
     }
     else if (f_context.argument(1) == "reason") {
         QString l_args_str = f_context.argument(2);
@@ -932,8 +853,8 @@ void registerModerationCommands(CommandRegistry &f_registry)
         l_why.usage = QStringLiteral("/why [id] <permission|command>");
         l_why.description = QStringLiteral("Explains why you (or another player) can or cannot do something here.");
         l_why.variants = {
-            {.id = QStringLiteral("self"), .min_args = 1, .max_args = 1, .gate = {akashi::permission::info_why}, .usage = QStringLiteral("/why <permission|command>"), .description = QStringLiteral("Asks about yourself."), .handler = cmdWhy},
-            {.id = QStringLiteral("target"), .min_args = 2, .max_args = 2, .gate = {akashi::permission::see_staff_presence}, .usage = QStringLiteral("/why <id> <permission|command>"), .description = QStringLiteral("Asks about another player."), .handler = cmdWhy},
+            {.id = QStringLiteral("self"), .min_args = 1, .max_args = 1, .permissions = {akashi::permission::info_why}, .usage = QStringLiteral("/why <permission|command>"), .description = QStringLiteral("Asks about yourself."), .handler = cmdWhy},
+            {.id = QStringLiteral("target"), .min_args = 2, .max_args = 2, .permissions = {akashi::permission::see_staff_presence}, .usage = QStringLiteral("/why <id> <permission|command>"), .description = QStringLiteral("Asks about another player."), .handler = cmdWhy},
         };
         f_registry.registerCommand(l_why, QStringLiteral("core"));
     }

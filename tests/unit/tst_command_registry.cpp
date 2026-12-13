@@ -42,19 +42,19 @@ class tst_CommandRegistry : public QObject
     void applyExtensionsMissingFileIsNoop();
     void applyExtensionsSilentlySkipsSameCommandAlias();
 
-    void canUseMirrorsTheDispatchGate();
+    void canUseMirrorsTheDispatcher();
     void canUseChecksEveryVariantForm();
 
     void variantMatchPicksByArgCount();
     void registerCommandValidatesVariants();
-    void registerVariantAppendsGatedForm();
+    void registerVariantAppendsRestrictedForm();
     void registerVariantRefusals();
     void registerVariantRejectsMalformedForms();
     void unregisterAllSweepsAddedVariants();
     void applyExtensionsOverridesVariantPermissions();
 };
 
-// A two-form command like /listperms: a free self form and a gated
+// A two-form command like /listperms: a free self form and a restricted
 // one-or-more-argument form.
 static akashi::CommandSpec makeVariantSpec(const QString &f_name)
 {
@@ -255,7 +255,7 @@ void tst_CommandRegistry::applyExtensionsOverridesPermissions()
 
     auto l_spec = l_registry.spec("kick");
     QVERIFY(l_spec.has_value());
-    QCOMPARE(l_spec->gate.permissions(), QStringList({QStringLiteral("admin.kick"), QStringLiteral("super")}));
+    QCOMPARE(l_spec->permissions.names(), QStringList({QStringLiteral("admin.kick"), QStringLiteral("super")}));
 }
 
 void tst_CommandRegistry::applyExtensionsParsesAndGroupsAndValidates()
@@ -283,17 +283,17 @@ void tst_CommandRegistry::applyExtensionsParsesAndGroupsAndValidates()
     l_registry.applyExtensions(l_write("groups.json", R"({"probe": {"permissions": "gamemaster+kick ban"}})"), l_known);
     auto l_spec = l_registry.spec("probe");
     QVERIFY(l_spec.has_value());
-    QCOMPARE(l_spec->gate.groups.size(), 2);
-    QCOMPARE(l_spec->gate.groups.at(0), QStringList({QStringLiteral("gamemaster"), QStringLiteral("kick")}));
-    QCOMPARE(l_spec->gate.groups.at(1), QStringList({QStringLiteral("ban")}));
-    QCOMPARE(l_spec->gate.describe(), QStringLiteral("gamemaster+kick, ban"));
+    QCOMPARE(l_spec->permissions.groups.size(), 2);
+    QCOMPARE(l_spec->permissions.groups.at(0), QStringList({QStringLiteral("gamemaster"), QStringLiteral("kick")}));
+    QCOMPARE(l_spec->permissions.groups.at(1), QStringList({QStringLiteral("ban")}));
+    QCOMPARE(l_spec->permissions.describe(), QStringLiteral("gamemaster+kick, ban"));
 
     // An override naming an unknown permission is skipped whole - a
-    // half-applied gate could be softer than the author intended.
+    // half-applied requirement could be softer than the author intended.
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown permission")));
     l_registry.applyExtensions(l_write("typo.json", R"({"probe": {"permissions": "gamemaster+nosuchperm"}})"), l_known);
     l_spec = l_registry.spec("probe");
-    QCOMPARE(l_spec->gate.groups.size(), 2);
+    QCOMPARE(l_spec->permissions.groups.size(), 2);
 }
 
 void tst_CommandRegistry::requirementGroupsExpressAnd()
@@ -303,36 +303,36 @@ void tst_CommandRegistry::requirementGroupsExpressAnd()
     const auto l_holding = [](const QStringList &f_held) {
         return [f_held](const QString &f_permission) { return f_held.contains(f_permission); };
     };
-    akashi::Gate l_gate = akashi::Gate::allOf({QStringLiteral("gamemaster"), QStringLiteral("kick")});
-    l_gate.groups.append(QStringList{QStringLiteral("super")});
-    QVERIFY(l_gate.passes(l_holding({QStringLiteral("gamemaster"), QStringLiteral("kick")})));
-    QVERIFY(l_gate.passes(l_holding({QStringLiteral("super")})));
-    QVERIFY(!l_gate.passes(l_holding({QStringLiteral("gamemaster")})));
-    QVERIFY(!l_gate.passes(l_holding({QStringLiteral("kick")})));
-    QCOMPARE(l_gate.permissions(), (QStringList{QStringLiteral("gamemaster"), QStringLiteral("kick"), QStringLiteral("super")}));
+    akashi::RequiredPermissions l_required = akashi::RequiredPermissions::allOf({QStringLiteral("gamemaster"), QStringLiteral("kick")});
+    l_required.groups.append(QStringList{QStringLiteral("super")});
+    QVERIFY(l_required.passes(l_holding({QStringLiteral("gamemaster"), QStringLiteral("kick")})));
+    QVERIFY(l_required.passes(l_holding({QStringLiteral("super")})));
+    QVERIFY(!l_required.passes(l_holding({QStringLiteral("gamemaster")})));
+    QVERIFY(!l_required.passes(l_holding({QStringLiteral("kick")})));
+    QCOMPARE(l_required.names(), (QStringList{QStringLiteral("gamemaster"), QStringLiteral("kick"), QStringLiteral("super")}));
 
     // One name is a group of one, so the ordinary any-of case reads as a
     // plain list and decides the same way.
-    const akashi::Gate l_any{QStringLiteral("kick"), QStringLiteral("ban")};
+    const akashi::RequiredPermissions l_any{QStringLiteral("kick"), QStringLiteral("ban")};
     QVERIFY(l_any.passes(l_holding({QStringLiteral("kick")})));
     QVERIFY(l_any.passes(l_holding({QStringLiteral("ban")})));
     QVERIFY(!l_any.passes(l_holding({QStringLiteral("gamemaster")})));
 
-    // An empty gate is an open command.
-    QVERIFY(akashi::Gate().passes(l_holding({})));
-    QCOMPARE(akashi::Gate().describe(), QStringLiteral("nothing"));
+    // No permissions means an open command.
+    QVERIFY(akashi::RequiredPermissions().passes(l_holding({})));
+    QCOMPARE(akashi::RequiredPermissions().describe(), QStringLiteral("nothing"));
 
-    // A variant carrying a group gates canUse the same way.
+    // A variant carrying a group limits canUse the same way.
     akashi::CommandRegistry l_registry;
     akashi::CommandSpec l_spec;
-    l_spec.name = QStringLiteral("gated");
+    l_spec.name = QStringLiteral("restricted");
     l_spec.variants = {
-        {.id = QStringLiteral("own"), .min_args = 1, .max_args = 1, .gate = {QStringLiteral("gamemaster")}, .handler = [](akashi::CommandContext &) {}},
-        {.id = QStringLiteral("cross"), .min_args = 2, .max_args = -1, .gate = akashi::Gate::allOf({QStringLiteral("gamemaster"), QStringLiteral("kick")}), .handler = [](akashi::CommandContext &) {}},
+        {.id = QStringLiteral("own"), .min_args = 1, .max_args = 1, .permissions = {QStringLiteral("gamemaster")}, .handler = [](akashi::CommandContext &) {}},
+        {.id = QStringLiteral("cross"), .min_args = 2, .max_args = -1, .permissions = akashi::RequiredPermissions::allOf({QStringLiteral("gamemaster"), QStringLiteral("kick")}), .handler = [](akashi::CommandContext &) {}},
     };
     QVERIFY(l_registry.registerCommand(l_spec, QStringLiteral("core")));
-    QVERIFY(l_registry.canUse(QStringLiteral("gated"), l_holding({QStringLiteral("gamemaster")})));
-    QVERIFY(!l_registry.canUse(QStringLiteral("gated"), l_holding({QStringLiteral("kick")})));
+    QVERIFY(l_registry.canUse(QStringLiteral("restricted"), l_holding({QStringLiteral("gamemaster")})));
+    QVERIFY(!l_registry.canUse(QStringLiteral("restricted"), l_holding({QStringLiteral("kick")})));
 }
 
 void tst_CommandRegistry::shadowsStackOrderAndSweep()
@@ -443,18 +443,18 @@ void tst_CommandRegistry::applyExtensionsSilentlySkipsSameCommandAlias()
     QCOMPARE(l_registry.spec("dice")->name, QStringLiteral("roll"));
 }
 
-void tst_CommandRegistry::canUseMirrorsTheDispatchGate()
+void tst_CommandRegistry::canUseMirrorsTheDispatcher()
 {
     akashi::CommandRegistry l_registry;
     akashi::CommandSpec l_open{QStringLiteral("about"), {}, {}, 0, {}, {}};
-    akashi::CommandSpec l_gated{QStringLiteral("ban"), {QStringLiteral("b")}, {QStringLiteral("ban")}, 3, {}, {}};
+    akashi::CommandSpec l_restricted{QStringLiteral("ban"), {QStringLiteral("b")}, {QStringLiteral("ban")}, 3, {}, {}};
     QVERIFY(l_registry.registerCommand(l_open, [](akashi::CommandContext &) {}));
-    QVERIFY(l_registry.registerCommand(l_gated, [](akashi::CommandContext &) {}));
+    QVERIFY(l_registry.registerCommand(l_restricted, [](akashi::CommandContext &) {}));
 
     const auto l_none = [](const QString &) { return false; };
     const auto l_mod = [](const QString &f_permission) { return f_permission == QStringLiteral("ban"); };
 
-    // An empty permission list is open, exactly like the dispatch gate.
+    // An empty permission list is open, exactly like the dispatcher.
     QVERIFY(l_registry.canUse("about", l_none));
     QVERIFY(!l_registry.canUse("ban", l_none));
     QVERIFY(l_registry.canUse("ban", l_mod));
@@ -471,14 +471,14 @@ void tst_CommandRegistry::canUseChecksEveryVariantForm()
     // The free self form opens the command even without modify_users.
     QVERIFY(l_registry.canUse("listperms", [](const QString &) { return false; }));
 
-    const akashi::CommandSpec l_all_gated{
+    const akashi::CommandSpec l_all_restricted{
         .name = QStringLiteral("uncm"),
         .variants = {
             {QStringLiteral("own"), 0, 0, {QStringLiteral("gamemaster")}, {}, {}, [](akashi::CommandContext &) {}},
             {QStringLiteral("other"), 1, -1, {QStringLiteral("remove_gamemaster")}, {}, {}, [](akashi::CommandContext &) {}},
         },
     };
-    QVERIFY(l_registry.registerCommand(l_all_gated, QStringLiteral("core")));
+    QVERIFY(l_registry.registerCommand(l_all_restricted, QStringLiteral("core")));
 
     QVERIFY(!l_registry.canUse("uncm", [](const QString &) { return false; }));
     // Any one passing form is enough.
@@ -528,7 +528,7 @@ void tst_CommandRegistry::registerCommandValidatesVariants()
     QCOMPARE(l_registry.spec("listperms")->variants.size(), 2);
 }
 
-void tst_CommandRegistry::registerVariantAppendsGatedForm()
+void tst_CommandRegistry::registerVariantAppendsRestrictedForm()
 {
     akashi::CommandRegistry l_registry;
     const akashi::CommandSpec l_spec{
@@ -539,14 +539,14 @@ void tst_CommandRegistry::registerVariantAppendsGatedForm()
     };
     QVERIFY(l_registry.registerCommand(l_spec, QStringLiteral("core")));
 
-    // A plugin bolts a gated one-argument form onto the command.
+    // A plugin bolts a restricted one-argument form onto the command.
     akashi::CommandVariant l_extra{QStringLiteral("other"), 1, 1, {QStringLiteral("my.permission")}, {}, {}, [](akashi::CommandContext &) {}};
     QVERIFY(l_registry.registerVariant(QStringLiteral("inspect"), l_extra, QStringLiteral("my-plugin")));
 
     const auto l_stored = l_registry.spec("inspect");
     QCOMPARE(l_stored->variants.size(), 2);
     QCOMPARE(l_stored->match(1)->id, QStringLiteral("other"));
-    QCOMPARE(l_stored->match(1)->gate.permissions(), QStringList{QStringLiteral("my.permission")});
+    QCOMPARE(l_stored->match(1)->permissions.names(), QStringList{QStringLiteral("my.permission")});
 }
 
 void tst_CommandRegistry::registerVariantRefusals()
@@ -626,16 +626,16 @@ void tst_CommandRegistry::applyExtensionsOverridesVariantPermissions()
     l_file.write(R"({"listperms.user": {"permissions": "super"}, "listperms.missing": {"permissions": "super"}, "listperms": {"permissions": "super"}})");
     l_file.close();
 
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("gated forms"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("forms with their own permissions"));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no variant"));
     l_registry.applyExtensions(l_path);
 
     const auto l_stored = l_registry.spec("listperms");
     // The addressed form changed; the base override on a variant command
-    // only warns, and the other form keeps its gate.
-    QCOMPARE(l_stored->match(1)->gate.permissions(), QStringList{QStringLiteral("super")});
-    QVERIFY(l_stored->match(0)->gate.isEmpty());
-    QVERIFY(l_stored->gate.isEmpty());
+    // only warns, and the other form keeps its permissions.
+    QCOMPARE(l_stored->match(1)->permissions.names(), QStringList{QStringLiteral("super")});
+    QVERIFY(l_stored->match(0)->permissions.isEmpty());
+    QVERIFY(l_stored->permissions.isEmpty());
 }
 
 } // namespace unittests

@@ -22,7 +22,7 @@ class AKASHI_CORE_EXPORT MedievalParser
     QString degrootify(QString message);
 
   private:
-    void parseData(const QByteArray &f_json);
+    void parseData(const QJsonObject &f_data);
 
     struct WordReplacement
     {
@@ -59,6 +59,5 @@ class AKASHI_CORE_EXPORT MedievalParser
 
     bool datafile_valid = false;
 
-    int randomInt(int min, int max);
     bool containsCaseInsensitive(const QVector<QString> &vector, const QString &str);
 };

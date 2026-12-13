@@ -86,7 +86,7 @@ class OocHandler : public PacketHandler
     {
         const auto &l_ooc = static_cast<const OocMessage &>(f_message);
         // An OOC mute silences the chat, not the doors: the login flow
-        // stays open (a sanction must never gate authentication - a
+        // stays open (a sanction must never block authentication - a
         // stored mute would otherwise brick the account forever), and an
         // authenticated moderator keeps their commands, since a sanction
         // may suppress speech but never strip a role-granted tool.
@@ -146,7 +146,7 @@ class OocHandler : public PacketHandler
             return;
         }
 
-        // Commands returned above; only plain chat lines are gated by rules.
+        // Commands returned above; only plain chat lines are checked by rules.
         if (const auto l_rule_block = f_context.checkBeforeRule(AreaEvents::OocMessageSent, {{QStringLiteral("message"), l_message}})) {
             f_context.sendServerMessage(*l_rule_block);
             return;

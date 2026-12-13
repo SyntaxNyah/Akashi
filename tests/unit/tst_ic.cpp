@@ -38,17 +38,17 @@ class tst_Ic : public QObject
     void rejectsBadValuesAndWrongCharacter();
     void emoteModFourBecomesSix();
     void mutedAndSpectatorsCannotSpeak();
-    void floodguardAndAreaGatesStopEverything();
+    void floodguardAndAreaChecksStopEverything();
     void beforeRuleBlockRelaysTheReasonOnly();
     void oversizedMessageDropsQuietly();
     void malformedPairAndEffectDataAbortTheBroadcast();
     void pairRequestCommitsOnlyWithAValidMessage();
     void doublepostAndBlankpostRules();
     void evidencePresentationCanBeRefused();
-    void transformsRunBetweenGateAndBroadcast();
+    void transformsRunBetweenCheckAndBroadcast();
     void objectionModHygieneRunsBeforeTransforms();
     void transformCanStripTheShout();
-    void shownameGateIsABeforeRule();
+    void shownameCheckIsABeforeRule();
     void textFiltersApplyInOrder();
     void additiveNeedsTheSameSpeaker();
 
@@ -194,7 +194,7 @@ void tst_Ic::mutedAndSpectatorsCannotSpeak()
     QVERIFY(l_spectator.calls.isEmpty());
 }
 
-void tst_Ic::floodguardAndAreaGatesStopEverything()
+void tst_Ic::floodguardAndAreaChecksStopEverything()
 {
     // The floodguard drop is silent, before any rule or side effect.
     SpeakerContext l_flooded;
@@ -233,7 +233,7 @@ void tst_Ic::oversizedMessageDropsQuietly()
     l_fields[4] = QString(l_context.max_message_length + 1, 'a');
     run(Packet("MS", l_fields), l_context);
 
-    // The length check sits right after the gate and nothing commits until
+    // The length check sits right after the checks and nothing commits until
     // every check passed, so an oversized message drops without a trace.
     QVERIFY(l_context.broadcast_ic_fields.isEmpty());
     QCOMPARE(l_context.calls, QStringList({"checkBeforeRule:ic_message_sent"}));
@@ -387,12 +387,12 @@ void tst_Ic::evidencePresentationCanBeRefused()
     QVERIFY(!l_plain.calls.contains("checkBeforeRule:evidence_presented"));
 }
 
-void tst_Ic::transformsRunBetweenGateAndBroadcast()
+void tst_Ic::transformsRunBetweenCheckAndBroadcast()
 {
     SpeakerContext l_context;
     run(Packet("MS", baseFields()), l_context);
 
-    // The gate first, the transforms once, the broadcast last.
+    // The check first, the transforms once, the broadcast last.
     QCOMPARE(l_context.calls.count("runTransformRules:ic_message_sent"), 1);
     QVERIFY(l_context.calls.indexOf("checkBeforeRule:ic_message_sent") < l_context.calls.indexOf("runTransformRules:ic_message_sent"));
     QVERIFY(l_context.calls.indexOf("runTransformRules:ic_message_sent") < l_context.calls.indexOf("broadcastIc"));
@@ -464,7 +464,7 @@ void tst_Ic::transformCanStripTheShout()
     QCOMPARE(l_context.last_transform_payload.value("objection_mod").toString(), QString("2"));
 }
 
-void tst_Ic::shownameGateIsABeforeRule()
+void tst_Ic::shownameCheckIsABeforeRule()
 {
     // The area's showname policy is the check_showname before-rule; the
     // dispatch carries the showname it decides on.

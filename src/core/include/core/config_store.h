@@ -125,7 +125,7 @@ class AKASHI_CORE_EXPORT ConfigStore : public QObject, public Service, public Ow
     struct FormatEntry
     {
         QSettings::Format format;
-        QString owner;
+        QString owner_id;
     };
     QHash<QString, FormatEntry> m_formats;
     QHash<QString, QString> m_file_formats;

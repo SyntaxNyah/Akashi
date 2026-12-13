@@ -227,7 +227,7 @@ class IcHandler : public PacketHandler
             l_ic.objection_mod = QString::number(l_objection);
         }
 
-        // The transform rules rewrite the payload between gate and commit:
+        // The transform rules rewrite the payload between check and commit:
         // strip_shouts downgrades the shout, apply_medieval reworks the
         // text. Rules bind everyone, so a moderator's message is
         // transformed too.
@@ -280,7 +280,7 @@ class IcHandler : public PacketHandler
         // pair request exactly as they were.
         f_context.setLastIcMessage(l_text);
         // A character-name mismatch means an iniswap; the check_iniswap
-        // floor rule gated it at the top.
+        // floor rule checked it at the top.
         f_context.setIniswap(l_ic.char_name);
         f_context.setEmote(l_ic.emote);
         f_context.setFlipping(QString::number(l_ic.flip));

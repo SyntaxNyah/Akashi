@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "core/json_settings.h"
+#include "shared/json_settings.h"
 
 #include <QTemporaryDir>
 #include <QTest>

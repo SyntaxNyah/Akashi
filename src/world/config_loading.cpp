@@ -2,46 +2,77 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
+#include "shared/files.h"
 
-#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
+
+#include <algorithm>
 
 namespace akashi {
 namespace config {
 
-QStringList loadTextFile(const QString &f_path)
+std::optional<AreaSection> parseAreaSection(const QString &f_key)
 {
-    QStringList l_list;
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return l_list;
+    bool l_is_area = false;
+    const int l_index = f_key.section(QLatin1Char(':'), 0, 0).toInt(&l_is_area);
+    if (!l_is_area) {
+        return std::nullopt;
     }
-    while (!l_file.atEnd()) {
-        l_list.append(l_file.readLine().trimmed());
+    return AreaSection{l_index, f_key.section(QLatin1Char(':'), 1)};
+}
+
+QStringList areaSections(const QSettings &f_settings)
+{
+    QStringList l_keys = f_settings.childGroups();
+    l_keys.removeIf([](const QString &f_key) { return !parseAreaSection(f_key); });
+    std::stable_sort(l_keys.begin(), l_keys.end(), [](const QString &f_first, const QString &f_second) {
+        return parseAreaSection(f_first)->index < parseAreaSection(f_second)->index;
+    });
+    return l_keys;
+}
+
+// Reads the part named f_part, "rules" or "grants", of every floor and every
+// area in the file.
+template <typename Declaration>
+static void loadAreaParts(const QString &f_path, const QString &f_part, QVector<Declaration> (*f_parse)(const QJsonObject &),
+                          QHash<QString, QVector<Declaration>> &f_floors, QHash<int, QVector<Declaration>> &f_areas)
+{
+    const std::optional<QJsonObject> l_root = readJsonObject(f_path, QStringLiteral("area ") + f_part);
+    if (!l_root) {
+        return;
     }
-    l_file.close();
-    return l_list;
+    const auto l_read = [&](const QJsonValue &f_section) {
+        return f_parse(f_section.toObject().value(f_part).toObject());
+    };
+
+    const QJsonObject l_floors = l_root->value(QStringLiteral("floors")).toObject();
+    for (auto it = l_floors.begin(); it != l_floors.end(); ++it) {
+        const QVector<Declaration> l_found = l_read(it.value());
+        if (!l_found.isEmpty()) {
+            f_floors.insert(it.key(), l_found);
+        }
+    }
+    for (auto it = l_root->begin(); it != l_root->end(); ++it) {
+        const std::optional<AreaSection> l_section = parseAreaSection(it.key());
+        const QVector<Declaration> l_found = l_section ? l_read(it.value()) : QVector<Declaration>();
+        if (!l_found.isEmpty()) {
+            f_areas.insert(l_section->index, l_found);
+        }
+    }
 }
 
 MusicCatalog loadMusicList(const QString &f_path)
 {
     MusicCatalog l_catalog;
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCWarning(akashiConfig) << "Unable to open musiclist" << f_path;
+    const std::optional<QJsonDocument> l_document = readJson(f_path, QStringLiteral("music list"), IfMissing::Warn);
+    if (!l_document) {
         return l_catalog;
     }
 
-    QJsonParseError l_error;
-    QJsonDocument l_doc = QJsonDocument::fromJson(l_file.readAll(), &l_error);
-    if (l_error.error != QJsonParseError::NoError) {
-        qCWarning(akashiConfig) << "Unable to load musiclist. The following error was encountered:" << l_error.errorString();
-        return l_catalog;
-    }
-
-    QJsonArray l_root = l_doc.array();
+    const QJsonArray l_root = l_document->array();
     for (int i = 0; i < l_root.size(); i++) {
         QJsonObject l_child = l_root.at(i).toObject();
 
@@ -67,7 +98,6 @@ MusicCatalog loadMusicList(const QString &f_path)
             l_catalog.ordered.append(l_name);
         }
     }
-    l_file.close();
     return l_catalog;
 }
 
@@ -106,19 +136,19 @@ static bool remapDeprecatedSetting(RuleDeclaration &f_declaration)
         return true;
     }
     if (l_setting == QStringLiteral("shouts")) {
-        qCWarning(akashiConfig) << "check_setting no longer gates \"shouts\" - shouts are downgraded by the strip_shouts transform rule. The rule was skipped.";
+        qCWarning(akashiConfig) << "check_setting no longer covers \"shouts\" - shouts are downgraded by the strip_shouts transform rule. The rule was skipped.";
         return false;
     }
     if (l_setting == QStringLiteral("shownames")) {
-        qCWarning(akashiConfig) << "check_setting no longer gates \"shownames\" - use the check_showname action. The rule was skipped.";
+        qCWarning(akashiConfig) << "check_setting no longer covers \"shownames\" - use the check_showname action. The rule was skipped.";
         return false;
     }
     if (l_setting == QStringLiteral("wtce")) {
-        qCWarning(akashiConfig) << "check_setting no longer gates \"wtce\" - use the check_wtce action. The rule was skipped.";
+        qCWarning(akashiConfig) << "check_setting no longer covers \"wtce\" - use the check_wtce action. The rule was skipped.";
         return false;
     }
     if (l_setting == QStringLiteral("ic_messages")) {
-        qCWarning(akashiConfig) << "check_setting no longer gates \"ic_messages\" - the IC floodguard is not a rule. The rule was skipped.";
+        qCWarning(akashiConfig) << "check_setting no longer covers \"ic_messages\" - the IC floodguard is not a rule. The rule was skipped.";
         return false;
     }
     return true;
@@ -176,38 +206,7 @@ static QVector<RuleDeclaration> parseRules(const QJsonObject &f_rules)
 AreaRulesConfig loadAreaRules(const QString &f_path)
 {
     AreaRulesConfig l_config;
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return l_config;
-    }
-
-    QJsonParseError l_error;
-    const QJsonDocument l_doc = QJsonDocument::fromJson(l_file.readAll(), &l_error);
-    if (l_error.error != QJsonParseError::NoError || !l_doc.isObject()) {
-        qCWarning(akashiConfig) << "Unable to load area rules. The following error was encountered:" << l_error.errorString();
-        return l_config;
-    }
-
-    const QJsonObject l_root = l_doc.object();
-    const QJsonObject l_floors = l_root.value(QStringLiteral("floors")).toObject();
-    for (auto it = l_floors.begin(); it != l_floors.end(); ++it) {
-        const auto l_rules = parseRules(it.value().toObject().value(QStringLiteral("rules")).toObject());
-        if (!l_rules.isEmpty())
-            l_config.floor_rules.insert(it.key(), l_rules);
-    }
-
-    for (auto it = l_root.begin(); it != l_root.end(); ++it) {
-        if (!it.value().isObject())
-            continue;
-        const QStringList l_parts = it.key().split(QLatin1Char(':'));
-        bool l_is_area = false;
-        const int l_index = l_parts.first().toInt(&l_is_area);
-        if (!l_is_area || l_parts.size() < 2)
-            continue;
-        const auto l_rules = parseRules(it.value().toObject().value(QStringLiteral("rules")).toObject());
-        if (!l_rules.isEmpty())
-            l_config.area_rules.insert(l_index, l_rules);
-    }
+    loadAreaParts(f_path, QStringLiteral("rules"), parseRules, l_config.floor_rules, l_config.area_rules);
     return l_config;
 }
 
@@ -241,59 +240,14 @@ static QVector<GrantDeclaration> parseGrants(const QJsonObject &f_grants)
 AreaGrantsConfig loadAreaGrants(const QString &f_path)
 {
     AreaGrantsConfig l_config;
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return l_config;
-    }
-
-    QJsonParseError l_error;
-    const QJsonDocument l_doc = QJsonDocument::fromJson(l_file.readAll(), &l_error);
-    if (l_error.error != QJsonParseError::NoError || !l_doc.isObject()) {
-        qCWarning(akashiConfig) << "Unable to load area grants. The following error was encountered:" << l_error.errorString();
-        return l_config;
-    }
-
-    const QJsonObject l_root = l_doc.object();
-    const QJsonObject l_floors = l_root.value(QStringLiteral("floors")).toObject();
-    for (auto it = l_floors.begin(); it != l_floors.end(); ++it) {
-        const auto l_grants = parseGrants(it.value().toObject().value(QStringLiteral("grants")).toObject());
-        if (!l_grants.isEmpty())
-            l_config.floor_grants.insert(it.key(), l_grants);
-    }
-
-    for (auto it = l_root.begin(); it != l_root.end(); ++it) {
-        if (!it.value().isObject())
-            continue;
-        const QStringList l_parts = it.key().split(QLatin1Char(':'));
-        bool l_is_area = false;
-        const int l_index = l_parts.first().toInt(&l_is_area);
-        if (!l_is_area || l_parts.size() < 2)
-            continue;
-        const auto l_grants = parseGrants(it.value().toObject().value(QStringLiteral("grants")).toObject());
-        if (!l_grants.isEmpty())
-            l_config.area_grants.insert(l_index, l_grants);
-    }
+    loadAreaParts(f_path, QStringLiteral("grants"), parseGrants, l_config.floor_grants, l_config.area_grants);
     return l_config;
 }
 
 QStringList loadIpRangeBans(const QString &f_path)
 {
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return {};
-    }
-
-    // A malformed ban file must be called out, or it silently loads as "no bans".
-    QJsonParseError l_error;
-    QJsonDocument l_doc = QJsonDocument::fromJson(l_file.readAll(), &l_error);
-    if (l_error.error != QJsonParseError::NoError || !l_doc.isObject()) {
-        qCWarning(akashiConfig) << "Unable to load IP range bans from" << f_path << "- no bans applied. Error:" << l_error.errorString();
-        return {};
-    }
-
-    QJsonObject l_root = l_doc.object();
-    QStringList l_bans;
-    l_bans.append(l_root["ip_range"].toVariant().toStringList());
+    const std::optional<QJsonObject> l_root = readJsonObject(f_path, QStringLiteral("IP range bans"));
+    QStringList l_bans = l_root ? l_root->value(QStringLiteral("ip_range")).toVariant().toStringList() : QStringList();
     l_bans.removeDuplicates();
     return l_bans;
 }
@@ -301,18 +255,8 @@ QStringList loadIpRangeBans(const QString &f_path)
 QList<quint32> loadBannedAsns(const QString &f_path)
 {
     QList<quint32> l_asns;
-    QFile l_file(f_path);
-    if (!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return l_asns;
-    }
-    // A malformed ban file must be called out, or it silently loads as "no bans".
-    QJsonParseError l_error;
-    const QJsonDocument l_doc = QJsonDocument::fromJson(l_file.readAll(), &l_error);
-    if (l_error.error != QJsonParseError::NoError || !l_doc.isObject()) {
-        qCWarning(akashiConfig) << "Unable to load banned ASNs from" << f_path << "- no bans applied. Error:" << l_error.errorString();
-        return l_asns;
-    }
-    const QStringList l_texts = l_doc.object()["asn"].toVariant().toStringList();
+    const std::optional<QJsonObject> l_root = readJsonObject(f_path, QStringLiteral("banned ASNs"));
+    const QStringList l_texts = l_root ? l_root->value(QStringLiteral("asn")).toVariant().toStringList() : QStringList();
     for (const QString &l_text : l_texts) {
         bool l_ok;
         const quint32 l_asn = l_text.toUInt(&l_ok);

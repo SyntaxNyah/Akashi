@@ -169,12 +169,12 @@ class ProtocolTest : public QObject
     void timedSanctionLiftsItself();
     void plainSanctionSurvivesReconnect();
     void areaGrantOpensACommandThere();
-    void lockedAreasGateEntryThroughTheEnterOffer();
+    void lockedAreasRefuseEntryThroughTheEnterOffer();
     void whyExplainsResolutionAndDumpGrantsLists();
     void modsListsPresenceWithoutTheRadar();
     void everyoneSectionEditsTheOrdinaryBaseline();
     void dynamicFloorsAndAreas();
-    void defaultFloorGatesEnforceAreaPolicy();
+    void defaultFloorRulesEnforceAreaPolicy();
     void savedWorldSurvivesAReload();
     void floorFileRoundTrip();
     void authPacketAuthenticatesAgainstTheActiveSystem();
@@ -679,7 +679,7 @@ void ProtocolTest::ruleCommandsGovernIc()
     QVERIFY(!sawModIc);
     QVERIFY(sawModBlock);
 
-    // An ordinary player is gated the same way.
+    // An ordinary player is refused the same way.
     logout();
     sendIc(QStringLiteral("held in contempt"));
     QVERIFY(client.waitForIdle());
@@ -993,7 +993,7 @@ void ProtocolTest::areaGrantOpensACommandThere()
     QVERIFY(!received.filter(QStringLiteral("You do not have permission to use that command.")).isEmpty());
 }
 
-void ProtocolTest::lockedAreasGateEntryThroughTheEnterOffer()
+void ProtocolTest::lockedAreasRefuseEntryThroughTheEnterOffer()
 {
     // A moderator locks Courtroom 1; an ordinary player's entry resolves
     // through the enter offer: refused while locked, granted by an
@@ -1071,7 +1071,7 @@ void ProtocolTest::whyExplainsResolutionAndDumpGrantsLists()
     QVERIFY(output.contains(QStringLiteral("[x] send_notice")));
     QVERIFY(output.contains(QStringLiteral("It works in: Courtroom 1")));
 
-    // A command query explains the whole gate, AND-groups and declared
+    // A command query explains all permissions, AND-groups and declared
     // immunity included.
     command(QStringLiteral("/why area_kick"));
     QVERIFY(output.contains(QStringLiteral("area.cm+kick")));
@@ -1171,7 +1171,7 @@ void ProtocolTest::everyoneSectionEditsTheOrdinaryBaseline()
     // A granted operation resolves through the config-defined baseline.
     QVERIFY(oocOutput(player, QStringLiteral("/roll")).contains(QStringLiteral("rolled a")));
 
-    // The dropped one refuses at the gate, and /why names the real
+    // The dropped one is refused by the check, and /why names the real
     // permission instead of a blanket user tier.
     QVERIFY(oocOutput(player, QStringLiteral("/8ball test")).contains(QStringLiteral("You do not have permission")));
     const QString l_why = oocOutput(player, QStringLiteral("/why 8ball"));
@@ -1304,7 +1304,7 @@ void ProtocolTest::dynamicFloorsAndAreas()
     QVERIFY(!received.filter(QRegularExpression(QStringLiteral("^MS#"))).isEmpty());
 }
 
-void ProtocolTest::defaultFloorGatesEnforceAreaPolicy()
+void ProtocolTest::defaultFloorRulesEnforceAreaPolicy()
 {
     TestClient client;
     joinServer(client);
@@ -1339,7 +1339,7 @@ void ProtocolTest::defaultFloorGatesEnforceAreaPolicy()
     QVERIFY(!received.filter(QRegularExpression(QStringLiteral("^MS#"))).isEmpty());
 
     // Turning blankposting off arms the check_blankposting floor rule;
-    // rules bind everyone now, but the logout also proves the gate holds
+    // rules bind everyone now, but the logout also proves the check holds
     // for the plainest possible client.
     loginAsModerator(client);
     client.send(QStringLiteral("CT#Tester#/allow_blankposting#%"));

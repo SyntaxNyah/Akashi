@@ -4,7 +4,6 @@
 #include "core/client_session.h"
 #include "core/config_store.h"
 #include "core/console_input.h"
-#include "core/crypto_helper.h"
 #include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/plugin_manager.h"
@@ -12,6 +11,7 @@
 #include "core/server_settings.h"
 #include "core/service_registry.h"
 #include "proto/packet.h"
+#include "shared/crypto_helper.h"
 #include "softwareinformation.h"
 
 #include <QCoreApplication>
@@ -152,12 +152,8 @@ bool ConsoleMenu::registerScheduledAction(const QString &f_title,
 
 void ConsoleMenu::unregisterAll(const QString &f_owner_id)
 {
-    m_action_source->m_actions.removeIf([&f_owner_id](const ActionEntry &e) {
-        return e.owner_id == f_owner_id;
-    });
-    m_action_source->m_scheduled.removeIf([&f_owner_id](const ScheduledEntry &e) {
-        return e.owner_id == f_owner_id;
-    });
+    removeOwnedBy(m_action_source->m_actions, f_owner_id);
+    removeOwnedBy(m_action_source->m_scheduled, f_owner_id);
 }
 
 // Prints action output between menus; the next render starts fresh below

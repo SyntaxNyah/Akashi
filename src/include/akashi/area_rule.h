@@ -167,7 +167,7 @@ inline const QVector<AreaEventInfo> &areaEventCatalog()
 // Everything below is appended: this SDK header is append-only.
 
 // A transform rule rewrites parts of the event payload. Transforms run
-// between the before gate and the commit, the area's before the floor's
+// between the before check and the commit, the area's before the floor's
 // non-overridden ones, and each sees the payload as its predecessors
 // left it. A transform returns ONLY the keys it changed; an empty map
 // means no change.
@@ -183,7 +183,7 @@ struct TransformRuleEntry
 };
 
 // A global observer watches an event after it committed. Observers never
-// gate or rewrite anything. Main thread only, like all rule dispatch.
+// refuse or rewrite anything. Main thread only, like all rule dispatch.
 using ObserverFunction = std::function<void(const RuleContext &)>;
 
 // Builds an action's function for one rule, from the arguments that rule

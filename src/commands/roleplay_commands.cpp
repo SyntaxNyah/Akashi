@@ -10,6 +10,7 @@
 #include "core/server_settings.h"
 #include "proto/packet.h"
 #include "proto/timer_packets.h"
+#include "shared/random.h"
 #include "world/area.h"
 
 #include <QTime>
@@ -68,11 +69,12 @@ void cmdCoinFlip(CommandContext &f_context)
 {
     QString l_sender_name = f_context.name();
     QStringList l_faces = {"heads", "tails"};
-    QString l_face = l_faces[CommandContext::genRand(0, 1)];
+    QString l_face = randomEntry(l_faces);
     f_context.replyToArea(l_sender_name + " flipped a coin and got " + l_face + ".");
 }
 
-void cmdRoll(CommandContext &f_context)
+// Both roll commands; a private roll is only shown to the player.
+static void roll(CommandContext &f_context, bool f_private)
 {
     int l_sides = 6;
     int l_dice = 1;
@@ -98,7 +100,7 @@ void cmdRoll(CommandContext &f_context)
                 l_sides = l_modifier[0].toInt(&l_sides_ok);
 
                 if (l_mod_ok && l_dice_ok && l_sides_ok)
-                    diceThrower(f_context, l_sides, l_dice, false, modifier);
+                    diceThrower(f_context, l_sides, l_dice, f_private, modifier);
                 else
                     f_context.reply("Invalid dice notation.");
                 return;
@@ -114,13 +116,13 @@ void cmdRoll(CommandContext &f_context)
                 l_sides = l_modifier[0].toInt(&l_sides_ok);
 
                 if (l_mod_ok && l_dice_ok && l_sides_ok)
-                    diceThrower(f_context, l_sides, l_dice, false, -modifier);
+                    diceThrower(f_context, l_sides, l_dice, f_private, -modifier);
                 else
                     f_context.reply("Invalid dice notation.");
                 return;
             }
             else if (l_dice_ok && l_sides_ok) {
-                diceThrower(f_context, l_sides, l_dice, false);
+                diceThrower(f_context, l_sides, l_dice, f_private);
                 return;
             }
             else {
@@ -133,7 +135,12 @@ void cmdRoll(CommandContext &f_context)
     }
     if (f_context.argc() == 2)
         l_dice = std::clamp(f_context.argument(1).toInt(), 1, f_context.server()->serverSettings()->max_dice());
-    diceThrower(f_context, l_sides, l_dice, false);
+    diceThrower(f_context, l_sides, l_dice, f_private);
+}
+
+void cmdRoll(CommandContext &f_context)
+{
+    roll(f_context, false);
 }
 
 void cmdRollA(CommandContext &f_context)
@@ -145,7 +152,7 @@ void cmdRollA(CommandContext &f_context)
         f_context.reply("Unknown dice.");
     }
     else {
-        QString l_response = f_context.server()->diceFaces(l_dice_name).at(CommandContext::genRand(0, f_context.server()->diceFaces(l_dice_name).size() - 1));
+        QString l_response = randomEntry(f_context.server()->diceFaces(l_dice_name));
         QString l_sender_name = f_context.name();
         f_context.replyToArea(l_sender_name + " rolled from the \"" + l_dice_name + "\" set and got: " + l_response);
     }
@@ -153,66 +160,7 @@ void cmdRollA(CommandContext &f_context)
 
 void cmdRollP(CommandContext &f_context)
 {
-    int l_sides = 6;
-    int l_dice = 1;
-
-    if (f_context.argc() >= 1) {
-        QString l_arg = f_context.argument(0);
-        if (l_arg.contains('d')) {
-            QStringList l_arguments = l_arg.split('d');
-
-            bool l_dice_ok;
-            bool l_sides_ok;
-            l_dice = l_arguments[0].toInt(&l_dice_ok);
-            l_sides = l_arguments[1].toInt(&l_sides_ok);
-
-            if (l_arg.contains('+')) {
-                bool l_mod_ok;
-                QStringList l_modifier = l_arguments[1].split('+');
-                if (l_modifier.size() < 2) {
-                    f_context.reply("Invalid dice notation.");
-                    return;
-                }
-                int modifier = l_modifier[1].toInt(&l_mod_ok);
-                l_sides = l_modifier[0].toInt(&l_sides_ok);
-
-                if (l_mod_ok && l_dice_ok && l_sides_ok)
-                    diceThrower(f_context, l_sides, l_dice, true, modifier);
-                else
-                    f_context.reply("Invalid dice notation.");
-                return;
-            }
-            else if (l_arg.contains('-')) {
-                bool l_mod_ok;
-                QStringList l_modifier = l_arguments[1].split('-');
-                if (l_modifier.size() < 2) {
-                    f_context.reply("Invalid dice notation.");
-                    return;
-                }
-                int modifier = l_modifier[1].toInt(&l_mod_ok);
-                l_sides = l_modifier[0].toInt(&l_sides_ok);
-
-                if (l_mod_ok && l_dice_ok && l_sides_ok)
-                    diceThrower(f_context, l_sides, l_dice, true, -modifier);
-                else
-                    f_context.reply("Invalid dice notation.");
-                return;
-            }
-            else if (l_dice_ok && l_sides_ok) {
-                diceThrower(f_context, l_sides, l_dice, true);
-                return;
-            }
-            else {
-                f_context.reply("Invalid dice notation.");
-                return;
-            }
-        }
-        else
-            l_sides = std::clamp(l_arg.toInt(), 1, f_context.server()->serverSettings()->max_value());
-    }
-    if (f_context.argc() == 2)
-        l_dice = std::clamp(f_context.argument(1).toInt(), 1, f_context.server()->serverSettings()->max_dice());
-    diceThrower(f_context, l_sides, l_dice, true);
+    roll(f_context, true);
 }
 
 void cmdTimer(CommandContext &f_context)
@@ -331,7 +279,7 @@ void cmd8Ball(CommandContext &f_context)
         f_context.reply("8ball.txt is empty.");
     }
     else {
-        QString l_response = f_context.server()->magic8BallAnswers().at(CommandContext::genRand(1, f_context.server()->magic8BallAnswers().size() - 1));
+        QString l_response = randomEntry(f_context.server()->magic8BallAnswers());
         QString l_sender_name = f_context.name();
         QString l_sender_message = f_context.arguments().join(" ");
         f_context.replyToArea(l_sender_name + " asked the magic 8-ball, \"" + l_sender_message + "\" and the answer is: " + l_response);
@@ -358,7 +306,7 @@ void registerRoleplayCommands(CommandRegistry &f_registry)
     {
         CommandSpec l_timer;
         l_timer.name = QStringLiteral("timer");
-        l_timer.gate = {permission::cm_timer};
+        l_timer.permissions = {permission::cm_timer};
         l_timer.usage = QStringLiteral("/timer [id] [time|start|pause|hide]");
         l_timer.description = QStringLiteral("Shows or controls the area's timers.");
         l_timer.escalates_to = permission::timer_global;

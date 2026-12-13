@@ -6,7 +6,6 @@
 #include <QDebug>
 #include <QSet>
 
-#include <algorithm>
 #include <utility>
 
 namespace akashi {
@@ -38,7 +37,7 @@ bool RuleRegistry::refuseTakenActionName(const QString &f_name, const QString &f
     if (it == m_actions.constEnd())
         return false;
     qCWarning(akashiServer) << "Refused rule action" << f_name << "from" << f_owner
-                            << "- the name is already registered by" << it->owner;
+                            << "- the name is already registered by" << it->owner_id;
     return true;
 }
 
@@ -75,9 +74,7 @@ void RuleRegistry::unregisterAll(const QString &f_owner_id)
 void RuleRegistry::unregisterActions(const QString &f_owner)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    m_actions.removeIf([&f_owner](std::pair<const QString &, ActionFactory &> f_item) {
-        return f_item.second.owner == f_owner;
-    });
+    removeOwnedBy(m_actions, f_owner);
 }
 
 std::optional<BeforeRuleFunction> RuleRegistry::buildBefore(const QString &f_name, ServiceRegistry &f_services, const QVariantMap &f_args) const
@@ -133,7 +130,7 @@ QStringList RuleRegistry::actionsOwnedBy(const QString &f_owner) const
     AKASHI_ASSERT_OWNER_THREAD();
     QStringList l_result;
     for (auto it = m_actions.constBegin(); it != m_actions.constEnd(); ++it) {
-        if (it->owner == f_owner)
+        if (it->owner_id == f_owner)
             l_result.append(it.key());
     }
     return l_result;
@@ -282,16 +279,13 @@ int RuleRegistry::removeRules(const QString &f_owner, const QSet<QString> &f_own
 void RuleRegistry::registerObserver(const QString &f_event, int f_order, ObserverFunction f_fn, const QString &f_owner)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    // Insert after any equal orders, so ties keep registration order.
-    auto l_it = std::upper_bound(m_observers.cbegin(), m_observers.cend(), f_order,
-                                 [](int f_value, const ObserverEntry &f_entry) { return f_value < f_entry.order; });
-    m_observers.insert(l_it, {f_event, f_order, std::move(f_fn), f_owner});
+    insertByOrder(m_observers, {f_event, f_order, std::move(f_fn), f_owner});
 }
 
 void RuleRegistry::unregisterObservers(const QString &f_owner)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    m_observers.removeIf([&f_owner](const ObserverEntry &f_entry) { return f_entry.owner == f_owner; });
+    removeOwnedBy(m_observers, f_owner);
 }
 
 void RuleRegistry::notifyObservers(const QString &f_event, const RuleContext &f_context)

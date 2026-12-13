@@ -173,7 +173,7 @@ bool LogService::registerWriter(std::shared_ptr<LogWriter> f_writer, const QStri
             // A writer id registers once, or every event would be written
             // twice; the first owner keeps the writer.
             qCWarning(akashiLog) << "Refused log writer" << l_writer_id << "from" << f_owner_id
-                                 << "- the id is already registered by" << l_entry.owner;
+                                 << "- the id is already registered by" << l_entry.owner_id;
             return false;
         }
     }
@@ -261,7 +261,7 @@ QStringList LogService::removePlugin(const QString &f_plugin_id)
     {
         QMutexLocker l_lock(&m_mutex);
         for (const WriterEntry &l_entry : std::as_const(m_writers)) {
-            if (l_entry.owner == f_plugin_id) {
+            if (l_entry.owner_id == f_plugin_id) {
                 l_removed.append(l_entry.writer);
             }
         }
@@ -287,7 +287,7 @@ void LogService::dropWritersOf(const QString &f_owner_id)
         // thread, so its destructor has to run there. The caller should release
         // its own reference before this call so the worker holds the last one.
         for (auto l_it = m_writers.begin(); l_it != m_writers.end();) {
-            if (l_it->owner == f_owner_id) {
+            if (l_it->owner_id == f_owner_id) {
                 m_pending_disposal.append(std::move(l_it->writer));
                 l_it = m_writers.erase(l_it);
             }

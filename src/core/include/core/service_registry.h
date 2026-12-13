@@ -75,7 +75,7 @@ class AKASHI_CORE_EXPORT ServiceRegistry : public QObject
     struct Entry
     {
         std::shared_ptr<Service> service;
-        QString owner;
+        QString owner_id;
     };
 
     QHash<QString, Entry> m_services;

@@ -195,7 +195,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     bool canModifyEvidence(Area *area) const;
     bool canModifyEvidence() const;
     void sendFullArup();
-    // The one door every character change goes through: person gates, the
+    // The one door every character change goes through: person checks, the
     // character_changed before-rules, the area's uniqueness mechanism, the
     // PV/CharsCheck sends and the after-rule dispatch. Returns the refusal
     // reason on failure - empty for the silent refusals the mechanism has
@@ -336,7 +336,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // background's ambience through playAmbience, and the area notice.
     std::optional<QString> changeBackground(const QString &f_background);
 
-    // The background side, gated by the same background rules.
+    // The background side, checked by the same background rules.
     std::optional<QString> changeBackgroundSide(const QString &f_side);
 
     // Status: validates against the known names, then rules, the commit
@@ -404,7 +404,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // The one place a resolution query is assembled from session state.
     akashi::PermissionQuery buildPermissionQuery(const QString &f_permission, int f_area_id) const;
 
-    // One layer of the shadow chain; the gate re-runs per argument list.
+    // One layer of the shadow chain; the permission check re-runs per argument list.
     void dispatchCommand(const akashi::CommandRegistry::Resolved &f_command, QStringList f_arguments,
                          QList<akashi::CommandShadow> f_shadows);
 

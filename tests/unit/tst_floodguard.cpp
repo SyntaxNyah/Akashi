@@ -12,7 +12,7 @@ class tst_Floodguard : public QObject
 
   private Q_SLOTS:
     void opensClosesAndReopens();
-    void restartKeepsTheGateClosed();
+    void restartKeepsTheLimitClosed();
     void zeroDurationClosesUntilTheNextEventLoopTurn();
 };
 
@@ -27,7 +27,7 @@ void tst_Floodguard::opensClosesAndReopens()
     QTRY_VERIFY(l_guard.isMessageAllowed());
 }
 
-void tst_Floodguard::restartKeepsTheGateClosed()
+void tst_Floodguard::restartKeepsTheLimitClosed()
 {
     akashi::Floodguard l_guard;
     l_guard.start(50);
@@ -43,7 +43,7 @@ void tst_Floodguard::zeroDurationClosesUntilTheNextEventLoopTurn()
 {
     akashi::Floodguard l_guard;
 
-    // A zero duration still closes the gate; the timer reopens it on the
+    // A zero duration still closes the limit; the timer reopens it on the
     // next event-loop turn, never within the same one.
     l_guard.start(0);
     QVERIFY(!l_guard.isMessageAllowed());

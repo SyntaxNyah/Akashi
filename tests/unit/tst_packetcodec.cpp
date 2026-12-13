@@ -130,7 +130,7 @@ void tst_PacketCodec::combinedRulesApplyAll()
 
 void tst_PacketCodec::dropCodecDecodesNothing()
 {
-    // A feature-gated header can register DropCodec below the real codec,
+    // A feature-dependent header can register DropCodec below the real codec,
     // so clients outside the feature decode nothing at all.
     DropCodec l_codec;
     QVERIFY(!l_codec.decode(Packet("CT", {"anything"})));

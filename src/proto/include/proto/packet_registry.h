@@ -39,7 +39,7 @@ class AKASHI_CORE_EXPORT PacketRegistry
     {
         PacketSpec spec;
         std::shared_ptr<PacketHandler> handler;
-        QString owner;
+        QString owner_id;
     };
 
     QHash<QString, Entry> m_entries;

@@ -22,7 +22,7 @@ static QByteArray dataWith(const QString &f_replacement_entries)
 }
 
 // A dataset broad enough to keep every code path live: singular and plural
-// matches, a previous-word match, prepends with a count, and a chance gate.
+// matches, a previous-word match, prepends with a count, and a chance roll.
 static QByteArray richData()
 {
     return QByteArray(R"({
@@ -77,7 +77,7 @@ class tst_MedievalParser : public QObject
     void prevWordMatchJoinsWords();
     void prevWordAbsentDoesNotMatch();
 
-    // The chance gate.
+    // The chance roll.
     void chanceOneAlwaysMatches();
     void chanceZeroBehavesAsAlways();
     void highChanceUsuallySkips();
@@ -352,7 +352,7 @@ void tst_MedievalParser::chanceOneAlwaysMatches()
 void tst_MedievalParser::chanceZeroBehavesAsAlways()
 {
     // chance 0 exercises randomInt(1, 0); it must not throw and behaves like
-    // an always-on gate rather than corrupting the match.
+    // an always-on roll rather than corrupting the match.
     MedievalParser l_parser(dataWith(QString(R"({"word":["foo"],"replacement":["bar"],"chance":0})")));
     for (int i = 0; i < 50; i++) {
         QCOMPARE(l_parser.degrootify(QStringLiteral("-foo")), QString("bar"));

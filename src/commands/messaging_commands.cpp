@@ -11,20 +11,13 @@
 #include "core/server_settings.h"
 #include "proto/packet.h"
 #include "proto/text_utils.h"
+#include "shared/random.h"
 #include "world/area.h"
 
 #include <optional>
 #include <utility>
 
 namespace akashi::commands {
-
-static QString reprimand(ServerContext *f_server, bool f_positive = false)
-{
-    if (f_positive)
-        return f_server->praiseList().at(CommandContext::genRand(0, f_server->praiseList().size() - 1));
-    else
-        return f_server->reprimandsList().at(CommandContext::genRand(0, f_server->reprimandsList().size() - 1));
-}
 
 // Announce a message that left the sender's area outside the placed ic/ooc
 // events - global chat, adverts, PMs, the CM area-broadcasts. The placeless
@@ -139,7 +132,7 @@ void cmdRandomChar(CommandContext &f_context)
         return;
     }
 
-    const int l_selected_char_id = l_free.at(CommandContext::genRand(0, l_free.size() - 1));
+    const int l_selected_char_id = randomEntry(l_free);
     if (auto l_refused = l_self->takeCharacter(l_selected_char_id); l_refused && !l_refused->isEmpty()) {
         f_context.reply(*l_refused);
     }
@@ -155,15 +148,8 @@ void cmdToggleGlobal(CommandContext &f_context)
 
 void cmdPM(CommandContext &f_context)
 {
-    bool ok;
-    int l_target_id = f_context.argument(0).toInt(&ok);
-    if (!ok) {
-        f_context.reply("That does not look like a valid ID.");
-        return;
-    }
-    akashi::ClientSession *l_target_client = f_context.server()->clientById(l_target_id);
+    akashi::ClientSession *l_target_client = targetClient(f_context);
     if (l_target_client == nullptr) {
-        f_context.reply("No client with that ID found.");
         return;
     }
     if (l_target_client->isPmMuted()) {
@@ -173,7 +159,7 @@ void cmdPM(CommandContext &f_context)
     QStringList l_rest = f_context.arguments().mid(1);
     QString l_message = l_rest.join(" ");
     l_target_client->sendServerMessage("Message from " + f_context.name() + " (" + QString::number(f_context.clientId()) + "): " + l_message);
-    f_context.reply("PM sent to " + QString::number(l_target_id) + ". Message: " + l_message);
+    f_context.reply("PM sent to " + QString::number(l_target_client->clientId()) + ". Message: " + l_message);
     announceGlobalMessage(f_context, QStringLiteral("pm"), l_message);
 }
 
@@ -206,89 +192,32 @@ void cmdLM(CommandContext &f_context)
 
 void cmdGimp(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(sanction::gimped);
-        if (!applySanction(f_context, *l_target, sanction::gimped))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already gimped!");
-        else {
-            f_context.reply("Gimped player.");
-            l_target->reply("You have been gimped! " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, sanction::gimped, "That player is already gimped!", "Gimped player.", "You have been gimped!");
 }
 
 void cmdUngimp(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(sanction::gimped);
-        liftSanction(f_context, *l_target, sanction::gimped);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not gimped!");
-        else {
-            f_context.reply("Ungimped player.");
-            l_target->reply("A moderator has ungimped you! " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, sanction::gimped, "That player is not gimped!", "Ungimped player.", "A moderator has ungimped you!");
 }
 
 void cmdDisemvowel(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(sanction::disemvoweled);
-        if (!applySanction(f_context, *l_target, sanction::disemvoweled))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already disemvoweled!");
-        else {
-            f_context.reply("Disemvoweled player.");
-            l_target->reply("You have been disemvoweled! " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, sanction::disemvoweled, "That player is already disemvoweled!", "Disemvoweled player.", "You have been disemvoweled!");
 }
 
 void cmdUnDisemvowel(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(sanction::disemvoweled);
-        liftSanction(f_context, *l_target, sanction::disemvoweled);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not disemvoweled!");
-        else {
-            f_context.reply("Undisemvoweled player.");
-            l_target->reply("A moderator has undisemvoweled you! " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, sanction::disemvoweled, "That player is not disemvoweled!", "Undisemvoweled player.", "A moderator has undisemvoweled you!");
 }
 
 void cmdShake(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(sanction::shaken);
-        if (!applySanction(f_context, *l_target, sanction::shaken))
-            return;
-        if (l_was_sanctioned)
-            f_context.reply("That player is already shaken!");
-        else {
-            f_context.reply("Shook player.");
-            l_target->reply("A moderator has shaken your words! " + reprimand(f_context.server()));
-        }
-    }
+    sanctionTarget(f_context, sanction::shaken, "That player is already shaken!", "Shook player.", "A moderator has shaken your words!");
 }
 
 void cmdUnShake(CommandContext &f_context)
 {
-    if (auto l_target = f_context.resolveTarget()) {
-        const bool l_was_sanctioned = l_target->hasSanction(sanction::shaken);
-        liftSanction(f_context, *l_target, sanction::shaken);
-        if (!l_was_sanctioned)
-            f_context.reply("That player is not shaken!");
-        else {
-            f_context.reply("Unshook player.");
-            l_target->reply("A moderator has unshook you! " + reprimand(f_context.server(), true));
-        }
-    }
+    unsanctionTarget(f_context, sanction::shaken, "That player is not shaken!", "Unshook player.", "A moderator has unshook you!");
 }
 
 void cmdMedieval(CommandContext &f_context)
@@ -354,16 +283,8 @@ void cmdAfk(CommandContext &f_context)
 
 void cmdCharCurse(CommandContext &f_context)
 {
-    bool conv_ok = false;
-    int l_uid = f_context.argument(0).toInt(&conv_ok);
-    if (!conv_ok) {
-        f_context.reply("Invalid user ID.");
-        return;
-    }
-
-    akashi::ClientSession *l_target = f_context.server()->clientById(l_uid);
+    akashi::ClientSession *l_target = targetClient(f_context);
     if (l_target == nullptr) {
-        f_context.reply("No client with that ID found.");
         return;
     }
 
@@ -420,16 +341,8 @@ void cmdCharCurse(CommandContext &f_context)
 
 void cmdUnCharCurse(CommandContext &f_context)
 {
-    bool conv_ok = false;
-    int l_uid = f_context.argument(0).toInt(&conv_ok);
-    if (!conv_ok) {
-        f_context.reply("Invalid user ID.");
-        return;
-    }
-
-    akashi::ClientSession *l_target = f_context.server()->clientById(l_uid);
+    akashi::ClientSession *l_target = targetClient(f_context);
     if (l_target == nullptr) {
-        f_context.reply("No client with that ID found.");
         return;
     }
 

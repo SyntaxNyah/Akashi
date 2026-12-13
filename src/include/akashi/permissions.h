@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-// The permission ids core declares. Commands gate on them, role files
+// The permission ids core declares. Commands ask for them, role files
 // grant them, and rule arguments name them. Plugins declare their own ids
 // through the PermissionRegistry service and reference them as plain
 // strings; these constants only exist so core never mistypes its own.

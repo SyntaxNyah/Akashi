@@ -166,7 +166,7 @@ void tst_AuthThrottle::successClearsAnActiveLockout()
     QVERIFY(l_throttle.isLockedOut("abc123"));
 
     // A success wipes the record entirely, lockout and all. The caller
-    // gates logins during a lockout, so reaching here means an operator
+    // refuses logins during a lockout, so reaching here means an operator
     // path chose to forgive.
     l_throttle.recordSuccess("abc123");
     QVERIFY(!l_throttle.isLockedOut("abc123"));

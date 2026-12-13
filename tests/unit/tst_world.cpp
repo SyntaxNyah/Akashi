@@ -31,7 +31,7 @@ class tst_World : public QObject
     void firstBlockingRuleWins();
     void areaRulesOverrideFloorRulesOfSameAction();
     void evidenceStoreNumbersItemsPerViewer();
-    void beforeRulesGateWithoutTouchingAfterRules();
+    void beforeRulesCheckWithoutTouchingAfterRules();
     void afterRulesActOnTheWorld();
     void pluginBeforeRuleObjectsRegisterAndReleaseOnUnload();
     void unregisteringAnOwnerRemovesItsRules();
@@ -190,7 +190,7 @@ void tst_World::rulesApplyToTheirScopeOnly()
 void tst_World::firstBlockingRuleWins()
 {
     QVector<akashi::BeforeRuleEntry> l_area_rules = {
-        {akashi::AreaEvents::PlayerJoined, QStringLiteral("check_gate"),
+        {akashi::AreaEvents::PlayerJoined, QStringLiteral("check_entry"),
          [](const akashi::RuleContext &) { return akashi::RuleVerdict{false, "the area says no"}; },
          "test"},
     };
@@ -279,7 +279,7 @@ void tst_World::evidenceStoreNumbersItemsPerViewer()
     QCOMPARE(l_store.itemIndexByVisibleIndex(3, false, "def"), 2);
 }
 
-void tst_World::beforeRulesGateWithoutTouchingAfterRules()
+void tst_World::beforeRulesCheckWithoutTouchingAfterRules()
 {
     QVector<akashi::BeforeRuleEntry> l_before = {
         {akashi::AreaEvents::PlayerJoined, QStringLiteral("check_character"),
@@ -297,7 +297,7 @@ void tst_World::beforeRulesGateWithoutTouchingAfterRules()
         akashi::AreaEvents::PlayerJoined, {.player_state_id = 4, .client_session_id = 4, .area_id = 0, .floor_id = 0, .payload = {}, .services = nullptr},
         l_before, {});
 
-    // The caller's contract: after-rules only run when the gate allows.
+    // The caller's contract: after-rules only run when the check allows.
     if (l_verdict.allowed) {
         akashi::RuleRegistry::runAfter(
             akashi::AreaEvents::PlayerJoined, {.player_state_id = 4, .client_session_id = 4, .area_id = 0, .floor_id = 0, .payload = {}, .services = nullptr},
@@ -403,7 +403,7 @@ void tst_World::pluginUnloadSweepTakesDirectAndActionBuiltRules()
 {
     akashi::RuleRegistry l_registry;
     l_registry.registerBeforeAction(
-        QStringLiteral("cursed_gate"),
+        QStringLiteral("cursed_check"),
         [](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::BeforeRuleFunction {
             return [](const akashi::RuleContext &) { return akashi::RuleVerdict{false, "no"}; };
         },
@@ -415,7 +415,7 @@ void tst_World::pluginUnloadSweepTakesDirectAndActionBuiltRules()
                                  [](const akashi::RuleContext &) { return akashi::RuleVerdict{}; },
                                  QStringLiteral("plugin-doors")});
     // A rule built from the plugin's action, attached by config.
-    l_floor.before_rules.append({akashi::AreaEvents::EvidencePresented, QStringLiteral("cursed_gate"),
+    l_floor.before_rules.append({akashi::AreaEvents::EvidencePresented, QStringLiteral("cursed_check"),
                                  [](const akashi::RuleContext &) { return akashi::RuleVerdict{false, "no"}; },
                                  QStringLiteral("config")});
     // A core rule that must survive the sweep.
@@ -424,7 +424,7 @@ void tst_World::pluginUnloadSweepTakesDirectAndActionBuiltRules()
                                 QStringLiteral("core")});
 
     const QStringList l_owned = l_registry.actionsOwnedBy(QStringLiteral("plugin-doors"));
-    QCOMPARE(l_owned, QStringList({QStringLiteral("cursed_gate")}));
+    QCOMPARE(l_owned, QStringList({QStringLiteral("cursed_check")}));
 
     const QSet<QString> l_actions(l_owned.begin(), l_owned.end());
     const int l_removed = akashi::RuleRegistry::removeRules(QStringLiteral("plugin-doors"), l_actions,
@@ -571,7 +571,7 @@ void tst_World::transformActionsRegisterBuildAndReport()
         },
         QStringLiteral("plugin-shout"));
     l_registry.registerBeforeAction(
-        QStringLiteral("gate"),
+        QStringLiteral("check"),
         [](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::BeforeRuleFunction {
             return [](const akashi::RuleContext &) { return akashi::RuleVerdict{}; };
         },
@@ -589,7 +589,7 @@ void tst_World::transformActionsRegisterBuildAndReport()
     // Phase mismatches and unknown names build nothing.
     QVERIFY(!l_registry.buildBefore(QStringLiteral("uppercase"), l_services, {}).has_value());
     QVERIFY(!l_registry.buildAfter(QStringLiteral("uppercase"), l_services, {}).has_value());
-    QVERIFY(!l_registry.buildTransform(QStringLiteral("gate"), l_services, {}).has_value());
+    QVERIFY(!l_registry.buildTransform(QStringLiteral("check"), l_services, {}).has_value());
     QVERIFY(!l_registry.buildTransform(QStringLiteral("missing"), l_services, {}).has_value());
 
     // The owner sweep takes transform action definitions too.
@@ -598,7 +598,7 @@ void tst_World::transformActionsRegisterBuildAndReport()
     QVERIFY(l_owned.contains(QStringLiteral("uppercase")));
     l_registry.unregisterActions(QStringLiteral("plugin-shout"));
     QVERIFY(!l_registry.hasAction(QStringLiteral("uppercase")));
-    QVERIFY(!l_registry.hasAction(QStringLiteral("gate")));
+    QVERIFY(!l_registry.hasAction(QStringLiteral("check")));
 }
 
 void tst_World::transformRulesSweepOnPluginUnload()
@@ -680,17 +680,17 @@ void tst_World::ruleListingIncludesTransformEntries()
     QVERIFY(l_rules[1].is_floor_rule);
 }
 
-// A world of two floors with two areas on the first: Gate (0) and Annex (1)
+// A world of two floors with two areas on the first: Hall (0) and Annex (1)
 // on Yard, Loft (2) on Attic. check_character resolves everything through
 // the world service, so the real action runs without a server.
 static akashi::World *buildCharacterWorld(akashi::RuleRegistry &f_registry, akashi::ServiceRegistry &f_services, QObject *f_parent)
 {
     static QSettings s_blank_ini(QStringLiteral("tst_world_blank_areas.ini"), QSettings::IniFormat);
-    auto *l_world = new akashi::World(&f_registry, &f_services, nullptr, &s_blank_ini, f_parent);
+    auto *l_world = new akashi::World(&f_registry, &f_services, &s_blank_ini, f_parent);
     f_services.registerService(std::shared_ptr<akashi::World>(l_world, [](auto *) {}));
     akashi::registerCoreRuleActions(nullptr, &f_registry);
     l_world->createFloor(QStringLiteral("Yard"));
-    l_world->renameArea(0, QStringLiteral("Gate"));
+    l_world->renameArea(0, QStringLiteral("Hall"));
     l_world->createArea(QStringLiteral("Annex"), 0);
     l_world->createFloor(QStringLiteral("Attic"));
     l_world->renameArea(2, QStringLiteral("Loft"));
@@ -730,7 +730,7 @@ void tst_World::checkCharacterHoldsAClaimPerArea()
     const auto l_legacy = l_registry.buildBefore(QStringLiteral("check_character"), l_services, {});
     const akashi::RuleVerdict l_legacy_verdict = (*l_legacy)({.player_state_id = 4, .client_session_id = 4, .area_id = 0, .floor_id = 0, .payload = {{QStringLiteral("character_id"), 2}}, .services = &l_services});
     QVERIFY(!l_legacy_verdict.allowed);
-    QCOMPARE(l_legacy_verdict.reason, QString("That character is already taken in Gate."));
+    QCOMPARE(l_legacy_verdict.reason, QString("That character is already taken in Hall."));
 }
 
 void tst_World::checkCharacterHoldsAClaimPerFloor()
@@ -766,7 +766,7 @@ void tst_World::crossPhaseBuildsReturnNothingForEveryPairing()
     akashi::RuleRegistry l_registry;
     akashi::ServiceRegistry l_services;
     l_registry.registerBeforeAction(
-        QStringLiteral("gate"),
+        QStringLiteral("check"),
         [](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::BeforeRuleFunction {
             return [](const akashi::RuleContext &) { return akashi::RuleVerdict{}; };
         });
@@ -782,13 +782,13 @@ void tst_World::crossPhaseBuildsReturnNothingForEveryPairing()
         });
 
     // The matched phase builds; every cross-pairing builds nothing.
-    QVERIFY(l_registry.buildBefore(QStringLiteral("gate"), l_services, {}).has_value());
+    QVERIFY(l_registry.buildBefore(QStringLiteral("check"), l_services, {}).has_value());
     QVERIFY(!l_registry.buildBefore(QStringLiteral("react"), l_services, {}).has_value());
     QVERIFY(!l_registry.buildBefore(QStringLiteral("rewrite"), l_services, {}).has_value());
-    QVERIFY(!l_registry.buildAfter(QStringLiteral("gate"), l_services, {}).has_value());
+    QVERIFY(!l_registry.buildAfter(QStringLiteral("check"), l_services, {}).has_value());
     QVERIFY(l_registry.buildAfter(QStringLiteral("react"), l_services, {}).has_value());
     QVERIFY(!l_registry.buildAfter(QStringLiteral("rewrite"), l_services, {}).has_value());
-    QVERIFY(!l_registry.buildTransform(QStringLiteral("gate"), l_services, {}).has_value());
+    QVERIFY(!l_registry.buildTransform(QStringLiteral("check"), l_services, {}).has_value());
     QVERIFY(!l_registry.buildTransform(QStringLiteral("react"), l_services, {}).has_value());
     QVERIFY(l_registry.buildTransform(QStringLiteral("rewrite"), l_services, {}).has_value());
 
@@ -808,43 +808,43 @@ void tst_World::duplicateActionNamesAreRefused()
     akashi::RuleRegistry l_registry;
     akashi::ServiceRegistry l_services;
 
-    const auto l_gate = [](const QString &f_reason) -> akashi::BeforeActionFactory {
+    const auto l_check = [](const QString &f_reason) -> akashi::BeforeActionFactory {
         return [f_reason](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::BeforeRuleFunction {
             return [f_reason](const akashi::RuleContext &) { return akashi::RuleVerdict{false, f_reason}; };
         };
     };
-    l_registry.registerBeforeAction(QStringLiteral("gate"), l_gate(QStringLiteral("first owner")), QStringLiteral("plugin-a"));
+    l_registry.registerBeforeAction(QStringLiteral("check"), l_check(QStringLiteral("first owner")), QStringLiteral("plugin-a"));
 
     // Registering a taken name is refused with a warning naming the action
     // and both owners; the first owner keeps the definition and its unload
     // sweep still finds the name.
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("gate.*plugin-b.*plugin-a")));
-    l_registry.registerBeforeAction(QStringLiteral("gate"), l_gate(QStringLiteral("second owner")), QStringLiteral("plugin-b"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("check.*plugin-b.*plugin-a")));
+    l_registry.registerBeforeAction(QStringLiteral("check"), l_check(QStringLiteral("second owner")), QStringLiteral("plugin-b"));
 
-    const auto l_function = l_registry.buildBefore(QStringLiteral("gate"), l_services, {});
+    const auto l_function = l_registry.buildBefore(QStringLiteral("check"), l_services, {});
     QVERIFY(l_function.has_value());
     QCOMPARE((*l_function)({.player_state_id = 4, .client_session_id = 4, .area_id = 0, .floor_id = 0, .payload = {}, .services = nullptr}).reason, QString("first owner"));
-    QCOMPARE(l_registry.actionsOwnedBy(QStringLiteral("plugin-a")), QStringList({QStringLiteral("gate")}));
+    QCOMPARE(l_registry.actionsOwnedBy(QStringLiteral("plugin-a")), QStringList({QStringLiteral("check")}));
     QVERIFY(l_registry.actionsOwnedBy(QStringLiteral("plugin-b")).isEmpty());
 
     // The refusal also holds across phases: the name keeps its phase.
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("gate.*plugin-c.*plugin-a")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("check.*plugin-c.*plugin-a")));
     l_registry.registerAfterAction(
-        QStringLiteral("gate"),
+        QStringLiteral("check"),
         [](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::AfterRuleFunction {
             return [](const akashi::RuleContext &) {};
         },
         QStringLiteral("plugin-c"));
-    QCOMPARE(l_registry.actionPhase(QStringLiteral("gate")), akashi::RulePhase::Before);
-    QVERIFY(l_registry.buildBefore(QStringLiteral("gate"), l_services, {}).has_value());
-    QVERIFY(!l_registry.buildAfter(QStringLiteral("gate"), l_services, {}).has_value());
+    QCOMPARE(l_registry.actionPhase(QStringLiteral("check")), akashi::RulePhase::Before);
+    QVERIFY(l_registry.buildBefore(QStringLiteral("check"), l_services, {}).has_value());
+    QVERIFY(!l_registry.buildAfter(QStringLiteral("check"), l_services, {}).has_value());
 }
 
 void tst_World::unknownOwnerSweepsAreHarmless()
 {
     akashi::RuleRegistry l_registry;
     l_registry.registerBeforeAction(
-        QStringLiteral("gate"),
+        QStringLiteral("check"),
         [](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::BeforeRuleFunction {
             return [](const akashi::RuleContext &) { return akashi::RuleVerdict{}; };
         },
@@ -852,7 +852,7 @@ void tst_World::unknownOwnerSweepsAreHarmless()
 
     // Sweeping an owner that registered nothing removes nothing.
     l_registry.unregisterActions(QStringLiteral("plugin-x"));
-    QVERIFY(l_registry.hasAction(QStringLiteral("gate")));
+    QVERIFY(l_registry.hasAction(QStringLiteral("check")));
 
     akashi::Floor l_floor;
     l_floor.before_rules.append({akashi::AreaEvents::PlayerJoined, QStringLiteral("watch"),
@@ -901,7 +901,7 @@ void tst_World::dispatchSkipsEventsNothingMatches()
          "test"},
     };
 
-    // music_changed matches none of the ic_message_sent entries: the gate
+    // music_changed matches none of the ic_message_sent entries: the check
     // answers the allowing default, the payload comes back untouched and
     // no reaction fires - on the area entries and the floor entries alike.
     const QVariantMap l_payload = {{QStringLiteral("message"), QStringLiteral("hello")}};
@@ -989,7 +989,7 @@ void tst_World::taggedDescriptionOnlyRewritesUntaggedHiddenItems()
 static akashi::World *buildBareWorld(akashi::RuleRegistry &f_registry, akashi::ServiceRegistry &f_services, QObject *f_parent)
 {
     static QSettings s_bare_ini(QStringLiteral("tst_world_bare_areas.ini"), QSettings::IniFormat);
-    auto *l_world = new akashi::World(&f_registry, &f_services, nullptr, &s_bare_ini, f_parent);
+    auto *l_world = new akashi::World(&f_registry, &f_services, &s_bare_ini, f_parent);
     l_world->createFloor(QStringLiteral("Ground"));
     l_world->createFloor(QStringLiteral("Cellar"));
     return l_world;
@@ -1136,7 +1136,7 @@ void tst_World::configRulesSkipUnknownActionsAndWrongPhases()
                     "ic_message_sent": {
                         "before": [
                             {"action": "does_not_exist"},
-                            {"action": "send_message", "message": "an after action in the gate bucket"},
+                            {"action": "send_message", "message": "an after action in the check bucket"},
                             {"action": "check_setting", "setting": "music_allowed"}
                         ],
                         "transform": [{"action": "check_character"}],

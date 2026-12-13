@@ -7,7 +7,6 @@
 #include "core/scheduler.h"
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
-#include "shared/filesystem_service.h"
 #include "world/rule_registry.h"
 
 #include <QDir>
@@ -50,7 +49,6 @@ struct ContextRig
         services.registerService(log);
         services.registerService(config);
         services.registerService(scheduler);
-        services.registerService(std::make_shared<FileSystemService>());
     }
 
     std::unique_ptr<PluginContext> context() { return std::make_unique<PluginContext>(&services, info); }

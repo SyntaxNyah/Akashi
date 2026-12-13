@@ -1,5 +1,7 @@
 #include "akashi/service.h"
 
+#include "shared/text.h"
+
 #include <QStringList>
 
 namespace akashi {
@@ -62,9 +64,9 @@ bool ServiceVersion::satisfies(const QString &f_range) const
     if (f_range.trimmed().isEmpty()) {
         return true;
     }
-    const QStringList l_comparators = f_range.split(',', Qt::SkipEmptyParts);
+    const QStringList l_comparators = splitList(f_range);
     for (const QString &l_comparator : l_comparators) {
-        if (!satisfiesOne(*this, l_comparator.trimmed())) {
+        if (!satisfiesOne(*this, l_comparator)) {
             return false;
         }
     }
