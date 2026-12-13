@@ -171,6 +171,7 @@ class ProtocolTest : public QObject
     void areaGrantOpensACommandThere();
     void lockedAreasRefuseEntryThroughTheEnterOffer();
     void whyExplainsResolutionAndDumpGrantsLists();
+    void commandsSayWhatIsWrongWithTheirArguments();
     void modsListsPresenceWithoutTheRadar();
     void everyoneSectionEditsTheOrdinaryBaseline();
     void dynamicFloorsAndAreas();
@@ -1103,6 +1104,40 @@ void ProtocolTest::whyExplainsResolutionAndDumpGrantsLists()
     command(QStringLiteral("/dumpgrants"));
     QVERIFY(output.contains(QStringLiteral("user -> everyone @ server [core]")));
     QVERIFY(output.contains(QStringLiteral("send_notice -> everyone @ area Courtroom 1 [config]")));
+}
+
+void ProtocolTest::commandsSayWhatIsWrongWithTheirArguments()
+{
+    TestClient client;
+    joinServer(client);
+    loginAsModerator(client);
+    const auto l_run = [&client](const QString &f_line) {
+        client.send(QStringLiteral("CT#Tester#") + f_line + QStringLiteral("#%"));
+        client.waitForIdle();
+        QStringList l_lines;
+        while (client.pendingCount() > 0) {
+            l_lines.append(client.takeNext());
+        }
+        return l_lines.join(QLatin1Char('\n'));
+    };
+    const QStringList l_wrong = {
+        QStringLiteral("/mute"), QStringLiteral("The id is missing."),
+        QStringLiteral("/mute me"), QStringLiteral("That does not look like a valid ID."),
+        QStringLiteral("/mute 77"), QStringLiteral("No client with ID 77 found."),
+        QStringLiteral("/mute 0 whenever it suits"), QStringLiteral("Could not read \"whenever it suits\" as a time."),
+        QStringLiteral("/unmute 0 now"), QStringLiteral("Too many arguments."),
+        QStringLiteral("/evidence_mod everyone"), QStringLiteral("mod has to be one of these: ffa, cm, mod, hidden_cm."),
+        QStringLiteral("/evidence_swap 0 -1"), QStringLiteral("id2 has to be a whole number, 0 or more."),
+        QStringLiteral("/timer 5"), QStringLiteral("id has to be a whole number from 0 to 4."),
+        QStringLiteral("/timer 1 sing"), QStringLiteral("A timer takes a time"),
+        QStringLiteral("/help mute"), QStringLiteral("/mute <id> [until]")};
+    for (int i = 0; i < l_wrong.size(); i += 2) {
+        const QString l_answer = l_run(l_wrong.at(i));
+        QVERIFY2(l_answer.contains(l_wrong.at(i + 1)), qPrintable(l_wrong.at(i) + QStringLiteral(" -> ") + l_answer));
+    }
+    // Nothing of that muted anyone, and a date with a space in it works.
+    QVERIFY(l_run(QStringLiteral("/unmute 0")).contains(QStringLiteral("not muted")));
+    QVERIFY(l_run(QStringLiteral("/mute 0 01.01.2099 18:00")).contains(QStringLiteral("2099-01-01 18:00")));
 }
 
 void ProtocolTest::modsListsPresenceWithoutTheRadar()

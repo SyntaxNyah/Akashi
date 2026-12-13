@@ -1,17 +1,17 @@
-#include "commands/messaging_commands.h"
+#include "server_commands/messaging_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/event.h"
 #include "akashi/permissions.h"
-#include "commands/moderation_commands.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
 #include "protocol/ao2/chat.h"
 #include "protocol/packet.h"
+#include "server_commands/moderation_commands.h"
 #include "shared/random.h"
 #include "world/area.h"
 
@@ -423,39 +423,99 @@ void cmdFirstPerson(CommandContext &f_context)
     f_context.reply("First person mode " + l_str_en + ".");
 }
 
-void registerMessagingCommands(CommandRegistry &f_registry)
+void registerMessagingCommands(CommandService &f_registry)
 {
-    f_registry.registerCommand({"pos", {}, {permission::characters_pos}, 1, "/pos <position>", "Moves you to a position in the area (def, pro, wit, jud, ...)."}, cmdPos, "core");
-    f_registry.registerCommand({"forcepos", {}, {permission::cm_forcepos}, 2, "/forcepos <position> <id>", "Forces a client to a position."}, cmdForcePos, "core");
-    f_registry.registerCommand({"g", {}, {permission::messaging_g}, 1, "/g <message>", "Sends a message to the global chat."}, cmdG, "core");
-    f_registry.registerCommand({"need", {}, {permission::messaging_need}, 1, "/need <message>", "Sends a player advert to everyone with adverts enabled."}, cmdNeed, "core");
-    f_registry.registerCommand({"switch", {}, {permission::characters_switch}, 1, "/switch <character>", "Switches you to the named character."}, cmdSwitch, "core");
-    f_registry.registerCommand({"randomchar", {}, {permission::characters_randomchar}, 0, "/randomchar", "Picks a random character for you."}, cmdRandomChar, "core");
-    f_registry.registerCommand({"toggleglobal", {}, {permission::messaging_toggleglobal}, 0, "/toggleglobal", "Toggles whether you receive global chat."}, cmdToggleGlobal, "core");
-    f_registry.registerCommand({"pm", {}, {permission::messaging_pm}, 2, "/pm <id> <message>", "Sends a private message to a client."}, cmdPM, "core");
-    f_registry.registerCommand({"announce", {}, {permission::announcer}, 1, "/announce <message>", "Sends an announcement to the whole server."}, cmdAnnounce, "core");
-    f_registry.registerCommand({"m", {}, {permission::chat_moderator}, 1, "/m <message>", "Sends a message to the moderator chat."}, cmdM, "core");
-    f_registry.registerCommand({"gm", {}, {permission::chat_moderator}, 1, "/gm <message>", "Sends a global message tagged as a moderator."}, cmdGM, "core");
-    f_registry.registerCommand({"lm", {}, {permission::chat_moderator}, 1, "/lm <message>", "Sends an area message tagged as a moderator."}, cmdLM, "core");
-    f_registry.registerCommand({"gimp", {}, {permission::sanction_gimp}, 1, "/gimp <id> [until]", "Replaces a client's IC messages with canned lines, until a time like 1d12h if one is given."}, cmdGimp, "core");
-    f_registry.registerCommand({"ungimp", {}, {permission::sanction_gimp}, 1, "/ungimp <id>", "Lifts a client's gimp."}, cmdUngimp, "core");
-    f_registry.registerCommand({"disemvowel", {}, {permission::sanction_disemvowel}, 1, "/disemvowel <id> [until]", "Strips the vowels from a client's IC messages, until a time like 1d12h if one is given."}, cmdDisemvowel, "core");
-    f_registry.registerCommand({"undisemvowel", {}, {permission::sanction_disemvowel}, 1, "/undisemvowel <id>", "Gives a client their vowels back."}, cmdUnDisemvowel, "core");
-    f_registry.registerCommand({"shake", {}, {permission::sanction_shake}, 1, "/shake <id> [until]", "Shuffles the words of a client's IC messages, until a time like 1d12h if one is given."}, cmdShake, "core");
-    f_registry.registerCommand({"unshake", {}, {permission::sanction_shake}, 1, "/unshake <id>", "Stops shuffling a client's IC messages."}, cmdUnShake, "core");
-    f_registry.registerCommand({"medieval", {}, {permission::sanction_medieval}, 1, "/medieval <id> [until]", "Makes a client speak in medieval English, until a time like 1d12h if one is given."}, cmdMedieval, "core");
-    f_registry.registerCommand({"unmedieval", {}, {permission::sanction_medieval}, 1, "/unmedieval <id>", "Returns a client to plain speech."}, cmdUnmedieval, "core");
-    f_registry.registerCommand({"medievalmode", {"medieval_mode"}, {permission::sanction_medieval}, 0, "/medievalmode", "Toggles medieval mode in the area."}, cmdMedievalMode, "core");
-    f_registry.registerCommand({"mutepm", {}, {permission::messaging_mutepm}, 0, "/mutepm", "Toggles whether you receive private messages."}, cmdMutePM, "core");
-    f_registry.registerCommand({"toggleadverts", {}, {permission::messaging_toggleadverts}, 0, "/toggleadverts", "Toggles whether you receive player adverts."}, cmdToggleAdverts, "core");
-    f_registry.registerCommand({"afk", {}, {permission::messaging_afk}, 0, "/afk", "Marks you as away."}, cmdAfk, "core");
-    f_registry.registerCommand({"charcurse", {}, {permission::sanction_charcurse}, 1, "/charcurse <id> [characters...]", "Restricts a client to the listed characters."}, cmdCharCurse, "core");
-    f_registry.registerCommand({"uncharcurse", {}, {permission::sanction_charcurse}, 1, "/uncharcurse <id>", "Lifts a client's character restriction."}, cmdUnCharCurse, "core");
-    f_registry.registerCommand({"charselect", {}, {permission::characters_charselect}, 0, "/charselect [id]", "Returns you (or a target, with permission) to character select."}, cmdCharSelect, "core");
-    f_registry.registerCommand({"force_charselect", {"forcecharselect"}, {permission::force_charselect}, 1, "/force_charselect <id>", "Forces a client back to character select."}, cmdForceCharSelect, "core");
-    f_registry.registerCommand({"a", {}, {permission::messaging_a}, 2, "/a <area> <message>", "Sends a message to an area you own."}, cmdA, "core");
+    f_registry.registerCommand(
+        {.name = QStringLiteral("pos"), .permissions = {permission::characters_pos}, .description = QStringLiteral("Moves you to a position in the area (def, pro, wit, jud, ...)."), .arguments = {Argument::text("position")}},
+        cmdPos, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("forcepos"), .permissions = {permission::cm_forcepos}, .description = QStringLiteral("Forces a client to a position."), .arguments = {Argument::text("position"), Argument::text("id").meaning("the ID of a player, or * for everyone in the area")}},
+        cmdForcePos, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("g"), .permissions = {permission::messaging_g}, .description = QStringLiteral("Sends a message to the global chat."), .arguments = {Argument::rest("message")}},
+        cmdG, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("need"), .permissions = {permission::messaging_need}, .description = QStringLiteral("Sends a player advert to everyone with adverts enabled."), .arguments = {Argument::rest("message")}},
+        cmdNeed, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("switch"), .permissions = {permission::characters_switch}, .description = QStringLiteral("Switches you to the named character."), .arguments = {Argument::rest("character")}},
+        cmdSwitch, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("randomchar"), .permissions = {permission::characters_randomchar}, .description = QStringLiteral("Picks a random character for you.")},
+        cmdRandomChar, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("toggleglobal"), .permissions = {permission::messaging_toggleglobal}, .description = QStringLiteral("Toggles whether you receive global chat.")},
+        cmdToggleGlobal, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("pm"), .permissions = {permission::messaging_pm}, .description = QStringLiteral("Sends a private message to a client."), .arguments = {Argument::of("player", "id"), Argument::rest("message")}},
+        cmdPM, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("announce"), .permissions = {permission::announcer}, .description = QStringLiteral("Sends an announcement to the whole server."), .arguments = {Argument::rest("message")}},
+        cmdAnnounce, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("m"), .permissions = {permission::chat_moderator}, .description = QStringLiteral("Sends a message to the moderator chat."), .arguments = {Argument::rest("message")}},
+        cmdM, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("gm"), .permissions = {permission::chat_moderator}, .description = QStringLiteral("Sends a global message tagged as a moderator."), .arguments = {Argument::rest("message")}},
+        cmdGM, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("lm"), .permissions = {permission::chat_moderator}, .description = QStringLiteral("Sends an area message tagged as a moderator."), .arguments = {Argument::rest("message")}},
+        cmdLM, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("gimp"), .permissions = {permission::sanction_gimp}, .description = QStringLiteral("Replaces a client's IC messages with canned lines, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        cmdGimp, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("ungimp"), .permissions = {permission::sanction_gimp}, .description = QStringLiteral("Lifts a client's gimp."), .arguments = {Argument::of("player", "id")}},
+        cmdUngimp, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("disemvowel"), .permissions = {permission::sanction_disemvowel}, .description = QStringLiteral("Strips the vowels from a client's IC messages, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        cmdDisemvowel, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("undisemvowel"), .permissions = {permission::sanction_disemvowel}, .description = QStringLiteral("Gives a client their vowels back."), .arguments = {Argument::of("player", "id")}},
+        cmdUnDisemvowel, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("shake"), .permissions = {permission::sanction_shake}, .description = QStringLiteral("Shuffles the words of a client's IC messages, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        cmdShake, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("unshake"), .permissions = {permission::sanction_shake}, .description = QStringLiteral("Stops shuffling a client's IC messages."), .arguments = {Argument::of("player", "id")}},
+        cmdUnShake, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("medieval"), .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Makes a client speak in medieval English, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        cmdMedieval, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("unmedieval"), .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Returns a client to plain speech."), .arguments = {Argument::of("player", "id")}},
+        cmdUnmedieval, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("medievalmode"), .aliases = {"medieval_mode"}, .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Toggles medieval mode in the area.")},
+        cmdMedievalMode, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("mutepm"), .permissions = {permission::messaging_mutepm}, .description = QStringLiteral("Toggles whether you receive private messages.")},
+        cmdMutePM, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("toggleadverts"), .permissions = {permission::messaging_toggleadverts}, .description = QStringLiteral("Toggles whether you receive player adverts.")},
+        cmdToggleAdverts, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("afk"), .permissions = {permission::messaging_afk}, .description = QStringLiteral("Marks you as away.")},
+        cmdAfk, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("charcurse"), .permissions = {permission::sanction_charcurse}, .description = QStringLiteral("Restricts a client to the listed characters."), .arguments = {Argument::of("player", "id"), Argument::rest("characters").orNothing().meaning("names with commas between them")}},
+        cmdCharCurse, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("uncharcurse"), .permissions = {permission::sanction_charcurse}, .description = QStringLiteral("Lifts a client's character restriction."), .arguments = {Argument::of("player", "id")}},
+        cmdUnCharCurse, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("charselect"), .permissions = {permission::characters_charselect}, .description = QStringLiteral("Returns you to character select.")},
+        cmdCharSelect, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("force_charselect"), .aliases = {"forcecharselect"}, .permissions = {permission::force_charselect}, .description = QStringLiteral("Forces a client back to character select."), .arguments = {Argument::of("player", "id")}},
+        cmdForceCharSelect, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("a"), .permissions = {permission::messaging_a}, .description = QStringLiteral("Sends a message to an area you own."), .arguments = {Argument::number("area").atLeast(0), Argument::rest("message")}},
+        cmdA, QStringLiteral("core"));
     f_registry.registerCommand({"s", {}, {permission::messaging_s}, 0, "/s <message>", "Sends a message to every area you own."}, cmdS, "core");
-    f_registry.registerCommand({"firstperson", {}, {permission::messaging_firstperson}, 0, "/firstperson", "Toggles first-person mode; your emotes stay hidden from others."}, cmdFirstPerson, "core");
+    f_registry.registerCommand(
+        {.name = QStringLiteral("firstperson"), .permissions = {permission::messaging_firstperson}, .description = QStringLiteral("Toggles first-person mode; your emotes stay hidden from others.")},
+        cmdFirstPerson, QStringLiteral("core"));
 }
 
 } // namespace akashi::commands

@@ -1,13 +1,13 @@
-#include "commands/area_commands.h"
+#include "server_commands/area_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
-#include "commands/moderation_commands.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/server_context.h"
 #include "protocol/ao2/chat.h"
 #include "protocol/packet.h"
+#include "server_commands/moderation_commands.h"
 #include "world/area.h"
 
 #include <QRegularExpression>
@@ -708,18 +708,18 @@ void cmdWebfiles(CommandContext &f_context)
     f_context.reply("Character files:\n" + l_weblinks.join("\n"));
 }
 
-void registerAreaCommands(CommandRegistry &f_registry)
+void registerAreaCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {QStringLiteral("getarea"), {QStringLiteral("ga")}, {akashi::permission::area_getarea}, 0, QStringLiteral("/getarea"), QStringLiteral("Lists all clients in the area you are in.")},
+        {.name = QStringLiteral("getarea"), .aliases = {QStringLiteral("ga")}, .permissions = {akashi::permission::area_getarea}, .description = QStringLiteral("Lists all clients in the area you are in.")},
         cmdGetArea, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("getareas"), {QStringLiteral("gas")}, {akashi::permission::area_getareas}, 0, QStringLiteral("/getareas"), QStringLiteral("Lists all clients in all areas.")},
+        {.name = QStringLiteral("getareas"), .aliases = {QStringLiteral("gas")}, .permissions = {akashi::permission::area_getareas}, .description = QStringLiteral("Lists all clients in all areas.")},
         cmdGetAreas, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("area"), {}, {akashi::permission::area_area}, 1, QStringLiteral("/area <id>"), QStringLiteral("Moves you to the area with the given ID.")},
+        {.name = QStringLiteral("area"), .permissions = {akashi::permission::area_area}, .description = QStringLiteral("Moves you to the area with the given ID."), .arguments = {Argument::number("id").atLeast(0)}},
         cmdArea, QStringLiteral("core"));
 
     {
@@ -746,30 +746,29 @@ void registerAreaCommands(CommandRegistry &f_registry)
     f_registry.registerCommand(l_uncm, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("invite"), {}, {akashi::permission::cm_invite}, 1, QStringLiteral("/invite <id>"), QStringLiteral("Invites a client to the area.")},
+        {.name = QStringLiteral("invite"), .permissions = {akashi::permission::cm_invite}, .description = QStringLiteral("Invites a client to the area."), .arguments = {Argument::of("player", "id")}},
         cmdInvite, QStringLiteral("core"));
 
     {
         CommandSpec l_uninvite;
         l_uninvite.name = QStringLiteral("uninvite");
         l_uninvite.permissions = {akashi::permission::cm_uninvite};
-        l_uninvite.min_args = 1;
-        l_uninvite.usage = QStringLiteral("/uninvite <id>");
+        l_uninvite.arguments = {Argument::of("player", "id")};
         l_uninvite.description = QStringLiteral("Removes a client from the area invite list.");
         l_uninvite.target_immune_if = akashi::permission::area_cm;
         f_registry.registerCommand(l_uninvite, cmdUninvite, QStringLiteral("core"));
     }
 
     f_registry.registerCommand(
-        {QStringLiteral("area_lock"), {QStringLiteral("lock_area"), QStringLiteral("lock")}, {akashi::permission::cm_lock}, 0, QStringLiteral("/area_lock"), QStringLiteral("Locks the area so only invited clients may enter.")},
+        {.name = QStringLiteral("area_lock"), .aliases = {QStringLiteral("lock_area"), QStringLiteral("lock")}, .permissions = {akashi::permission::cm_lock}, .description = QStringLiteral("Locks the area so only invited clients may enter.")},
         cmdAreaLock, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("area_spectate"), {QStringLiteral("spectatable")}, {akashi::permission::cm_spectate}, 0, QStringLiteral("/area_spectate"), QStringLiteral("Sets the area to spectate-only mode.")},
+        {.name = QStringLiteral("area_spectate"), .aliases = {QStringLiteral("spectatable")}, .permissions = {akashi::permission::cm_spectate}, .description = QStringLiteral("Sets the area to spectate-only mode.")},
         cmdAreaSpectate, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("area_unlock"), {QStringLiteral("unlock_area"), QStringLiteral("unlock")}, {akashi::permission::cm_unlock}, 0, QStringLiteral("/area_unlock"), QStringLiteral("Unlocks the area.")},
+        {.name = QStringLiteral("area_unlock"), .aliases = {QStringLiteral("unlock_area"), QStringLiteral("unlock")}, .permissions = {akashi::permission::cm_unlock}, .description = QStringLiteral("Unlocks the area.")},
         cmdAreaUnlock, QStringLiteral("core"));
 
     {
@@ -789,103 +788,103 @@ void registerAreaCommands(CommandRegistry &f_registry)
     }
 
     f_registry.registerCommand(
-        {QStringLiteral("background"), {QStringLiteral("bg")}, {akashi::permission::area_background}, 1, QStringLiteral("/background <name>"), QStringLiteral("Changes the background of the area.")},
+        {.name = QStringLiteral("background"), .aliases = {QStringLiteral("bg")}, .permissions = {akashi::permission::area_background}, .description = QStringLiteral("Changes the background of the area."), .arguments = {Argument::rest("name")}},
         cmdBackground, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("side"), {}, {akashi::permission::cm_side}, 0, QStringLiteral("/side [name]"), QStringLiteral("Locks or unlocks the background side.")},
+        {.name = QStringLiteral("side"), .permissions = {akashi::permission::cm_side}, .description = QStringLiteral("Locks or unlocks the background side."), .arguments = {Argument::rest("name").orNothing()}},
         cmdSide, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("lock_background"), {QStringLiteral("lock_bg"), QStringLiteral("lockbg"), QStringLiteral("bglock")}, {akashi::permission::cm_lock_background}, 0, QStringLiteral("/lock_background"), QStringLiteral("Locks the background in the area.")},
+        {.name = QStringLiteral("lock_background"), .aliases = {QStringLiteral("lock_bg"), QStringLiteral("lockbg"), QStringLiteral("bglock")}, .permissions = {akashi::permission::cm_lock_background}, .description = QStringLiteral("Locks the background in the area.")},
         cmdLockBackground, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("unlock_background"), {QStringLiteral("unlock_bg"), QStringLiteral("unlockbg"), QStringLiteral("bgunlock")}, {akashi::permission::cm_unlock_background}, 0, QStringLiteral("/unlock_background"), QStringLiteral("Unlocks the background in the area.")},
+        {.name = QStringLiteral("unlock_background"), .aliases = {QStringLiteral("unlock_bg"), QStringLiteral("unlockbg"), QStringLiteral("bgunlock")}, .permissions = {akashi::permission::cm_unlock_background}, .description = QStringLiteral("Unlocks the background in the area.")},
         cmdUnlockBackground, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("status"), {}, {akashi::permission::area_status}, 1, QStringLiteral("/status <status>"), QStringLiteral("Changes the status of the area.")},
+        {.name = QStringLiteral("status"), .permissions = {akashi::permission::area_status}, .description = QStringLiteral("Changes the status of the area."), .arguments = {Argument::text("status")}},
         cmdStatus, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("judgelog"), {}, {akashi::permission::cm_judgelog}, 0, QStringLiteral("/judgelog"), QStringLiteral("Displays the judge log for the area.")},
+        {.name = QStringLiteral("judgelog"), .permissions = {akashi::permission::cm_judgelog}, .description = QStringLiteral("Displays the judge log for the area.")},
         cmdJudgeLog, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("ignore_bglist"), {QStringLiteral("ignorebglist")}, {akashi::permission::ignore_background_list}, 0, QStringLiteral("/ignore_bglist"), QStringLiteral("Toggles whether the background list is enforced.")},
+        {.name = QStringLiteral("ignore_bglist"), .aliases = {QStringLiteral("ignorebglist")}, .permissions = {akashi::permission::ignore_background_list}, .description = QStringLiteral("Toggles whether the background list is enforced.")},
         cmdIgnoreBgList, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("areamessage"), {}, {akashi::permission::cm_areamessage}, 0, QStringLiteral("/areamessage [message]"), QStringLiteral("Views or sets the area message.")},
+        {.name = QStringLiteral("areamessage"), .permissions = {akashi::permission::cm_areamessage}, .description = QStringLiteral("Views or sets the area message."), .arguments = {Argument::rest("message").orNothing()}},
         cmdAreaMessage, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("togglemessage"), {}, {akashi::permission::cm_togglemessage}, 0, QStringLiteral("/togglemessage"), QStringLiteral("Toggles sending the area message on join.")},
+        {.name = QStringLiteral("togglemessage"), .permissions = {akashi::permission::cm_togglemessage}, .description = QStringLiteral("Toggles sending the area message on join.")},
         cmdToggleMessage, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("clearmessage"), {}, {akashi::permission::cm_clearmessage}, 0, QStringLiteral("/clearmessage"), QStringLiteral("Clears the area message.")},
+        {.name = QStringLiteral("clearmessage"), .permissions = {akashi::permission::cm_clearmessage}, .description = QStringLiteral("Clears the area message.")},
         cmdClearMessage, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("toggle_wtce"), {QStringLiteral("togglewtce")}, {akashi::permission::cm_toggle_wtce}, 0, QStringLiteral("/toggle_wtce"), QStringLiteral("Toggles testimony animations in the area.")},
+        {.name = QStringLiteral("toggle_wtce"), .aliases = {QStringLiteral("togglewtce")}, .permissions = {akashi::permission::cm_toggle_wtce}, .description = QStringLiteral("Toggles testimony animations in the area.")},
         cmdToggleWtce, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("toggle_shouts"), {QStringLiteral("toggleshouts")}, {akashi::permission::cm_toggle_shouts}, 0, QStringLiteral("/toggle_shouts"), QStringLiteral("Toggles shouts in the area.")},
+        {.name = QStringLiteral("toggle_shouts"), .aliases = {QStringLiteral("toggleshouts")}, .permissions = {akashi::permission::cm_toggle_shouts}, .description = QStringLiteral("Toggles shouts in the area.")},
         cmdToggleShouts, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("floors"), {}, {akashi::permission::area_floors}, 0, QStringLiteral("/floors"), QStringLiteral("Lists all floors and their areas.")},
+        {.name = QStringLiteral("floors"), .permissions = {akashi::permission::area_floors}, .description = QStringLiteral("Lists all floors and their areas.")},
         cmdFloors, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("floor"), {}, {akashi::permission::area_floor}, 1, QStringLiteral("/floor <name|id>"), QStringLiteral("Moves you to the first area on the given floor.")},
+        {.name = QStringLiteral("floor"), .permissions = {akashi::permission::area_floor}, .description = QStringLiteral("Moves you to the first area on the given floor."), .arguments = {Argument::text("floor").meaning("the name or ID of a floor")}},
         cmdFloor, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("createarea"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/createarea <name>"), QStringLiteral("Creates a new area on this floor.")},
+        {.name = QStringLiteral("createarea"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Creates a new area on this floor."), .arguments = {Argument::rest("name")}},
         cmdCreateArea, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("createfloor"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/createfloor <name>"), QStringLiteral("Creates a new floor with one starter area.")},
+        {.name = QStringLiteral("createfloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Creates a new floor with one starter area."), .arguments = {Argument::rest("name")}},
         cmdCreateFloor, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("renamearea"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/renamearea <name>"), QStringLiteral("Renames the area you are in.")},
+        {.name = QStringLiteral("renamearea"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Renames the area you are in."), .arguments = {Argument::rest("name")}},
         cmdRenameArea, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("renamefloor"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/renamefloor <name>"), QStringLiteral("Renames the floor you are on.")},
+        {.name = QStringLiteral("renamefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Renames the floor you are on."), .arguments = {Argument::rest("name")}},
         cmdRenameFloor, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("removearea"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/removearea <id|name>"), QStringLiteral("Removes an empty area; later area IDs shift down.")},
+        {.name = QStringLiteral("removearea"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Removes an empty area; later area IDs shift down."), .arguments = {Argument::rest("area").meaning("the name or ID of an area")}},
         cmdRemoveArea, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("removefloor"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/removefloor <id|name>"), QStringLiteral("Removes a floor whose areas are all empty.")},
+        {.name = QStringLiteral("removefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Removes a floor whose areas are all empty."), .arguments = {Argument::rest("floor").meaning("the name or ID of a floor")}},
         cmdRemoveFloor, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("saveworld"), {QStringLiteral("saveareas")}, {akashi::permission::modify_floors}, 0, QStringLiteral("/saveworld"), QStringLiteral("Saves every floor, area and their rules to areas.json.")},
+        {.name = QStringLiteral("saveworld"), .aliases = {QStringLiteral("saveareas")}, .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Saves every floor, area and their rules to areas.json.")},
         cmdSaveWorld, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("loadworld"), {QStringLiteral("loadareas")}, {akashi::permission::modify_floors}, 0, QStringLiteral("/loadworld"), QStringLiteral("Rebuilds every floor and area from areas.json.")},
+        {.name = QStringLiteral("loadworld"), .aliases = {QStringLiteral("loadareas")}, .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Rebuilds every floor and area from areas.json.")},
         cmdLoadWorld, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("savefloor"), {}, {akashi::permission::modify_floors}, 0, QStringLiteral("/savefloor [name|id]"), QStringLiteral("Saves one floor to its own file under config/floors.")},
+        {.name = QStringLiteral("savefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Saves one floor to its own file under config/floors."), .arguments = {Argument::rest("floor").orNothing().meaning("the name or ID of a floor")}},
         cmdSaveFloor, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("loadfloor"), {}, {akashi::permission::modify_floors}, 1, QStringLiteral("/loadfloor <name>"), QStringLiteral("Loads a floor file, replacing a same-named floor or adding a new one.")},
+        {.name = QStringLiteral("loadfloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Loads a floor file, replacing a same-named floor or adding a new one."), .arguments = {Argument::rest("name")}},
         cmdLoadFloor, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("webfiles"), {}, {akashi::permission::area_webfiles}, 0, QStringLiteral("/webfiles"), QStringLiteral("Lists download links for iniswapped characters.")},
+        {.name = QStringLiteral("webfiles"), .permissions = {akashi::permission::area_webfiles}, .description = QStringLiteral("Lists download links for iniswapped characters.")},
         cmdWebfiles, QStringLiteral("core"));
 }
 

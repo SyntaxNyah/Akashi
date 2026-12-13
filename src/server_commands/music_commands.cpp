@@ -1,12 +1,12 @@
-#include "commands/music_commands.h"
+#include "server_commands/music_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
-#include "commands/moderation_commands.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/server_context.h"
+#include "server_commands/moderation_commands.h"
 #include "world/area.h"
 #include "world/jukebox.h"
 
@@ -158,58 +158,58 @@ void cmdJukeboxSkip(CommandContext &f_context)
     f_context.reply("Unable to skip song. The jukebox is not running.");
 }
 
-void registerMusicCommands(CommandRegistry &f_registry)
+void registerMusicCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {QStringLiteral("play"), {}, {akashi::permission::music_play}, 1, QStringLiteral("/play <song>"), QStringLiteral("Plays a song in the area.")},
+        {.name = QStringLiteral("play"), .permissions = {akashi::permission::music_play}, .description = QStringLiteral("Plays a song in the area."), .arguments = {Argument::rest("song")}},
         cmdPlay, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("play_ambience"), {QStringLiteral("playambience"), QStringLiteral("playa")}, {akashi::permission::music_play_ambience}, 1, QStringLiteral("/play_ambience <song>"), QStringLiteral("Plays ambient music in the area.")},
+        {.name = QStringLiteral("play_ambience"), .aliases = {QStringLiteral("playambience"), QStringLiteral("playa")}, .permissions = {akashi::permission::music_play_ambience}, .description = QStringLiteral("Plays ambient music in the area."), .arguments = {Argument::rest("song")}},
         cmdPlayAmbience, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("currentmusic"), {}, {akashi::permission::music_currentmusic}, 0, QStringLiteral("/currentmusic"), QStringLiteral("Shows the currently playing song in the area.")},
+        {.name = QStringLiteral("currentmusic"), .permissions = {akashi::permission::music_currentmusic}, .description = QStringLiteral("Shows the currently playing song in the area.")},
         cmdCurrentMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("block_dj"), {QStringLiteral("blockdj")}, {akashi::permission::sanction_block_dj}, 1, QStringLiteral("/block_dj <id> [until]"), QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given.")},
+        {.name = QStringLiteral("block_dj"), .aliases = {QStringLiteral("blockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdBlockDj, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("unblock_dj"), {QStringLiteral("unblockdj")}, {akashi::permission::sanction_block_dj}, 1, QStringLiteral("/unblock_dj <id>"), QStringLiteral("Restores a client's music permissions.")},
+        {.name = QStringLiteral("unblock_dj"), .aliases = {QStringLiteral("unblockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Restores a client's music permissions."), .arguments = {Argument::of("player", "id")}},
         cmdUnblockDj, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("togglemusic"), {}, {akashi::permission::cm_togglemusic}, 0, QStringLiteral("/togglemusic"), QStringLiteral("Toggles music playing in the area.")},
+        {.name = QStringLiteral("togglemusic"), .permissions = {akashi::permission::cm_togglemusic}, .description = QStringLiteral("Toggles music playing in the area.")},
         cmdToggleMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("togglejukebox"), {}, {akashi::permission::music_jukebox}, 0, QStringLiteral("/togglejukebox"), QStringLiteral("Toggles the jukebox in the area.")},
+        {.name = QStringLiteral("togglejukebox"), .permissions = {akashi::permission::music_jukebox}, .description = QStringLiteral("Toggles the jukebox in the area.")},
         cmdToggleJukebox, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("addmusic"), {}, {akashi::permission::cm_addmusic}, 1, QStringLiteral("/addmusic <name>[, truename][, duration]"), QStringLiteral("Adds a song to the custom music list.")},
+        {.name = QStringLiteral("addmusic"), .permissions = {akashi::permission::cm_addmusic}, .usage = QStringLiteral("/addmusic <name>[, truename][, duration]"), .description = QStringLiteral("Adds a song to the custom music list."), .arguments = {Argument::rest("song")}},
         cmdAddMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("addmusiccategory"), {}, {akashi::permission::cm_addmusiccategory}, 1, QStringLiteral("/addmusiccategory <name>"), QStringLiteral("Adds a category to the custom music list.")},
+        {.name = QStringLiteral("addmusiccategory"), .permissions = {akashi::permission::cm_addmusiccategory}, .description = QStringLiteral("Adds a category to the custom music list."), .arguments = {Argument::rest("name")}},
         cmdAddMusicCategory, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("removecustommusic"), {}, {akashi::permission::cm_removecustommusic}, 1, QStringLiteral("/removecustommusic <name>"), QStringLiteral("Removes a song or category from the custom list.")},
+        {.name = QStringLiteral("removecustommusic"), .permissions = {akashi::permission::cm_removecustommusic}, .description = QStringLiteral("Removes a song or category from the custom list."), .arguments = {Argument::rest("name")}},
         cmdRemoveCustomMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("togglecustommusic"), {}, {akashi::permission::cm_togglecustommusic}, 0, QStringLiteral("/togglecustommusic"), QStringLiteral("Resets the custom music list to floor defaults.")},
+        {.name = QStringLiteral("togglecustommusic"), .permissions = {akashi::permission::cm_togglecustommusic}, .description = QStringLiteral("Resets the custom music list to floor defaults.")},
         cmdToggleCustomMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("clearcustommusic"), {}, {akashi::permission::cm_clearcustommusic}, 0, QStringLiteral("/clearcustommusic"), QStringLiteral("Clears all custom songs in the area.")},
+        {.name = QStringLiteral("clearcustommusic"), .permissions = {akashi::permission::cm_clearcustommusic}, .description = QStringLiteral("Clears all custom songs in the area.")},
         cmdClearCustomMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("jukebox_skip"), {QStringLiteral("jukeboxskip")}, {akashi::permission::cm_jukebox_skip}, 0, QStringLiteral("/jukebox_skip"), QStringLiteral("Skips the current jukebox song.")},
+        {.name = QStringLiteral("jukebox_skip"), .aliases = {QStringLiteral("jukeboxskip")}, .permissions = {akashi::permission::cm_jukebox_skip}, .description = QStringLiteral("Skips the current jukebox song.")},
         cmdJukeboxSkip, QStringLiteral("core"));
 }
 

@@ -1,7 +1,7 @@
-#include "commands/authentication_commands.h"
+#include "server_commands/authentication_commands.h"
 
 #include "akashi/command_context.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/server_context.h"
@@ -246,18 +246,18 @@ void cmdChangePassUser(CommandContext &f_context)
     changePassword(f_context, f_context.argument(1), f_context.argument(0));
 }
 
-void registerAuthenticationCommands(CommandRegistry &f_registry)
+void registerAuthenticationCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {QStringLiteral("login"), {}, {akashi::permission::user}, 0, QStringLiteral("/login"), QStringLiteral("Begins the login process.")},
+        {.name = QStringLiteral("login"), .permissions = {akashi::permission::user}, .description = QStringLiteral("Begins the login process.")},
         cmdLogin, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("adduser"), {}, {akashi::permission::modify_users}, 2, QStringLiteral("/adduser <username> <password>"), QStringLiteral("Creates a new user with the given credentials."), 1},
+        {.name = QStringLiteral("adduser"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Creates a new user with the given credentials."), .arguments = {Argument::text("username"), Argument::text("password").secret()}},
         cmdAddUser, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("removeuser"), {}, {akashi::permission::modify_users}, 1, QStringLiteral("/removeuser <username>"), QStringLiteral("Removes the user with the given name.")},
+        {.name = QStringLiteral("removeuser"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Removes the user with the given name."), .arguments = {Argument::text("username")}},
         cmdRemoveUser, QStringLiteral("core"));
 
     CommandSpec l_listperms;
@@ -274,8 +274,7 @@ void registerAuthenticationCommands(CommandRegistry &f_registry)
         CommandSpec l_setperms;
         l_setperms.name = QStringLiteral("setperms");
         l_setperms.permissions = {akashi::permission::modify_users};
-        l_setperms.min_args = 2;
-        l_setperms.usage = QStringLiteral("/setperms <username> <role>");
+        l_setperms.arguments = {Argument::text("username"), Argument::text("role")};
         l_setperms.description = QStringLiteral("Sets the role of the given user.");
         l_setperms.escalates_to = akashi::permission::super;
         l_setperms.escalates_when = QStringLiteral("assigning the SUPER role");
@@ -283,25 +282,24 @@ void registerAuthenticationCommands(CommandRegistry &f_registry)
     }
 
     f_registry.registerCommand(
-        {QStringLiteral("removeperms"), {}, {akashi::permission::modify_users}, 1, QStringLiteral("/removeperms <username>"), QStringLiteral("Removes all permissions from the given user.")},
+        {.name = QStringLiteral("removeperms"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Removes all permissions from the given user."), .arguments = {Argument::text("username")}},
         cmdRemovePerms, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("listusers"), {}, {akashi::permission::modify_users}, 0, QStringLiteral("/listusers"), QStringLiteral("Lists all users in the database.")},
+        {.name = QStringLiteral("listusers"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Lists all users in the database.")},
         cmdListUsers, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("logout"), {}, {akashi::permission::user}, 0, QStringLiteral("/logout"), QStringLiteral("Logs you out.")},
+        {.name = QStringLiteral("logout"), .permissions = {akashi::permission::user}, .description = QStringLiteral("Logs you out.")},
         cmdLogout, QStringLiteral("core"));
 
     CommandSpec l_changepass;
     l_changepass.name = QStringLiteral("changepass");
     l_changepass.usage = QStringLiteral("/changepass <password> [username]");
     l_changepass.description = QStringLiteral("Changes your password, or another user's password if you have super permissions.");
-    l_changepass.sensitive_args_from = 0;
     l_changepass.variants = {
-        {QStringLiteral("own"), 1, 1, {akashi::permission::user}, QStringLiteral("/changepass <password>"), QStringLiteral("Changes your password."), cmdChangePassSelf},
-        {QStringLiteral("user"), 2, 2, {akashi::permission::super}, QStringLiteral("/changepass <password> <username>"), QStringLiteral("Changes another user's password."), cmdChangePassUser},
+        {.id = QStringLiteral("own"), .permissions = {akashi::permission::user}, .description = QStringLiteral("Changes your password."), .handler = cmdChangePassSelf, .arguments = {Argument::text("password").secret()}},
+        {.id = QStringLiteral("user"), .permissions = {akashi::permission::super}, .description = QStringLiteral("Changes another user's password."), .handler = cmdChangePassUser, .arguments = {Argument::text("password").secret(), Argument::text("username")}},
     };
     f_registry.registerCommand(l_changepass, QStringLiteral("core"));
 }

@@ -1,7 +1,7 @@
 // AI-generated: written by Claude.
 #include "akashi/plugin_context.h"
 #include "akashi/script_host.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/plugin_manager.h"
 #include "core/service_registry.h"
@@ -54,7 +54,7 @@ struct NativeRig
 {
     NativeRig()
     {
-        commands = std::make_shared<akashi::CommandRegistry>();
+        commands = std::make_shared<akashi::CommandService>();
         services.registerService(commands);
         manager = std::make_unique<akashi::PluginManager>(&services, dir.path());
     }
@@ -116,7 +116,7 @@ struct NativeRig
 
     QTemporaryDir dir;
     akashi::ServiceRegistry services;
-    std::shared_ptr<akashi::CommandRegistry> commands;
+    std::shared_ptr<akashi::CommandService> commands;
     std::unique_ptr<akashi::PluginManager> manager;
 };
 

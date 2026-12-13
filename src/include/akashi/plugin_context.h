@@ -2,6 +2,7 @@
 
 #include "akashi/area_rule.h"
 #include "akashi/command_context.h"
+#include "akashi/command_shadow.h"
 #include "akashi/command_spec.h"
 #include "akashi/config_entry.h"
 #include "akashi/discord_message.h"

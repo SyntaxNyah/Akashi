@@ -1,17 +1,12 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
 #include "akashi/command_spec.h"
-#include "akashi/service.h"
-#include "akashi_core_export.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 
 #include <functional>
 #include <optional>
@@ -20,15 +15,53 @@ class QThread;
 
 namespace akashi {
 
-class CommandContext;
+// What became of a typed argument: its value, or why it makes no sense.
+struct ArgumentReading
+{
+    QVariant value;
+    QString error;
+};
+using ArgumentReader = std::function<ArgumentReading(const QString &f_text, CommandCall &f_call)>;
 
-class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
+// The commands of a program. Checks what was typed against what a command
+// asks for, and runs it.
+class COMMANDS_EXPORT CommandRegistry : public OwnedRegistry
 {
   public:
     CommandRegistry();
 
-    QString serviceId() const override;
-    ServiceVersion serviceVersion() const override;
+    // Adds a type for Argument::of(). f_description goes into the help, like
+    // "the ID of a player".
+    bool addArgumentType(const QString &f_type, const QString &f_description, ArgumentReader f_reader, const QString &f_owner_id = {});
+
+    enum class Problem
+    {
+        None,
+        UnknownCommand,
+        NotAllowed,
+        WrongArguments,
+    };
+
+    struct Prepared
+    {
+        Problem problem = Problem::None;
+        QString message; // what is wrong, for whoever typed it
+        CommandHandler handler;
+    };
+
+    // Everything before the command runs: finds it, checks the permissions and
+    // the arguments, and puts the values into the call.
+    Prepared prepare(CommandCall &f_call) const;
+
+    // Prepares and runs the command the call names. Replies with what is wrong
+    // and returns false when it cannot run.
+    bool run(CommandCall &f_call) const;
+
+    // The arguments with stars over everything that must not be in a log.
+    QStringList withoutSecrets(const QString &f_command_name, const QStringList &f_arguments) const;
+
+    // Usage, description and what each argument is. Empty for an unknown command.
+    QString help(const QString &f_command_name) const;
 
     bool registerCommand(const CommandSpec &f_spec, CommandHandler f_handler,
                          const QString &f_owner_id = {});
@@ -44,34 +77,12 @@ class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
     bool registerVariant(const QString &f_command_name, const CommandVariant &f_variant,
                          const QString &f_owner_id = {});
 
-    // Stacks a shadow over an existing command: higher priority runs
-    // earlier, ties keep registration order. The dispatcher checks permissions again on
-    // every argument list a shadow hands forward, so a shadow can
-    // neither soften nor sharpen the verb it wraps. Shadows pop with
-    // their owner, restoring the original binding; an unknown command
-    // is refused.
-    bool shadowCommand(const QString &f_command_name, int f_priority, CommandShadowFn f_shadow,
-                       const QString &f_owner_id = {});
-
-    // The command's shadow stack, outermost first.
-    QList<CommandShadow> shadowsOf(const QString &f_command_name) const;
-
     void unregisterAll(const QString &f_owner_id) override;
 
     std::optional<CommandSpec> spec(const QString &f_command_name) const;
     CommandHandler handler(const QString &f_command_name) const;
     QStringList commandNames() const;
     bool contains(const QString &f_command_name) const;
-
-    struct Resolved
-    {
-        CommandSpec spec;
-        CommandHandler handler;
-    };
-
-    // The dispatcher's single lookup: the command's spec and handler
-    // together, alias-resolved once.
-    std::optional<Resolved> lookup(const QString &f_command_name) const;
 
     // True when any form of the command is open to a caller whose
     // permissions f_can_perform answers for; false for unknown commands.
@@ -93,11 +104,25 @@ class AKASHI_CORE_EXPORT CommandRegistry : public Service, public OwnedRegistry
         QString owner_id;
     };
 
+    struct ArgumentType
+    {
+        QString description;
+        ArgumentReader reader;
+        QString owner_id;
+    };
+
+    // Works out the fields of a command or variant that follow from its
+    // arguments. False when they make no sense.
+    bool complete(const QString &f_command_name, const QList<Argument> &f_arguments, int &f_min_args, QString &f_usage) const;
+    bool complete(const QString &f_command_name, CommandVariant &f_variant) const;
+    QString describe(const Argument &f_argument) const;
+    ArgumentReading read(const Argument &f_argument, const QString &f_text, CommandCall &f_call) const;
+
     QString resolve(const QString &f_name) const;
 
     QHash<QString, Entry> m_entries;
     QHash<QString, QString> m_aliases;
-    QHash<QString, QList<CommandShadow>> m_shadows;
+    QHash<QString, ArgumentType> m_argument_types;
     QThread *m_owner_thread;
 };
 

@@ -1,9 +1,9 @@
-#include "commands/moderation_commands.h"
+#include "server_commands/moderation_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/plugin_manager.h"
@@ -71,11 +71,7 @@ static void sendNotice(CommandContext &f_context, const QString &f_notice, bool 
 // the until text.
 void cmdBan(CommandContext &f_context)
 {
-    QString l_args_str = f_context.argument(2);
-    if (f_context.argc() > 3) {
-        for (int i = 3; i < f_context.argc(); i++)
-            l_args_str += " " + f_context.argument(i);
-    }
+    const QString l_args_str = f_context.text("reason");
 
     const std::optional<qint64> l_duration_seconds = banDuration(f_context, f_context.argument(1));
     if (!l_duration_seconds) {
@@ -113,13 +109,7 @@ void cmdBan(CommandContext &f_context)
 void cmdKick(CommandContext &f_context)
 {
     QString l_target_ipid = f_context.argument(0);
-    QString l_reason = f_context.argument(1);
-
-    if (f_context.argc() > 2) {
-        for (int i = 2; i < f_context.argc(); i++) {
-            l_reason += " " + f_context.argument(i);
-        }
-    }
+    const QString l_reason = f_context.text("reason");
 
     const QList<akashi::ClientSession *> l_targets = f_context.server()->clientsByIpid(l_target_ipid);
     if (l_targets.isEmpty()) {
@@ -175,7 +165,7 @@ static std::function<bool(const QString &)> callerPermissions(CommandContext &f_
 
 // The areas where this caller may use a command, capped for
 // readability, with the overflow counted instead of hidden.
-static QString areasWhereUsable(CommandContext &f_context, CommandRegistry *f_registry, const QString &f_name)
+static QString areasWhereUsable(CommandContext &f_context, CommandService *f_registry, const QString &f_name)
 {
     QStringList l_open;
     int l_open_count = 0;
@@ -205,7 +195,7 @@ void cmdCommands(CommandContext &f_context)
     // Verbs closed here but open in another area's offers are annotated,
     // never hidden - a command blinking away reads as "removed".
     QStringList l_elsewhere;
-    CommandRegistry *l_registry = f_context.server()->commandRegistry();
+    CommandService *l_registry = f_context.server()->commandRegistry();
     for (const QString &l_name : l_registry->commandNames()) {
         auto l_spec = l_registry->spec(l_name);
         if (!l_spec)
@@ -231,15 +221,10 @@ void cmdCommands(CommandContext &f_context)
 
 void cmdHelp(CommandContext &f_context)
 {
-    CommandRegistry *l_registry = f_context.server()->commandRegistry();
+    CommandService *l_registry = f_context.server()->commandRegistry();
 
     if (f_context.argc() == 0) {
         f_context.reply("Type /help <command> for help on a specific command, or /help all to list all commands.");
-        return;
-    }
-
-    if (f_context.argc() > 1) {
-        f_context.reply("Too many arguments. Please only use the command name.");
         return;
     }
 
@@ -249,45 +234,13 @@ void cmdHelp(CommandContext &f_context)
         return l_registry->canUse(f_command_name, callerPermissions(f_context));
     };
 
-    auto l_format_command = [l_registry](const QString &f_command_name) -> QString {
-        auto l_spec = l_registry->spec(f_command_name);
-        if (!l_spec)
-            return {};
-        QString l_text = "/" + l_spec->name;
-        if (!l_spec->usage.isEmpty())
-            l_text = l_spec->usage;
-        l_text += "\n" + (l_spec->description.isEmpty() ? QString("No details available.") : l_spec->description);
-        // A variant command lists each of its forms with its own permissions; an
-        // all-of group renders its members joined by "+".
-        for (const CommandVariant &l_variant : l_spec->variants) {
-            if (l_variant.usage.isEmpty())
-                continue;
-            l_text += "\n  " + l_variant.usage;
-            if (!l_variant.description.isEmpty())
-                l_text += " - " + l_variant.description;
-            if (!l_variant.permissions.isEmpty())
-                l_text += " [" + l_variant.permissions.describe() + "]";
-        }
-        // The declared value-dependent escalation and target immunity are
-        // part of the permissions, so the help shows them.
-        if (!l_spec->escalates_to.isEmpty()) {
-            l_text += "\nNeeds " + l_spec->escalates_to;
-            if (!l_spec->escalates_when.isEmpty())
-                l_text += " when " + l_spec->escalates_when;
-            l_text += ".";
-        }
-        if (!l_spec->target_immune_if.isEmpty())
-            l_text += "\nCannot target holders of " + l_spec->target_immune_if + ".";
-        return l_text;
-    };
-
     QString l_message = "==Help==\n";
 
     if (l_command_name == "all") {
         QStringList l_entries;
         for (const QString &l_name : l_registry->commandNames()) {
             if (l_check_permission(l_name)) {
-                l_entries.append(l_format_command(l_name));
+                l_entries.append(l_registry->help(l_name));
             }
         }
         f_context.reply(l_message + l_entries.join("\n\n"));
@@ -310,7 +263,7 @@ void cmdHelp(CommandContext &f_context)
         return;
     }
 
-    f_context.reply(l_message + l_format_command(l_command_name));
+    f_context.reply(l_message + l_registry->help(l_command_name));
 }
 
 // One contribution phrased for a player. A personal grant is reported as
@@ -420,7 +373,7 @@ void cmdWhy(CommandContext &f_context)
         l_query.remove(0, 1);
 
     QStringList l_lines;
-    CommandRegistry *l_registry = f_context.server()->commandRegistry();
+    CommandService *l_registry = f_context.server()->commandRegistry();
     if (l_registry->contains(l_query)) {
         // Players think in commands: resolve the binding, explain every
         // permission the command can ask for, and surface the declared
@@ -502,13 +455,8 @@ void cmdBans(CommandContext &f_context)
 
 void cmdUnban(CommandContext &f_context)
 {
-    bool ok;
-    int l_target_ban = f_context.argument(0).toInt(&ok);
-    if (!ok) {
-        f_context.reply("Invalid ban ID.");
-        return;
-    }
-    else if (f_context.server()->databaseManager()->invalidateBan(l_target_ban))
+    const int l_target_ban = f_context.number("ban_id");
+    if (f_context.server()->databaseManager()->invalidateBan(l_target_ban))
         f_context.reply("Successfully invalidated ban " + f_context.argument(0) + ".");
     else
         f_context.reply("Couldn't invalidate ban " + f_context.argument(0) + ", are you sure it exists?");
@@ -564,21 +512,11 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
     const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("moderator");
-    std::optional<QDateTime> l_until = std::nullopt;
-    if (f_context.argc() > 1) {
-        const QString l_text = QStringList(f_context.arguments().mid(1)).join(QLatin1Char(' '));
-        l_until = akashi::parseWhen(l_text, QDateTime::currentDateTime());
-        if (!l_until.has_value()) {
-            f_context.reply("Could not read \"" + l_text + "\" as a time. Use a duration like 1d12h30m, a weekday, or a date like 01.01.2028 18:00.");
-            return false;
-        }
-    }
+    const std::optional<QDateTime> l_until = f_context.has("until") ? std::optional(f_context.value("until").toDateTime()) : std::nullopt;
     // The issuer never sweeps themselves in by sharing an IP or machine
     // with the target; targeting their own id on purpose still works.
     akashi::ClientSession *l_exempt = nullptr;
-    bool l_id_ok = false;
-    const int l_target_id = f_context.argument(0).toInt(&l_id_ok);
-    if (l_id_ok && l_target_id != f_context.clientId()) {
+    if (f_target.clientId() != f_context.clientId()) {
         l_exempt = f_context.server()->clientById(f_context.clientId());
     }
     f_context.server()->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
@@ -680,22 +618,7 @@ void cmdBanInfo(CommandContext &f_context)
     QStringList l_ban_info;
     l_ban_info << ("Ban Info for " + f_context.argument(0));
     l_ban_info << "-----";
-    QString l_lookup_type;
-
-    if (f_context.argc() == 1) {
-        l_lookup_type = "banid";
-    }
-    else if (f_context.argc() == 2) {
-        l_lookup_type = f_context.argument(1);
-        if (!((l_lookup_type == "banid") || (l_lookup_type == "ipid") || (l_lookup_type == "hdid"))) {
-            f_context.reply("Invalid ID type.");
-            return;
-        }
-    }
-    else {
-        f_context.reply("Invalid command.");
-        return;
-    }
+    const QString l_lookup_type = f_context.text("type");
     QString l_id = f_context.argument(0);
     const QList<DbManager::BanInfo> l_bans = f_context.server()->databaseManager()->banInfo(l_lookup_type, l_id);
     for (const DbManager::BanInfo &l_ban : l_bans) {
@@ -742,13 +665,7 @@ void cmdPermitSaving(CommandContext &f_context)
 // kick verb, so unlike before this door leaves a log entry like /kick.
 void cmdKickUid(CommandContext &f_context)
 {
-    QString l_reason = f_context.argument(1);
-
-    if (f_context.argc() > 2) {
-        for (int i = 2; i < f_context.argc(); i++) {
-            l_reason += " " + f_context.argument(i);
-        }
-    }
+    const QString l_reason = f_context.text("reason");
 
     if (auto l_target = f_context.resolveTarget()) {
         const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
@@ -761,33 +678,17 @@ void cmdKickUid(CommandContext &f_context)
 
 void cmdUpdateBan(CommandContext &f_context)
 {
-    bool conv_ok = false;
-    int l_ban_id = f_context.argument(0).toInt(&conv_ok);
-    if (!conv_ok) {
-        f_context.reply("Invalid ban ID.");
-        return;
-    }
-    QVariant l_updated_info;
-    if (f_context.argument(1) == "duration") {
-        const std::optional<qint64> l_duration_seconds = banDuration(f_context, f_context.argument(2));
+    const int l_ban_id = f_context.number("ban_id");
+    const QString l_field = f_context.text("field");
+    QVariant l_updated_info = f_context.value("value");
+    if (l_field == "duration") {
+        const std::optional<qint64> l_duration_seconds = banDuration(f_context, f_context.text("value"));
         if (!l_duration_seconds) {
             return;
         }
         l_updated_info = QVariant(*l_duration_seconds);
     }
-    else if (f_context.argument(1) == "reason") {
-        QString l_args_str = f_context.argument(2);
-        if (f_context.argc() > 3) {
-            for (int i = 3; i < f_context.argc(); i++)
-                l_args_str += " " + f_context.argument(i);
-        }
-        l_updated_info = QVariant(l_args_str);
-    }
-    else {
-        f_context.reply("Invalid update type.");
-        return;
-    }
-    if (!f_context.server()->databaseManager()->updateBan(l_ban_id, f_context.argument(1), l_updated_info)) {
+    if (!f_context.server()->databaseManager()->updateBan(l_ban_id, l_field, l_updated_info)) {
         f_context.reply("There was an error updating the ban. Please confirm the ban ID is valid.");
         return;
     }
@@ -832,18 +733,18 @@ void cmdKickOther(CommandContext &f_context)
     f_context.reply("Kicked " + QString::number(l_kick_counter) + " multiclients from the server.");
 }
 
-void registerModerationCommands(CommandRegistry &f_registry)
+void registerModerationCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {QStringLiteral("ban"), {}, {akashi::permission::ban}, 3, QStringLiteral("/ban <ipid> <duration> <reason>"), QStringLiteral("Bans a client by IPID.")},
+        {.name = QStringLiteral("ban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Bans a client by IPID."), .arguments = {Argument::text("ipid"), Argument::text("duration").meaning("a time span like 1d12h, or perma"), Argument::rest("reason")}},
         cmdBan, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("kick"), {}, {akashi::permission::kick}, 2, QStringLiteral("/kick <ipid> <reason>"), QStringLiteral("Kicks all clients with the given IPID.")},
+        {.name = QStringLiteral("kick"), .permissions = {akashi::permission::kick}, .description = QStringLiteral("Kicks all clients with the given IPID."), .arguments = {Argument::text("ipid"), Argument::rest("reason")}},
         cmdKick, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("mods"), {}, {akashi::permission::info_mods}, 0, QStringLiteral("/mods"), QStringLiteral("Lists currently logged-in moderators.")},
+        {.name = QStringLiteral("mods"), .permissions = {akashi::permission::info_mods}, .description = QStringLiteral("Lists currently logged-in moderators.")},
         cmdMods, QStringLiteral("core"));
 
     {
@@ -861,107 +762,107 @@ void registerModerationCommands(CommandRegistry &f_registry)
     }
 
     f_registry.registerCommand(
-        {QStringLiteral("dumpgrants"), {QStringLiteral("dump_grants")}, {akashi::permission::see_ipids}, 0, QStringLiteral("/dumpgrants"), QStringLiteral("Lists every stored grant with its audience and owner tag.")},
+        {.name = QStringLiteral("dumpgrants"), .aliases = {QStringLiteral("dump_grants")}, .permissions = {akashi::permission::see_ipids}, .description = QStringLiteral("Lists every stored grant with its audience and owner tag.")},
         cmdDumpGrants, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("commands"), {}, {akashi::permission::info_commands}, 0, QStringLiteral("/commands"), QStringLiteral("Lists all commands available to you.")},
+        {.name = QStringLiteral("commands"), .permissions = {akashi::permission::info_commands}, .description = QStringLiteral("Lists all commands available to you.")},
         cmdCommands, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("help"), {}, {akashi::permission::info_help}, 0, QStringLiteral("/help [command|all]"), QStringLiteral("Displays help for a command.")},
+        {.name = QStringLiteral("help"), .permissions = {akashi::permission::info_help}, .description = QStringLiteral("Displays help for a command."), .arguments = {Argument::text("command").meaning("the name of a command, or all").orNothing()}},
         cmdHelp, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("motd"), {}, {akashi::permission::info_motd}, 0, QStringLiteral("/motd"), QStringLiteral("Displays the Message of the Day.")},
+        {.name = QStringLiteral("motd"), .permissions = {akashi::permission::info_motd}, .description = QStringLiteral("Displays the Message of the Day.")},
         cmdMotd, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("set_motd"), {QStringLiteral("setmotd")}, {akashi::permission::motd}, 1, QStringLiteral("/set_motd <message>"), QStringLiteral("Sets the Message of the Day.")},
+        {.name = QStringLiteral("set_motd"), .aliases = {QStringLiteral("setmotd")}, .permissions = {akashi::permission::motd}, .description = QStringLiteral("Sets the Message of the Day."), .arguments = {Argument::rest("message")}},
         cmdSetMotd, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("bans"), {}, {akashi::permission::ban}, 0, QStringLiteral("/bans"), QStringLiteral("Lists the last 5 bans.")},
+        {.name = QStringLiteral("bans"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Lists the last 5 bans.")},
         cmdBans, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("unban"), {}, {akashi::permission::ban}, 1, QStringLiteral("/unban <ban_id>"), QStringLiteral("Invalidates a ban by its ID.")},
+        {.name = QStringLiteral("unban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Invalidates a ban by its ID."), .arguments = {Argument::number("ban_id")}},
         cmdUnban, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("lift_sanction"), {QStringLiteral("liftsanction")}, {akashi::permission::sanction_mute, akashi::permission::sanction_ooc_mute, akashi::permission::sanction_block_dj, akashi::permission::sanction_block_wtce, akashi::permission::sanction_gimp, akashi::permission::sanction_disemvowel, akashi::permission::sanction_shake, akashi::permission::sanction_medieval, akashi::permission::sanction_charcurse}, 2, QStringLiteral("/lift_sanction <ipid> <sanction>"), QStringLiteral("Lifts a stored sanction by IPID, whether the person is online or not.")},
+        {.name = QStringLiteral("lift_sanction"), .aliases = {QStringLiteral("liftsanction")}, .permissions = {akashi::permission::sanction_mute, akashi::permission::sanction_ooc_mute, akashi::permission::sanction_block_dj, akashi::permission::sanction_block_wtce, akashi::permission::sanction_gimp, akashi::permission::sanction_disemvowel, akashi::permission::sanction_shake, akashi::permission::sanction_medieval, akashi::permission::sanction_charcurse}, .description = QStringLiteral("Lifts a stored sanction by IPID, whether the person is online or not."), .arguments = {Argument::text("ipid"), Argument::text("sanction")}},
         cmdLiftSanction, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("about"), {}, {akashi::permission::info_about}, 0, QStringLiteral("/about [plugin]"), QStringLiteral("Shows who made the server and its plugins; a plugin id shows that one alone.")},
+        {.name = QStringLiteral("about"), .permissions = {akashi::permission::info_about}, .description = QStringLiteral("Shows who made the server and its plugins; a plugin id shows that one alone."), .arguments = {Argument::text("plugin").orNothing()}},
         cmdAbout, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("mute"), {}, {akashi::permission::sanction_mute}, 1, QStringLiteral("/mute <id> [until]"), QStringLiteral("Mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given.")},
+        {.name = QStringLiteral("mute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdMute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("unmute"), {}, {akashi::permission::sanction_mute}, 1, QStringLiteral("/unmute <id>"), QStringLiteral("Unmutes a client.")},
+        {.name = QStringLiteral("unmute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Unmutes a client."), .arguments = {Argument::of("player", "id")}},
         cmdUnmute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("ooc_mute"), {QStringLiteral("mute_ooc"), QStringLiteral("oocmute")}, {akashi::permission::sanction_ooc_mute}, 1, QStringLiteral("/ooc_mute <id> [until]"), QStringLiteral("OOC-mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given.")},
+        {.name = QStringLiteral("ooc_mute"), .aliases = {QStringLiteral("mute_ooc"), QStringLiteral("oocmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdOocMute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("ooc_unmute"), {QStringLiteral("unmute_ooc"), QStringLiteral("oocunmute")}, {akashi::permission::sanction_ooc_mute}, 1, QStringLiteral("/ooc_unmute <id>"), QStringLiteral("OOC-unmutes a client.")},
+        {.name = QStringLiteral("ooc_unmute"), .aliases = {QStringLiteral("unmute_ooc"), QStringLiteral("oocunmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-unmutes a client."), .arguments = {Argument::of("player", "id")}},
         cmdOocUnmute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("block_wtce"), {QStringLiteral("blockwtce")}, {akashi::permission::sanction_block_wtce}, 1, QStringLiteral("/block_wtce <id> [until]"), QStringLiteral("Blocks a client from using judge controls, until a time like 1d12h if one is given.")},
+        {.name = QStringLiteral("block_wtce"), .aliases = {QStringLiteral("blockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Blocks a client from using judge controls, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdBlockWtce, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("unblock_wtce"), {QStringLiteral("unblockwtce")}, {akashi::permission::sanction_block_wtce}, 1, QStringLiteral("/unblock_wtce <id>"), QStringLiteral("Restores a client's judge controls.")},
+        {.name = QStringLiteral("unblock_wtce"), .aliases = {QStringLiteral("unblockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Restores a client's judge controls."), .arguments = {Argument::of("player", "id")}},
         cmdUnblockWtce, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("allow_blankposting"), {QStringLiteral("allowblankposting")}, {akashi::permission::chat_moderator}, 0, QStringLiteral("/allow_blankposting"), QStringLiteral("Toggles blankposting in the area.")},
+        {.name = QStringLiteral("allow_blankposting"), .aliases = {QStringLiteral("allowblankposting")}, .permissions = {akashi::permission::chat_moderator}, .description = QStringLiteral("Toggles blankposting in the area.")},
         cmdAllowBlankposting, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("baninfo"), {}, {akashi::permission::ban}, 1, QStringLiteral("/baninfo <id> [type]"), QStringLiteral("Looks up ban info.")},
+        {.name = QStringLiteral("baninfo"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Looks up ban info."), .arguments = {Argument::text("id"), Argument::choice("type", {"banid", "ipid", "hdid"}).defaultsTo("banid")}},
         cmdBanInfo, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("reload"), {}, {akashi::permission::super}, 0, QStringLiteral("/reload"), QStringLiteral("Reloads server configuration.")},
+        {.name = QStringLiteral("reload"), .permissions = {akashi::permission::super}, .description = QStringLiteral("Reloads server configuration.")},
         cmdReload, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("force_noint_pres"), {QStringLiteral("forceimmediate")}, {akashi::permission::cm_force_noint_pres}, 0, QStringLiteral("/force_noint_pres"), QStringLiteral("Toggles forced immediate text processing.")},
+        {.name = QStringLiteral("force_noint_pres"), .aliases = {QStringLiteral("forceimmediate")}, .permissions = {akashi::permission::cm_force_noint_pres}, .description = QStringLiteral("Toggles forced immediate text processing.")},
         cmdForceNointPres, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("allow_iniswap"), {QStringLiteral("allowiniswap")}, {akashi::permission::cm_allow_iniswap}, 0, QStringLiteral("/allow_iniswap"), QStringLiteral("Toggles iniswap permission in the area.")},
+        {.name = QStringLiteral("allow_iniswap"), .aliases = {QStringLiteral("allowiniswap")}, .permissions = {akashi::permission::cm_allow_iniswap}, .description = QStringLiteral("Toggles iniswap permission in the area.")},
         cmdAllowIniswap, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("permitsaving"), {}, {akashi::permission::chat_moderator}, 1, QStringLiteral("/permitsaving <id>"), QStringLiteral("Grants a client permission to save testimony.")},
+        {.name = QStringLiteral("permitsaving"), .permissions = {akashi::permission::chat_moderator}, .description = QStringLiteral("Grants a client permission to save testimony."), .arguments = {Argument::of("player", "id")}},
         cmdPermitSaving, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("kick_uid"), {QStringLiteral("kickuid")}, {akashi::permission::kick}, 2, QStringLiteral("/kick_uid <id> <reason>"), QStringLiteral("Kicks a single client by UID.")},
+        {.name = QStringLiteral("kick_uid"), .aliases = {QStringLiteral("kickuid")}, .permissions = {akashi::permission::kick}, .description = QStringLiteral("Kicks a single client by UID."), .arguments = {Argument::of("player", "id"), Argument::rest("reason")}},
         cmdKickUid, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("update_ban"), {QStringLiteral("updateban")}, {akashi::permission::ban}, 3, QStringLiteral("/update_ban <ban_id> <field> <value>"), QStringLiteral("Updates a ban's duration or reason.")},
+        {.name = QStringLiteral("update_ban"), .aliases = {QStringLiteral("updateban")}, .permissions = {akashi::permission::ban}, .description = QStringLiteral("Updates a ban's duration or reason."), .arguments = {Argument::number("ban_id"), Argument::choice("field", {"duration", "reason"}), Argument::rest("value")}},
         cmdUpdateBan, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("notice"), {}, {akashi::permission::send_notice}, 1, QStringLiteral("/notice <message>"), QStringLiteral("Sends a notice to the area.")},
+        {.name = QStringLiteral("notice"), .permissions = {akashi::permission::send_notice}, .description = QStringLiteral("Sends a notice to the area."), .arguments = {Argument::rest("message")}},
         cmdNotice, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("noticeg"), {}, {akashi::permission::send_notice}, 1, QStringLiteral("/noticeg <message>"), QStringLiteral("Sends a server-wide notice.")},
+        {.name = QStringLiteral("noticeg"), .permissions = {akashi::permission::send_notice}, .description = QStringLiteral("Sends a server-wide notice."), .arguments = {Argument::rest("message")}},
         cmdNoticeG, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("kick_other"), {QStringLiteral("kickother")}, {akashi::permission::user}, 0, QStringLiteral("/kick_other"), QStringLiteral("Kicks your other connected clients.")},
+        {.name = QStringLiteral("kick_other"), .aliases = {QStringLiteral("kickother")}, .permissions = {akashi::permission::user}, .description = QStringLiteral("Kicks your other connected clients.")},
         cmdKickOther, QStringLiteral("core"));
 }
 

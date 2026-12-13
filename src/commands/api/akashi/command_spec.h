@@ -1,33 +1,57 @@
 #pragma once
 
+#include "akashi/argument.h"
+#include "akashi/command_call.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
 
+#include <concepts>
 #include <functional>
+#include <type_traits>
+#include <utility>
 
 namespace akashi {
 
-class CommandContext;
-
-using CommandHandler = std::function<void(CommandContext &)>;
-
-// A shadow's way forward: invoke it with the (possibly rewritten)
-// argument list, and the permission check plus variant selection re-run on those
-// arguments before anything deeper executes - a rewrite can never
-// smuggle arguments past the check. Not calling it swallows the command.
-using CommandNext = std::function<void(const QStringList &)>;
-
-// A shadow over an existing command: it runs in the command's place and
-// decides whether, and with what arguments, the wrapped binding
-// proceeds. This is the packet-interceptor pattern on the command chain.
-using CommandShadowFn = std::function<void(CommandContext &, const CommandNext &)>;
-
-struct CommandShadow
+// Stands in for whatever kind of call a handler asks for.
+struct AnyCommandCall
 {
-    int priority = 0; // higher runs earlier (outermost)
-    CommandShadowFn shadow;
-    QString owner_id;
+    CommandCall &call;
+
+    template <typename Call>
+        requires std::derived_from<Call, CommandCall>
+    operator Call &() const
+    {
+        return static_cast<Call &>(call);
+    }
+};
+
+// The function a command runs. It may take a CommandCall, or the class that
+// the program derives from it: every call in one program is of that class.
+class CommandHandler
+{
+  public:
+    CommandHandler() = default;
+
+    template <typename Function>
+        requires(!std::is_same_v<std::remove_cvref_t<Function>, CommandHandler> && std::is_invocable_v<Function &, AnyCommandCall>)
+    CommandHandler(Function f_function)
+    {
+        // An empty std::function or a null pointer makes an empty handler.
+        if constexpr (requires { f_function == nullptr; }) {
+            if (f_function == nullptr) {
+                return;
+            }
+        }
+        m_run = [l_function = std::move(f_function)](CommandCall &f_call) mutable { l_function(AnyCommandCall{f_call}); };
+    }
+
+    explicit operator bool() const { return bool(m_run); }
+    void operator()(CommandCall &f_call) const { m_run(f_call); }
+
+  private:
+    std::function<void(CommandCall &)> m_run;
 };
 
 // The permissions a command form needs: any-of over all-of. One permission is a
@@ -136,6 +160,9 @@ struct CommandVariant
     CommandHandler handler;
     QString owner_id; // set by the registry; plugin unload sweeps by it
 
+    // Describes the arguments, so min_args, max_args and usage can be left out.
+    QList<Argument> arguments = {};
+
     bool matches(int f_argc) const
     {
         return f_argc >= min_args && (max_args < 0 || f_argc <= max_args);
@@ -150,7 +177,13 @@ struct CommandSpec
     int min_args = 0;
     QString usage;
     QString description;
+    // The first argument that the log must not show, with all behind it.
     int sensitive_args_from = -1;
+
+    // Describes the arguments: they are checked before the handler runs, which
+    // reads them by name. min_args, usage and sensitive_args_from can be left
+    // out then. A command with variants describes them there instead.
+    QList<Argument> arguments = {};
 
     // When non-empty, dispatch picks the first variant whose argument count
     // matches and checks ITS permissions; the spec-level permissions, min_args and

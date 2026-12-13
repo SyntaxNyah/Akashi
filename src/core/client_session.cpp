@@ -9,7 +9,7 @@
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
@@ -501,74 +501,25 @@ void ClientSession::changePosition(QString f_new_pos)
     sendPacket(ao2::PositionToClient{.position = player()->pos}.write());
 }
 
-void ClientSession::handleCommand(QString command, int argc, QStringList argv)
+void ClientSession::dispatchCommand(const QString &f_command, const QStringList &f_arguments, QList<akashi::CommandShadow> f_shadows)
 {
-    Q_UNUSED(argc)
-    command = command.toLower();
-
-    // One lookup resolves the alias, the spec and the handler together.
-    akashi::CommandRegistry *l_registry = m_server->commandRegistry();
-    const auto l_command = l_registry ? l_registry->lookup(command) : std::nullopt;
-    if (!l_command) {
-        sendServerMessage("Invalid command.");
-        return;
-    }
-    dispatchCommand(*l_command, argv, l_registry->shadowsOf(l_command->spec.name));
-}
-
-// Runs one layer of the command's shadow chain. The permission check and variant
-// selection run on THIS argument list - so when a shadow hands rewritten
-// arguments forward, they meet the same check again and can neither
-// soften nor sharpen the verb they came through.
-void ClientSession::dispatchCommand(const akashi::CommandRegistry::Resolved &f_command, QStringList f_arguments,
-                                    QList<akashi::CommandShadow> f_shadows)
-{
-    const akashi::CommandSpec &l_spec = f_command.spec;
-    const int argc = f_arguments.size();
-
-    // A variant command carries its permissions per argument shape; the
-    // matched form decides which permissions apply and what runs.
-    const akashi::CommandVariant *l_variant = l_spec.match(argc);
-    if (!l_spec.variants.isEmpty() && !l_variant) {
-        sendServerMessage("Invalid command syntax.");
-        if (!l_spec.usage.isEmpty()) {
-            sendServerMessage("The expected syntax for this command is: \n" + l_spec.usage);
-        }
+    akashi::CommandContext l_context(this, m_server, f_arguments, f_command);
+    if (f_shadows.isEmpty()) {
+        m_server->commandRegistry()->run(l_context);
         return;
     }
 
-    // Permission check: all the matched form needs. The same check
-    // CommandRegistry::canUse answers /commands with.
-    const akashi::RequiredPermissions &l_required = l_variant ? l_variant->permissions : l_spec.permissions;
-    if (!l_required.passes([this](const QString &f_permission) { return canPerform(f_permission); })) {
-        sendServerMessage("You do not have permission to use that command.");
+    // Checked in front of every function, so one that hands on other arguments
+    // cannot get around the permissions or the checks.
+    const CommandRegistry::Prepared l_prepared = m_server->commandRegistry()->prepare(l_context);
+    if (l_prepared.problem != CommandRegistry::Problem::None) {
+        l_context.reply(l_prepared.message);
         return;
     }
-
-    if (!l_variant && argc < l_spec.min_args) {
-        sendServerMessage("Invalid command syntax.");
-        if (!l_spec.usage.isEmpty()) {
-            sendServerMessage("The expected syntax for this command is: \n" + l_spec.usage);
-        }
-        return;
-    }
-
-    if (!f_shadows.isEmpty()) {
-        const akashi::CommandShadow l_shadow = f_shadows.takeFirst();
-        akashi::CommandContext l_context(this, m_server, f_arguments, l_spec.name);
-        l_shadow.shadow(l_context, [this, f_command, f_shadows](const QStringList &f_rewritten) {
-            dispatchCommand(f_command, f_rewritten, f_shadows);
-        });
-        return;
-    }
-
-    akashi::CommandContext l_context(this, m_server, f_arguments, l_spec.name);
-    if (l_variant) {
-        l_variant->handler(l_context);
-    }
-    else {
-        f_command.handler(l_context);
-    }
+    const akashi::CommandShadow l_shadow = f_shadows.takeFirst();
+    l_shadow.shadow(l_context, [this, f_command, f_shadows](const QStringList &f_rewritten) {
+        dispatchCommand(f_command, f_rewritten, f_shadows);
+    });
 }
 
 void ClientSession::sendPacket(const akashi::Packet &packet)
@@ -909,21 +860,15 @@ void ClientSession::attemptLogin(const QString &f_message)
 
 void ClientSession::runCommand(const QString &f_command, const QStringList &f_arguments)
 {
-    QStringList l_logged_args = f_arguments;
-    if (auto l_spec = m_server->commandRegistry()->spec(f_command); l_spec && l_spec->sensitive_args_from >= 0) {
-        for (int i = l_spec->sensitive_args_from; i < l_logged_args.size(); ++i) {
-            l_logged_args[i] = QStringLiteral("***");
-        }
-    }
     m_server->logService()->log({.type = log_type::CMD,
                                  .area = m_server->areaById(areaId())->name(),
                                  .char_name = character() + " " + characterName(),
                                  .ooc_name = name(),
                                  .ipid = session_ipid,
                                  .message = f_command,
-                                 .args = l_logged_args.join(QStringLiteral(" "))});
+                                 .args = m_server->commandRegistry()->withoutSecrets(f_command, f_arguments).join(QStringLiteral(" "))});
 
-    handleCommand(f_command, f_arguments.size(), f_arguments);
+    dispatchCommand(f_command, f_arguments, m_server->commandRegistry()->shadowsOf(f_command));
 }
 
 void ClientSession::broadcastOoc(const QString &f_message)

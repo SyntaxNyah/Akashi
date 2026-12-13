@@ -3,7 +3,7 @@
 #include "akashi/sanctions.h"
 #include "akashi/script_functions.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/exit_code.h"
 #include "core/player_directory.h"
 #include "core/server_context.h"
@@ -149,7 +149,7 @@ void tst_ScriptFunctions::commandGetsItsContextAndArguments()
     QVERIFY(!akashi_register_command(plugin(), TEXT_ARG("testdice"), TEXT_ARG("/testdice"), TEXT_ARG("Rolls."), l_handler, &l_seen, TEXT_ARG(""), 0));
 
     const QStringList l_arguments{QStringLiteral("ü"), QStringLiteral("2")};
-    const auto l_commands = m_server->services()->resolve<CommandRegistry>(QStringLiteral("akashi.commands"));
+    const auto l_commands = m_server->services()->resolve<CommandService>(QStringLiteral("akashi.commands"));
     CommandContext l_context(m_invoker, m_server.get(), l_arguments, QStringLiteral("testdice"));
     l_commands->handler(QStringLiteral("testdice"))(l_context);
     QCOMPARE(l_seen.client_id, m_invoker->clientId());

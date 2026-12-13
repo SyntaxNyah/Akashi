@@ -1,7 +1,7 @@
 #pragma once
 
 namespace akashi {
-class CommandRegistry;
+class CommandService;
 class CommandContext;
 }
 
@@ -22,6 +22,6 @@ void cmdToggleCustomMusic(akashi::CommandContext &f_context);
 void cmdClearCustomMusic(akashi::CommandContext &f_context);
 void cmdJukeboxSkip(akashi::CommandContext &f_context);
 
-void registerMusicCommands(akashi::CommandRegistry &f_registry);
+void registerMusicCommands(akashi::CommandService &f_registry);
 
 } // namespace akashi::commands

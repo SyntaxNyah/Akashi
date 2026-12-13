@@ -92,9 +92,9 @@ set(AKASHI_SOURCES
   src/core/client_session.h
   src/core/command_context.cpp
   src/include/akashi/command_context.h
-  src/core/command_registry.cpp
-  src/core/include/core/command_registry.h
-  src/include/akashi/command_spec.h
+  src/core/command_service.cpp
+  src/core/include/core/command_service.h
+  src/include/akashi/command_shadow.h
   src/core/permission_registry.cpp
   src/core/include/core/permission_registry.h
   src/core/auth_throttle.cpp
@@ -126,24 +126,26 @@ set(AKASHI_SOURCES
   src/core/discord_hook.cpp
   src/core/include/core/discord_hook.h
   src/include/akashi/discord_message.h
-  src/commands/area_commands.cpp
-  src/commands/area_commands.h
-  src/commands/authentication_commands.cpp
-  src/commands/authentication_commands.h
-  src/commands/moderation_commands.cpp
-  src/commands/moderation_commands.h
-  src/commands/casing_commands.cpp
-  src/commands/casing_commands.h
-  src/commands/music_commands.cpp
-  src/commands/music_commands.h
-  src/commands/plugin_commands.cpp
-  src/commands/plugin_commands.h
-  src/commands/roleplay_commands.cpp
-  src/commands/roleplay_commands.h
-  src/commands/rule_commands.cpp
-  src/commands/rule_commands.h
-  src/commands/messaging_commands.cpp
-  src/commands/messaging_commands.h
+  src/server_commands/area_commands.cpp
+  src/server_commands/argument_types.cpp
+  src/server_commands/argument_types.h
+  src/server_commands/area_commands.h
+  src/server_commands/authentication_commands.cpp
+  src/server_commands/authentication_commands.h
+  src/server_commands/moderation_commands.cpp
+  src/server_commands/moderation_commands.h
+  src/server_commands/casing_commands.cpp
+  src/server_commands/casing_commands.h
+  src/server_commands/music_commands.cpp
+  src/server_commands/music_commands.h
+  src/server_commands/plugin_commands.cpp
+  src/server_commands/plugin_commands.h
+  src/server_commands/roleplay_commands.cpp
+  src/server_commands/roleplay_commands.h
+  src/server_commands/rule_commands.cpp
+  src/server_commands/rule_commands.h
+  src/server_commands/messaging_commands.cpp
+  src/server_commands/messaging_commands.h
   src/include/akashi/area_rule.h
   src/core/include/core/database_service.h
   src/include/akashi/grants.h
@@ -174,6 +176,7 @@ target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/api>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
     "$<INSTALL_INTERFACE:include>"
 )
@@ -189,8 +192,9 @@ add_subdirectory(src/protocol)
 add_subdirectory(src/connection)
 add_subdirectory(src/settings)
 add_subdirectory(src/log)
+add_subdirectory(src/commands)
 # Packed into akashi_core, so plugins can reach them from there.
-foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log)
+foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_commands)
   target_compile_definitions(${library} PRIVATE akashi_core_EXPORTS)
 endforeach()
 add_subdirectory(src/packets)
@@ -207,6 +211,7 @@ target_include_directories(akashi_core
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
         "$<INSTALL_INTERFACE:include>"
@@ -225,6 +230,7 @@ file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
     src/connection/include/*.h
     src/settings/api/*.h src/settings/include/*.h
     src/log/api/*.h src/log/include/*.h
+    src/commands/api/*.h src/commands/include/*.h
     src/world/include/*.h src/shared/include/*.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
 set(_akashi_header_hashes "")
@@ -261,6 +267,7 @@ target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
     "$<INSTALL_INTERFACE:include/akashi-internals>"
@@ -289,6 +296,7 @@ target_link_libraries(akashi_core
         akashi_connection
         akashi_settings
         akashi_log
+        akashi_commands
         akashi_packets
         akashi_world
         ${CMAKE_DL_LIBS}
@@ -342,6 +350,8 @@ install(DIRECTORY src/settings/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/settings/api/ DESTINATION include)
 install(DIRECTORY src/log/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/log/api/ DESTINATION include)
+install(DIRECTORY src/commands/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/commands/api/ DESTINATION include)
 install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/shared/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/core/include/ DESTINATION include/akashi-internals)

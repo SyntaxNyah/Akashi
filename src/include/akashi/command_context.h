@@ -1,5 +1,6 @@
 #pragma once
 
+#include "akashi/command_call.h"
 #include "akashi_core_export.h"
 
 #include <QHostAddress>
@@ -61,10 +62,11 @@ class AKASHI_CORE_EXPORT TargetPlayer
     akashi::ClientSession *m_client;
 };
 
-class AKASHI_CORE_EXPORT CommandContext
+// Somebody in the chat using a command.
+class AKASHI_CORE_EXPORT CommandContext : public CommandCall
 {
   public:
-    CommandContext(akashi::ClientSession *f_invoker, ServerContext *f_server, QStringList f_arguments,
+    CommandContext(akashi::ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
                    const QString &f_command_name = {});
 
     int clientId() const;
@@ -78,12 +80,9 @@ class AKASHI_CORE_EXPORT CommandContext
     QString ipid() const;
     QString hwid() const;
     bool isAuthenticated() const;
-    bool canPerform(const QString &f_permission) const;
+    bool canPerform(const QString &f_permission) const override;
     // The same question about another area - "would this resolve there?".
     bool canPerformIn(const QString &f_permission, int f_area_id) const;
-
-    // The command being dispatched, as its registered name.
-    QString commandName() const;
 
     // The spec's declared escalation permission, empty when none - so a
     // body checks canPerform(escalatesTo()) and an extension clearing the
@@ -102,16 +101,16 @@ class AKASHI_CORE_EXPORT CommandContext
     void setAuthenticated(bool f_state);
     void setInLoginPrompt(bool f_state);
 
-    int argc() const;
-    const QStringList &arguments() const;
-    QString argument(int f_index) const;
-    std::optional<int> argumentAsInt(int f_index) const;
-
-    void reply(const QString &f_message);
+    void reply(const QString &f_message) override;
     void replyToArea(const QString &f_message);
     void replyToServer(const QString &f_message);
     void sendPacket(const QString &f_header, const QStringList &f_fields);
 
+    // The player of an argument described with Argument::of("player", ...).
+    std::optional<TargetPlayer> player(const QString &f_argument) const;
+
+    // The player whose ID was typed at this place, for commands that do not
+    // describe their arguments. Tells the caller when there is none.
     std::optional<TargetPlayer> resolveTarget(int f_argument_index = 0);
 
     static int genRand(int f_min, int f_max);
@@ -122,8 +121,6 @@ class AKASHI_CORE_EXPORT CommandContext
   private:
     akashi::ClientSession *m_invoker;
     ServerContext *m_server;
-    QStringList m_arguments;
-    QString m_command_name;
 };
 
 } // namespace akashi

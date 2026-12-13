@@ -1,7 +1,7 @@
 #pragma once
 
 namespace akashi {
-class CommandRegistry;
+class CommandService;
 class CommandContext;
 }
 
@@ -19,6 +19,6 @@ void cmdNotecardReveal(akashi::CommandContext &f_context);
 void cmd8Ball(akashi::CommandContext &f_context);
 void cmdSubtheme(akashi::CommandContext &f_context);
 
-void registerRoleplayCommands(akashi::CommandRegistry &f_registry);
+void registerRoleplayCommands(akashi::CommandService &f_registry);
 
 } // namespace akashi::commands

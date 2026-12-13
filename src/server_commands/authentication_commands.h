@@ -5,7 +5,7 @@ class ServerSettings;
 class QString;
 
 namespace akashi {
-class CommandRegistry;
+class CommandService;
 class CommandContext;
 }
 
@@ -24,7 +24,7 @@ void cmdLogout(akashi::CommandContext &f_context);
 void cmdChangePassSelf(akashi::CommandContext &f_context);
 void cmdChangePassUser(akashi::CommandContext &f_context);
 
-void registerAuthenticationCommands(akashi::CommandRegistry &f_registry);
+void registerAuthenticationCommands(akashi::CommandService &f_registry);
 
 // True when the password satisfies the owner-configured requirements.
 bool passwordMeetsRequirements(ServerSettings *f_settings, const QString &f_username, const QString &f_password);

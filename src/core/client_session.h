@@ -2,7 +2,7 @@
 
 #include "akashi_core_export.h"
 #include "connection/connection.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/permission_registry.h"
 #include "core/player_state.h"
 #include "packets/packet_context.h"
@@ -215,7 +215,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     std::optional<QString> checkBeforeRule(const QString &f_event, const QVariantMap &f_payload = {}) override;
     QVariantMap runTransformRules(const QString &f_event, const QVariantMap &f_payload) override;
     void runAfterRule(const QString &f_event, const QVariantMap &f_payload = {}) override;
-    void handleCommand(QString command, int argc, QStringList argv);
     void addStatement(QStringList packet);
     QStringList updateStatement(QStringList packet);
     void updateJudgeLog(Area *area, ClientSession *client, QString action);
@@ -399,9 +398,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // The one place a resolution query is assembled from session state.
     akashi::PermissionQuery buildPermissionQuery(const QString &f_permission, int f_area_id) const;
 
-    // One layer of the shadow chain; the permission check re-runs per argument list.
-    void dispatchCommand(const akashi::CommandRegistry::Resolved &f_command, QStringList f_arguments,
-                         QList<akashi::CommandShadow> f_shadows);
+    // Runs a command, with the functions that plugins put in front of it.
+    void dispatchCommand(const QString &f_command, const QStringList &f_arguments, QList<akashi::CommandShadow> f_shadows);
 
     // Where the connection stands in its lifecycle; advanceStage moves it.
     SessionStage m_stage = SessionStage::Connected;

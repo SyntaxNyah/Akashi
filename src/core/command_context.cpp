@@ -2,7 +2,7 @@
 
 #include "akashi/permissions.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/server_context.h"
 #include "shared/random.h"
 #include "world/area.h"
@@ -66,12 +66,11 @@ QList<PlayerState *> TargetPlayer::players() const { return m_client->players; }
 
 // -- CommandContext --
 
-CommandContext::CommandContext(akashi::ClientSession *f_invoker, ServerContext *f_server, QStringList f_arguments,
+CommandContext::CommandContext(akashi::ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
                                const QString &f_command_name) :
+    CommandCall(f_command_name, f_arguments),
     m_invoker(f_invoker),
-    m_server(f_server),
-    m_arguments(std::move(f_arguments)),
-    m_command_name(f_command_name)
+    m_server(f_server)
 {}
 
 int CommandContext::clientId() const { return m_invoker->clientId(); }
@@ -96,20 +95,15 @@ bool CommandContext::canPerformIn(const QString &f_permission, int f_area_id) co
     return m_invoker->canPerformIn(f_permission, f_area_id);
 }
 
-QString CommandContext::commandName() const
-{
-    return m_command_name;
-}
-
 QString CommandContext::escalatesTo() const
 {
-    const auto l_spec = m_server->commandRegistry()->spec(m_command_name);
+    const auto l_spec = m_server->commandRegistry()->spec(commandName());
     return l_spec ? l_spec->escalates_to : QString();
 }
 
 bool CommandContext::targetIsImmune(int f_target_id) const
 {
-    const auto l_spec = m_server->commandRegistry()->spec(m_command_name);
+    const auto l_spec = m_server->commandRegistry()->spec(commandName());
     if (!l_spec || l_spec->target_immune_if.isEmpty()) {
         return false;
     }
@@ -131,29 +125,6 @@ void CommandContext::setModeratorName(const QString &f_name) { m_invoker->setMod
 void CommandContext::setAuthenticated(bool f_state) { m_invoker->setAuthenticated(f_state); }
 void CommandContext::setInLoginPrompt(bool f_state) { m_invoker->setInLoginPrompt(f_state); }
 
-int CommandContext::argc() const { return m_arguments.size(); }
-const QStringList &CommandContext::arguments() const { return m_arguments; }
-
-QString CommandContext::argument(int f_index) const
-{
-    if (f_index >= 0 && f_index < m_arguments.size()) {
-        return m_arguments.at(f_index);
-    }
-    return {};
-}
-
-std::optional<int> CommandContext::argumentAsInt(int f_index) const
-{
-    if (f_index >= 0 && f_index < m_arguments.size()) {
-        bool l_ok = false;
-        int l_value = m_arguments.at(f_index).toInt(&l_ok);
-        if (l_ok) {
-            return l_value;
-        }
-    }
-    return std::nullopt;
-}
-
 void CommandContext::reply(const QString &f_message)
 {
     m_invoker->sendServerMessage(f_message);
@@ -174,6 +145,12 @@ void CommandContext::sendPacket(const QString &f_header, const QStringList &f_fi
     m_invoker->sendPacket(f_header, f_fields);
 }
 
+std::optional<TargetPlayer> CommandContext::player(const QString &f_argument) const
+{
+    akashi::ClientSession *l_client = has(f_argument) ? m_server->clientById(number(f_argument)) : nullptr;
+    return l_client ? std::optional(TargetPlayer(l_client)) : std::nullopt;
+}
+
 std::optional<TargetPlayer> CommandContext::resolveTarget(int f_argument_index)
 {
     if (auto l_id = argumentAsInt(f_argument_index)) {
@@ -181,7 +158,7 @@ std::optional<TargetPlayer> CommandContext::resolveTarget(int f_argument_index)
         if (l_client) {
             return TargetPlayer(l_client);
         }
-        reply("No client with ID " + m_arguments.at(f_argument_index) + " found.");
+        reply("No client with ID " + argument(f_argument_index) + " found.");
         return std::nullopt;
     }
     reply("That does not look like a valid ID.");

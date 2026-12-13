@@ -1,7 +1,7 @@
 // AI-generated: written by Claude.
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/permission_registry.h"
 
 #include <QRegularExpression>
@@ -70,7 +70,7 @@ static akashi::CommandSpec makeVariantSpec(const QString &f_name)
 
 void tst_CommandRegistry::registerAndLookup()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     bool l_handler_called = false;
     akashi::CommandSpec l_spec{QStringLiteral("test"), {}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(l_spec, [&](akashi::CommandContext &) { l_handler_called = true; }));
@@ -89,7 +89,7 @@ void tst_CommandRegistry::registerAndLookup()
 
 void tst_CommandRegistry::lookupByAlias()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_spec{QStringLiteral("getarea"), {QStringLiteral("ga")}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(l_spec, [](akashi::CommandContext &) {}));
 
@@ -104,7 +104,7 @@ void tst_CommandRegistry::lookupByAlias()
 
 void tst_CommandRegistry::caseInsensitiveLookup()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_spec{QStringLiteral("GetArea"), {}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(l_spec, [](akashi::CommandContext &) {}));
     QVERIFY(l_registry.contains("getarea"));
@@ -113,7 +113,7 @@ void tst_CommandRegistry::caseInsensitiveLookup()
 
 void tst_CommandRegistry::duplicateRegistrationFails()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_spec{QStringLiteral("test"), {}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(l_spec, [](akashi::CommandContext &) {}));
     QVERIFY(!l_registry.registerCommand(l_spec, [](akashi::CommandContext &) {}));
@@ -121,7 +121,7 @@ void tst_CommandRegistry::duplicateRegistrationFails()
 
 void tst_CommandRegistry::collidingAliasRegistrationFails()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_first{QStringLiteral("kick"), {QStringLiteral("k")}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(l_first, [](akashi::CommandContext &) {}));
 
@@ -140,7 +140,7 @@ void tst_CommandRegistry::collidingAliasRegistrationFails()
 
 void tst_CommandRegistry::unregisterByOwner()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_spec{QStringLiteral("test"), {QStringLiteral("t")}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(
         l_spec, [](akashi::CommandContext &) {}, QStringLiteral("plugin_a")));
@@ -154,7 +154,7 @@ void tst_CommandRegistry::unregisterByOwner()
 
 void tst_CommandRegistry::unregisterUnknownOwnerIsANoOp()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_spec{QStringLiteral("test"), {QStringLiteral("t")}, {}, 0, {}, {}};
     QVERIFY(l_registry.registerCommand(
         l_spec, [](akashi::CommandContext &) {}, QStringLiteral("plugin_a")));
@@ -169,13 +169,13 @@ void tst_CommandRegistry::unregisterUnknownOwnerIsANoOp()
 
 void tst_CommandRegistry::containsCheck()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     QVERIFY(!l_registry.contains("nonexistent"));
 }
 
 void tst_CommandRegistry::commandNamesList()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("alpha"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
     l_registry.registerCommand({QStringLiteral("beta"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
@@ -218,7 +218,7 @@ void tst_CommandRegistry::aclRoleEmptyIsNone()
 
 void tst_CommandRegistry::applyExtensionsAddsAliases()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("roll"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
     QTemporaryDir l_dir;
@@ -240,7 +240,7 @@ void tst_CommandRegistry::applyExtensionsAddsAliases()
 
 void tst_CommandRegistry::applyExtensionsOverridesPermissions()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("kick"), {}, {QStringLiteral("moderation.kick")}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
     QTemporaryDir l_dir;
@@ -260,7 +260,7 @@ void tst_CommandRegistry::applyExtensionsOverridesPermissions()
 
 void tst_CommandRegistry::applyExtensionsParsesAndGroupsAndValidates()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("probe"), {}, {QStringLiteral("kick")}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
     QTemporaryDir l_dir;
@@ -323,7 +323,7 @@ void tst_CommandRegistry::requirementGroupsExpressAnd()
     QCOMPARE(akashi::RequiredPermissions().describe(), QStringLiteral("nothing"));
 
     // A variant carrying a group limits canUse the same way.
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_spec;
     l_spec.name = QStringLiteral("restricted");
     l_spec.variants = {
@@ -337,7 +337,7 @@ void tst_CommandRegistry::requirementGroupsExpressAnd()
 
 void tst_CommandRegistry::shadowsStackOrderAndSweep()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("probe"), {QStringLiteral("prb")}, {}, 0, {}, {}}, [](akashi::CommandContext &) {}, QStringLiteral("core"));
 
     // An unknown command takes no shadow, and neither does a null one.
@@ -371,7 +371,7 @@ void tst_CommandRegistry::shadowsStackOrderAndSweep()
 
 void tst_CommandRegistry::applyExtensionsSkipsUnknownCommand()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("kick"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
     QTemporaryDir l_dir;
@@ -390,7 +390,7 @@ void tst_CommandRegistry::applyExtensionsSkipsUnknownCommand()
 
 void tst_CommandRegistry::applyExtensionsSkipsCollidingAlias()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("kick"), {QStringLiteral("k")}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
     l_registry.registerCommand({QStringLiteral("ban"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
@@ -414,7 +414,7 @@ void tst_CommandRegistry::applyExtensionsSkipsCollidingAlias()
 
 void tst_CommandRegistry::applyExtensionsMissingFileIsNoop()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("test"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
     l_registry.applyExtensions(QStringLiteral("/nonexistent/path/ext.json"));
@@ -424,7 +424,7 @@ void tst_CommandRegistry::applyExtensionsMissingFileIsNoop()
 
 void tst_CommandRegistry::applyExtensionsSilentlySkipsSameCommandAlias()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     l_registry.registerCommand({QStringLiteral("roll"), {QStringLiteral("r")}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
     QTemporaryDir l_dir;
@@ -445,7 +445,7 @@ void tst_CommandRegistry::applyExtensionsSilentlySkipsSameCommandAlias()
 
 void tst_CommandRegistry::canUseMirrorsTheDispatcher()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     akashi::CommandSpec l_open{QStringLiteral("about"), {}, {}, 0, {}, {}};
     akashi::CommandSpec l_restricted{QStringLiteral("ban"), {QStringLiteral("b")}, {QStringLiteral("ban")}, 3, {}, {}};
     QVERIFY(l_registry.registerCommand(l_open, [](akashi::CommandContext &) {}));
@@ -465,7 +465,7 @@ void tst_CommandRegistry::canUseMirrorsTheDispatcher()
 
 void tst_CommandRegistry::canUseChecksEveryVariantForm()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     QVERIFY(l_registry.registerCommand(makeVariantSpec(QStringLiteral("listperms")), QStringLiteral("core")));
 
     // The free self form opens the command even without modify_users.
@@ -509,7 +509,7 @@ void tst_CommandRegistry::variantMatchPicksByArgCount()
 
 void tst_CommandRegistry::registerCommandValidatesVariants()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
 
     // The handlerless overload needs at least one variant.
     const akashi::CommandSpec l_empty{.name = QStringLiteral("empty")};
@@ -530,7 +530,7 @@ void tst_CommandRegistry::registerCommandValidatesVariants()
 
 void tst_CommandRegistry::registerVariantAppendsRestrictedForm()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     const akashi::CommandSpec l_spec{
         .name = QStringLiteral("inspect"),
         .variants = {
@@ -551,7 +551,7 @@ void tst_CommandRegistry::registerVariantAppendsRestrictedForm()
 
 void tst_CommandRegistry::registerVariantRefusals()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     QVERIFY(l_registry.registerCommand(makeVariantSpec(QStringLiteral("listperms")), QStringLiteral("core")));
     l_registry.registerCommand({QStringLiteral("plain"), {}, {}, 0, {}, {}}, [](akashi::CommandContext &) {});
 
@@ -574,7 +574,7 @@ void tst_CommandRegistry::registerVariantRefusals()
 
 void tst_CommandRegistry::registerVariantRejectsMalformedForms()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     QVERIFY(l_registry.registerCommand(makeVariantSpec(QStringLiteral("listperms")), QStringLiteral("core")));
 
     const auto l_handler = [](akashi::CommandContext &) {};
@@ -592,7 +592,7 @@ void tst_CommandRegistry::registerVariantRejectsMalformedForms()
 
 void tst_CommandRegistry::unregisterAllSweepsAddedVariants()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     const akashi::CommandSpec l_spec{
         .name = QStringLiteral("inspect"),
         .variants = {
@@ -615,7 +615,7 @@ void tst_CommandRegistry::unregisterAllSweepsAddedVariants()
 
 void tst_CommandRegistry::applyExtensionsOverridesVariantPermissions()
 {
-    akashi::CommandRegistry l_registry;
+    akashi::CommandService l_registry;
     QVERIFY(l_registry.registerCommand(makeVariantSpec(QStringLiteral("listperms")), QStringLiteral("core")));
 
     QTemporaryDir l_dir;

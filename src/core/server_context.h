@@ -61,7 +61,7 @@ class Authenticator;
 class AuthenticatorRegistry;
 struct AuthOutcome;
 class AuthThrottle;
-class CommandRegistry;
+class CommandService;
 class ConfigStore;
 class DatabaseService;
 class LogService;
@@ -559,7 +559,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
     akashi::ConsoleMenu *consoleMenu() const;
 
-    akashi::CommandRegistry *commandRegistry() const;
+    akashi::CommandService *commandRegistry() const;
 
     akashi::PermissionRegistry *permissionRegistry() const;
 
@@ -810,7 +810,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::PlayerDirectory m_player_directory;
 
     akashi::ArupBroadcaster *m_arup_broadcaster = nullptr;
-    akashi::CommandRegistry *m_command_registry = nullptr;
+    akashi::CommandService *m_command_registry = nullptr;
     akashi::ConsoleMenu *m_console_menu = nullptr;
     akashi::PermissionRegistry *m_permission_registry = nullptr;
     akashi::AuthThrottle *m_auth_throttle = nullptr;

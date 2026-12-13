@@ -1,6 +1,5 @@
 #include "core/console_menu.h"
 
-#include "commands/authentication_commands.h"
 #include "core/client_session.h"
 #include "core/console_input.h"
 #include "core/db_manager.h"
@@ -12,6 +11,7 @@
 #include "protocol/ao2/chat.h"
 #include "protocol/ao2/moderation.h"
 #include "protocol/packet.h"
+#include "server_commands/authentication_commands.h"
 #include "settings/config_store.h"
 #include "shared/crypto_helper.h"
 #include "softwareinformation.h"

@@ -21,21 +21,12 @@
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
-#include "commands/area_commands.h"
-#include "commands/authentication_commands.h"
-#include "commands/casing_commands.h"
-#include "commands/messaging_commands.h"
-#include "commands/moderation_commands.h"
-#include "commands/music_commands.h"
-#include "commands/plugin_commands.h"
-#include "commands/roleplay_commands.h"
-#include "commands/rule_commands.h"
 #include "connection/listener.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/console_menu.h"
 #include "core/core_authenticators.h"
@@ -69,6 +60,16 @@
 #include "protocol/ao2/players.h"
 #include "protocol/ao2_format.h"
 #include "protocol/packet.h"
+#include "server_commands/area_commands.h"
+#include "server_commands/argument_types.h"
+#include "server_commands/authentication_commands.h"
+#include "server_commands/casing_commands.h"
+#include "server_commands/messaging_commands.h"
+#include "server_commands/moderation_commands.h"
+#include "server_commands/music_commands.h"
+#include "server_commands/plugin_commands.h"
+#include "server_commands/roleplay_commands.h"
+#include "server_commands/rule_commands.h"
 #include "settings/setting_notifier.h"
 #include "shared/crypto_helper.h"
 #include "shared/files.h"
@@ -426,7 +427,9 @@ void ServerContext::buildCore()
     refreshCmPowers();
 
     m_permission_registry = new akashi::PermissionRegistry;
-    m_command_registry = new akashi::CommandRegistry;
+    m_command_registry = new akashi::CommandService;
+    // Before anything that uses them, plugins included.
+    akashi::commands::registerArgumentTypes(*m_command_registry);
     m_rule_registry = new akashi::RuleRegistry;
     akashi::registerCoreRuleActions(this, m_rule_registry);
 
@@ -483,7 +486,7 @@ void ServerContext::buildCore()
     m_log_service->addWriter(m_text_writer, QStringLiteral("core"));
     m_log_service->setLoggingMode(loggingMode());
 
-    m_services->registerService(std::shared_ptr<akashi::CommandRegistry>(m_command_registry, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<akashi::CommandService>(m_command_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::PermissionRegistry>(m_permission_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::LogService>(m_log_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::TextFilterRegistry>(m_text_filter_registry, [](auto *) {}));
@@ -1370,7 +1373,7 @@ akashi::ArupBroadcaster *ServerContext::arupBroadcaster() const
     return m_arup_broadcaster;
 }
 
-akashi::CommandRegistry *ServerContext::commandRegistry() const
+akashi::CommandService *ServerContext::commandRegistry() const
 {
     return m_command_registry;
 }

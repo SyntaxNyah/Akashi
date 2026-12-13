@@ -47,6 +47,28 @@ These limits keep a plugin to what its author and the server owner agreed
 on. They do not stop a hostile native plugin, which runs in the same
 process as the server.
 
+## Commands
+
+A native plugin describes what its command takes, and the server does the
+rest: it checks what was typed, tells the player what is wrong with it, and
+writes the usage line and the help.
+
+```cpp
+akashi::CommandSpec l_spec;
+l_spec.name = "poke";
+l_spec.description = "Pokes a player.";
+l_spec.arguments = {akashi::Argument::of("player", "target"),
+                    akashi::Argument::number("times").between(1, 10).defaultsTo(1)};
+f_context.addCommand(l_spec, [](akashi::CommandContext &f_command) {
+    f_command.player("target")->reply("You were poked " + f_command.text("times") + " times.");
+});
+```
+
+Besides `number` there are `text`, `rest` (everything that is left of the
+line), `yesNo`, `choice` and `duration`. The server adds the types `player`
+and `until`, a time like `1d12h`, `friday` or `01.01.2028 18:00`. All of it is
+in `akashi/argument.h`.
+
 When a plugin does not start, only the plugins that need it stay off with
 it.
 

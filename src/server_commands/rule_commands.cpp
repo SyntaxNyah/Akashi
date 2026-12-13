@@ -1,9 +1,9 @@
-#include "commands/rule_commands.h"
+#include "server_commands/rule_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/log_service.h"
 #include "core/server_context.h"
 #include "world/area.h"
@@ -240,14 +240,14 @@ void cmdReloadRules(CommandContext &f_context)
     logRuleChange(f_context, QStringLiteral("reloadrules"), QStringLiteral("reapplied the rule and grant declarations from areas.json"));
 }
 
-void registerRuleCommands(CommandRegistry &f_registry)
+void registerRuleCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {QStringLiteral("rules"), {}, {akashi::permission::info_rules}, 0, QStringLiteral("/rules"), QStringLiteral("Lists the rules active in this area, floor rules included.")},
+        {.name = QStringLiteral("rules"), .permissions = {akashi::permission::info_rules}, .description = QStringLiteral("Lists the rules active in this area, floor rules included.")},
         cmdRules, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("ruleactions"), {}, {akashi::permission::info_ruleactions}, 0, QStringLiteral("/ruleactions"), QStringLiteral("Lists the rule actions available to /addrule.")},
+        {.name = QStringLiteral("ruleactions"), .permissions = {akashi::permission::info_ruleactions}, .description = QStringLiteral("Lists the rule actions available to /addrule.")},
         cmdRuleActions, QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -263,7 +263,7 @@ void registerRuleCommands(CommandRegistry &f_registry)
         cmdFloorRule, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("reloadrules"), {}, {akashi::permission::modify_floors}, 0, QStringLiteral("/reloadrules"), QStringLiteral("Reapplies the rule declarations from areas.json.")},
+        {.name = QStringLiteral("reloadrules"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Reapplies the rule declarations from areas.json.")},
         cmdReloadRules, QStringLiteral("core"));
 }
 

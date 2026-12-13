@@ -1,11 +1,11 @@
-#include "commands/roleplay_commands.h"
+#include "server_commands/roleplay_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "protocol/ao2/chat.h"
@@ -178,12 +178,7 @@ void cmdTimer(CommandContext &f_context)
         return;
     }
 
-    bool ok;
-    int l_timer_id = f_context.argument(0).toInt(&ok);
-    if (!ok || l_timer_id < 0 || l_timer_id > 4) {
-        f_context.reply("Invalid timer ID. Timer ID must be a whole number between 0 and 4.");
-        return;
-    }
+    const int l_timer_id = f_context.number("id");
 
     if (f_context.argc() == 1) {
         f_context.reply(areaTimer(f_context, l_area->id(), l_timer_id));
@@ -237,6 +232,9 @@ void cmdTimer(CommandContext &f_context)
             l_requested_timer->stop();
             f_context.reply("Hid timer " + QString::number(l_timer_id) + ".");
             l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_HIDE}.write());
+        }
+        else {
+            f_context.reply("A timer takes a time like 00:05:00, or start, pause or hide.");
         }
     }
 }
@@ -298,27 +296,46 @@ void cmdSubtheme(CommandContext &f_context)
     f_context.replyToArea("Subtheme was set to " + l_subtheme);
 }
 
-void registerRoleplayCommands(CommandRegistry &f_registry)
+void registerRoleplayCommands(CommandService &f_registry)
 {
-    f_registry.registerCommand({"coinflip", {}, {permission::roleplay_coinflip}, 0, "/coinflip", "Flips a coin for the area to see."}, cmdCoinFlip, "core");
-    f_registry.registerCommand({"roll", {"r"}, {permission::roleplay_roll}, 0, "/roll [dice] [faces]", "Rolls dice for the area to see."}, cmdRoll, "core");
-    f_registry.registerCommand({"rolla", {}, {permission::roleplay_rolla}, 0, "/rolla <name>", "Rolls a named die from the dice config."}, cmdRollA, "core");
-    f_registry.registerCommand({"rollp", {}, {permission::roleplay_rollp}, 0, "/rollp [dice] [faces]", "Rolls dice only you and the moderators see."}, cmdRollP, "core");
+    f_registry.registerCommand(
+        {.name = QStringLiteral("coinflip"), .permissions = {permission::roleplay_coinflip}, .description = QStringLiteral("Flips a coin for the area to see.")},
+        cmdCoinFlip, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("roll"), .aliases = {"r"}, .permissions = {permission::roleplay_roll}, .description = QStringLiteral("Rolls dice for the area to see."), .arguments = {Argument::text("faces").meaning("a number, or dice like 2d6+1").orNothing(), Argument::number("dice").atLeast(1).orNothing()}},
+        cmdRoll, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("rolla"), .permissions = {permission::roleplay_rolla}, .description = QStringLiteral("Rolls a named die from the dice config."), .arguments = {Argument::rest("name")}},
+        cmdRollA, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("rollp"), .permissions = {permission::roleplay_rollp}, .description = QStringLiteral("Rolls dice only you and the moderators see."), .arguments = {Argument::text("faces").meaning("a number, or dice like 2d6+1").orNothing(), Argument::number("dice").atLeast(1).orNothing()}},
+        cmdRollP, QStringLiteral("core"));
     {
         CommandSpec l_timer;
         l_timer.name = QStringLiteral("timer");
         l_timer.permissions = {permission::cm_timer};
         l_timer.usage = QStringLiteral("/timer [id] [time|start|pause|hide]");
+        l_timer.arguments = {Argument::number("id").between(0, 4).orNothing(), Argument::text("action").meaning("a time like 00:05:00, or start, pause or hide").orNothing()};
         l_timer.description = QStringLiteral("Shows or controls the area's timers.");
         l_timer.escalates_to = permission::timer_global;
         l_timer.escalates_when = QStringLiteral("altering timer 0, the server-wide one");
         f_registry.registerCommand(l_timer, cmdTimer, QStringLiteral("core"));
     }
-    f_registry.registerCommand({"notecard", {}, {permission::roleplay_notecard}, 1, "/notecard <message>", "Writes your hidden notecard."}, cmdNotecard, "core");
-    f_registry.registerCommand({"notecard_clear", {"clear_notecard", "notecardclear"}, {permission::roleplay_notecard_clear}, 0, "/notecard_clear", "Clears your notecard."}, cmdNotecardClear, "core");
-    f_registry.registerCommand({"notecard_reveal", {"reveal_notecard", "notecardreveal"}, {permission::cm_notecard_reveal}, 0, "/notecard_reveal", "Reveals every notecard in the area."}, cmdNotecardReveal, "core");
-    f_registry.registerCommand({"8ball", {}, {permission::roleplay_8ball}, 1, "/8ball <question>", "Asks the magic 8-ball a question."}, cmd8Ball, "core");
-    f_registry.registerCommand({"subtheme", {}, {permission::cm_subtheme}, 1, "/subtheme <name>", "Switches the area's client subtheme."}, cmdSubtheme, "core");
+    f_registry.registerCommand(
+        {.name = QStringLiteral("notecard"), .permissions = {permission::roleplay_notecard}, .description = QStringLiteral("Writes your hidden notecard."), .arguments = {Argument::rest("message")}},
+        cmdNotecard, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("notecard_clear"), .aliases = {"clear_notecard", "notecardclear"}, .permissions = {permission::roleplay_notecard_clear}, .description = QStringLiteral("Clears your notecard.")},
+        cmdNotecardClear, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("notecard_reveal"), .aliases = {"reveal_notecard", "notecardreveal"}, .permissions = {permission::cm_notecard_reveal}, .description = QStringLiteral("Reveals every notecard in the area.")},
+        cmdNotecardReveal, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("8ball"), .permissions = {permission::roleplay_8ball}, .description = QStringLiteral("Asks the magic 8-ball a question."), .arguments = {Argument::rest("question")}},
+        cmd8Ball, QStringLiteral("core"));
+    f_registry.registerCommand(
+        {.name = QStringLiteral("subtheme"), .permissions = {permission::cm_subtheme}, .description = QStringLiteral("Switches the area's client subtheme."), .arguments = {Argument::rest("name")}},
+        cmdSubtheme, QStringLiteral("core"));
 }
 
 } // namespace akashi::commands

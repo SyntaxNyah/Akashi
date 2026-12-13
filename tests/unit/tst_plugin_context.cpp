@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
 #include "akashi/plugin.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
@@ -56,7 +56,7 @@ struct ContextRig
     QTemporaryDir dir;
     PluginInfo info;
     ServiceRegistry services;
-    std::shared_ptr<CommandRegistry> commands = std::make_shared<CommandRegistry>();
+    std::shared_ptr<CommandService> commands = std::make_shared<CommandService>();
     std::shared_ptr<TextFilterRegistry> filters = std::make_shared<TextFilterRegistry>();
     std::shared_ptr<RuleRegistry> rules = std::make_shared<RuleRegistry>();
     std::shared_ptr<PermissionRegistry> permissions = std::make_shared<PermissionRegistry>();

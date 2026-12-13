@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/database_service.h"
 #include "core/log_service.h"
@@ -150,7 +150,7 @@ void tst_Service::coreServiceIds()
     DatabaseService l_database;
     QCOMPARE(l_database.serviceId(), QStringLiteral("akashi.database"));
 
-    CommandRegistry l_commands;
+    CommandService l_commands;
     QCOMPARE(l_commands.serviceId(), QStringLiteral("akashi.commands"));
 
     PermissionRegistry l_permissions;

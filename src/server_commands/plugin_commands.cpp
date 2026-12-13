@@ -1,8 +1,8 @@
-#include "commands/plugin_commands.h"
+#include "server_commands/plugin_commands.h"
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/plugin_manager.h"
 #include "core/service_registry.h"
 
@@ -130,7 +130,7 @@ void cmdPlugin(CommandContext &f_context)
         f_context.reply(QStringLiteral("Unknown subcommand: ") + l_sub + QStringLiteral(". Use list, load, unload, or reload."));
 }
 
-void registerPluginCommands(CommandRegistry &f_registry)
+void registerPluginCommands(CommandService &f_registry)
 {
     CommandSpec l_spec;
     l_spec.name = QStringLiteral("plugin");

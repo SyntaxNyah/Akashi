@@ -2,7 +2,7 @@
 
 namespace akashi {
 class CommandContext;
-class CommandRegistry;
+class CommandService;
 }
 
 namespace akashi::commands {
@@ -15,6 +15,6 @@ void cmdRemoveRule(akashi::CommandContext &f_context);
 void cmdFloorRule(akashi::CommandContext &f_context);
 void cmdReloadRules(akashi::CommandContext &f_context);
 
-void registerRuleCommands(akashi::CommandRegistry &f_registry);
+void registerRuleCommands(akashi::CommandService &f_registry);
 
 } // namespace akashi::commands

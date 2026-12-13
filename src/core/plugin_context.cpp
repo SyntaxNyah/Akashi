@@ -2,7 +2,7 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/console_menu.h"
 #include "core/database_service.h"
 #include "core/discord_hook.h"
@@ -217,7 +217,7 @@ bool PluginContext::addCommand(const CommandSpec &f_spec, CommandHandler f_handl
     if (!allows(QStringLiteral("commands"), QStringLiteral("add the command /") + f_spec.name)) {
         return false;
     }
-    const auto l_commands = server<CommandRegistry>("akashi.commands");
+    const auto l_commands = server<CommandService>("akashi.commands");
     return l_commands && l_commands->registerCommand(f_spec, std::move(f_handler), m_info.id);
 }
 
@@ -226,7 +226,7 @@ bool PluginContext::addCommand(const CommandSpec &f_spec)
     if (!allows(QStringLiteral("commands"), QStringLiteral("add the command /") + f_spec.name)) {
         return false;
     }
-    const auto l_commands = server<CommandRegistry>("akashi.commands");
+    const auto l_commands = server<CommandService>("akashi.commands");
     return l_commands && l_commands->registerCommand(f_spec, m_info.id);
 }
 
@@ -235,7 +235,7 @@ bool PluginContext::addCommandVariant(const QString &f_command, const CommandVar
     if (!allows(QStringLiteral("commands"), QStringLiteral("extend the command /") + f_command)) {
         return false;
     }
-    const auto l_commands = server<CommandRegistry>("akashi.commands");
+    const auto l_commands = server<CommandService>("akashi.commands");
     return l_commands && l_commands->registerVariant(f_command, f_variant, m_info.id);
 }
 
@@ -244,7 +244,7 @@ bool PluginContext::addCommandShadow(const QString &f_command, int f_priority, C
     if (!allows(QStringLiteral("commands"), QStringLiteral("run in front of the command /") + f_command)) {
         return false;
     }
-    const auto l_commands = server<CommandRegistry>("akashi.commands");
+    const auto l_commands = server<CommandService>("akashi.commands");
     return l_commands && l_commands->shadowCommand(f_command, f_priority, std::move(f_shadow), m_info.id);
 }
 

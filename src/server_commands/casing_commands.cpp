@@ -1,11 +1,11 @@
-#include "commands/casing_commands.h"
+#include "server_commands/casing_commands.h"
 
 #include "akashi/area_rule.h"
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
 #include "core/client_session.h"
-#include "core/command_registry.h"
+#include "core/command_service.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "protocol/ao2/judge.h"
@@ -15,6 +15,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QTextStream>
 
 namespace akashi::commands {
@@ -67,29 +68,13 @@ void cmdClearDoc(CommandContext &f_context)
 void cmdEvidenceMod(CommandContext &f_context)
 {
     akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
-    const QString l_mod = f_context.argument(0).toLower();
-    akashi::EvidenceStore::Access l_access;
-    QString l_access_name;
-    if (l_mod == "cm") {
-        l_access = akashi::EvidenceStore::Access::Cm;
-        l_access_name = QStringLiteral("cm");
-    }
-    else if (l_mod == "mod") {
-        l_access = akashi::EvidenceStore::Access::Mod;
-        l_access_name = QStringLiteral("mod");
-    }
-    else if (l_mod == "hidden_cm" || l_mod == "hiddencm") {
-        l_access = akashi::EvidenceStore::Access::HiddenCm;
-        l_access_name = QStringLiteral("hidden_cm");
-    }
-    else if (l_mod == "ffa") {
-        l_access = akashi::EvidenceStore::Access::FreeForAll;
-        l_access_name = QStringLiteral("ffa");
-    }
-    else {
-        f_context.reply("Invalid evidence mod.");
-        return;
-    }
+    static const QHash<QString, akashi::EvidenceStore::Access> s_accesses = {
+        {QStringLiteral("ffa"), akashi::EvidenceStore::Access::FreeForAll},
+        {QStringLiteral("cm"), akashi::EvidenceStore::Access::Cm},
+        {QStringLiteral("mod"), akashi::EvidenceStore::Access::Mod},
+        {QStringLiteral("hidden_cm"), akashi::EvidenceStore::Access::HiddenCm},
+    };
+    const QString l_access_name = f_context.text("mod");
 
     // Changing who may touch the evidence is an edit of the record.
     const QVariantMap l_payload = {{QStringLiteral("access"), l_access_name}};
@@ -97,7 +82,7 @@ void cmdEvidenceMod(CommandContext &f_context)
         f_context.reply(*l_rule_block);
         return;
     }
-    l_area->setEvidenceAccess(l_access);
+    l_area->setEvidenceAccess(s_accesses.value(l_access_name));
     f_context.reply("Changed evidence mod.");
 
     akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
@@ -115,18 +100,8 @@ void cmdEvidenceSwap(CommandContext &f_context)
         return;
     }
 
-    bool ok, ok2;
-    int l_ev_id1 = f_context.argument(0).toInt(&ok);
-    int l_ev_id2 = f_context.argument(1).toInt(&ok2);
-
-    if (!ok || !ok2) {
-        f_context.reply("Invalid evidence ID.");
-        return;
-    }
-    if (l_ev_id1 < 0 || l_ev_id2 < 0) {
-        f_context.reply("Evidence ID can't be negative.");
-        return;
-    }
+    const int l_ev_id1 = f_context.number("id1");
+    const int l_ev_id2 = f_context.number("id2");
     if (l_ev_id2 <= l_ev_size && l_ev_id1 <= l_ev_size) {
         const QVariantMap l_payload = {{QStringLiteral("indexes"), QVariantList{l_ev_id1, l_ev_id2}}};
         if (auto l_rule_block = checkCasingBeforeRule(f_context, akashi::AreaEvents::EvidenceEdited, l_payload)) {
@@ -319,58 +294,58 @@ void cmdLoadTestimony(CommandContext &f_context)
     f_context.reply("Testimony loaded successfully. Use /examine to start playback.");
 }
 
-void registerCasingCommands(CommandRegistry &f_registry)
+void registerCasingCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {QStringLiteral("doc"), {}, {akashi::permission::casing_doc}, 0, QStringLiteral("/doc [text]"), QStringLiteral("Views or sets the document for the area.")},
+        {.name = QStringLiteral("doc"), .permissions = {akashi::permission::casing_doc}, .description = QStringLiteral("Views or sets the document for the area."), .arguments = {Argument::rest("text").orNothing()}},
         cmdDoc, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("cleardoc"), {}, {akashi::permission::casing_cleardoc}, 0, QStringLiteral("/cleardoc"), QStringLiteral("Clears the document in the area.")},
+        {.name = QStringLiteral("cleardoc"), .permissions = {akashi::permission::casing_cleardoc}, .description = QStringLiteral("Clears the document in the area.")},
         cmdClearDoc, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("evidence_mod"), {}, {akashi::permission::modify_evidence}, 1, QStringLiteral("/evidence_mod <mod>"), QStringLiteral("Changes the evidence mod in the area.")},
+        {.name = QStringLiteral("evidence_mod"), .permissions = {akashi::permission::modify_evidence}, .description = QStringLiteral("Changes the evidence mod in the area."), .arguments = {Argument::choice("mod", {"ffa", "cm", "mod", "hidden_cm"})}},
         cmdEvidenceMod, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("evidence_swap"), {}, {akashi::permission::cm_evidence_swap}, 2, QStringLiteral("/evidence_swap <id1> <id2>"), QStringLiteral("Swaps two pieces of evidence in the area.")},
+        {.name = QStringLiteral("evidence_swap"), .permissions = {akashi::permission::cm_evidence_swap}, .description = QStringLiteral("Swaps two pieces of evidence in the area."), .arguments = {Argument::number("id1").atLeast(0), Argument::number("id2").atLeast(0)}},
         cmdEvidenceSwap, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("testify"), {}, {akashi::permission::cm_testify}, 0, QStringLiteral("/testify"), QStringLiteral("Starts testimony recording.")},
+        {.name = QStringLiteral("testify"), .permissions = {akashi::permission::cm_testify}, .description = QStringLiteral("Starts testimony recording.")},
         cmdTestify, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("examine"), {}, {akashi::permission::cm_examine}, 0, QStringLiteral("/examine"), QStringLiteral("Starts testimony playback.")},
+        {.name = QStringLiteral("examine"), .permissions = {akashi::permission::cm_examine}, .description = QStringLiteral("Starts testimony playback.")},
         cmdExamine, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("testimony"), {}, {akashi::permission::casing_testimony}, 0, QStringLiteral("/testimony"), QStringLiteral("Lists the statements in the current testimony.")},
+        {.name = QStringLiteral("testimony"), .permissions = {akashi::permission::casing_testimony}, .description = QStringLiteral("Lists the statements in the current testimony.")},
         cmdTestimony, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("delete"), {}, {akashi::permission::cm_delete}, 0, QStringLiteral("/delete"), QStringLiteral("Deletes the currently selected testimony statement.")},
+        {.name = QStringLiteral("delete"), .permissions = {akashi::permission::cm_delete}, .description = QStringLiteral("Deletes the currently selected testimony statement.")},
         cmdDelete, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("update"), {}, {akashi::permission::cm_update}, 0, QStringLiteral("/update"), QStringLiteral("Replaces the current testimony statement with the next IC message.")},
+        {.name = QStringLiteral("update"), .permissions = {akashi::permission::cm_update}, .description = QStringLiteral("Replaces the current testimony statement with the next IC message.")},
         cmdUpdate, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("pause"), {QStringLiteral("end")}, {akashi::permission::cm_pause}, 0, QStringLiteral("/pause"), QStringLiteral("Pauses testimony recording or playback.")},
+        {.name = QStringLiteral("pause"), .aliases = {QStringLiteral("end")}, .permissions = {akashi::permission::cm_pause}, .description = QStringLiteral("Pauses testimony recording or playback.")},
         cmdPause, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("add"), {}, {akashi::permission::cm_add}, 0, QStringLiteral("/add"), QStringLiteral("Inserts a new statement after the current one.")},
+        {.name = QStringLiteral("add"), .permissions = {akashi::permission::cm_add}, .description = QStringLiteral("Inserts a new statement after the current one.")},
         cmdAdd, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("savetestimony"), {}, {akashi::permission::save_testimony}, 1, QStringLiteral("/savetestimony <name>"), QStringLiteral("Saves the current testimony to a file.")},
+        {.name = QStringLiteral("savetestimony"), .permissions = {akashi::permission::save_testimony}, .description = QStringLiteral("Saves the current testimony to a file."), .arguments = {Argument::text("name")}},
         cmdSaveTestimony, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {QStringLiteral("loadtestimony"), {}, {akashi::permission::cm_loadtestimony}, 1, QStringLiteral("/loadtestimony <name>"), QStringLiteral("Loads a saved testimony for playback.")},
+        {.name = QStringLiteral("loadtestimony"), .permissions = {akashi::permission::cm_loadtestimony}, .description = QStringLiteral("Loads a saved testimony for playback."), .arguments = {Argument::text("name")}},
         cmdLoadTestimony, QStringLiteral("core"));
 }
 

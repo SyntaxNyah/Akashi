@@ -2,7 +2,7 @@
 
 namespace akashi {
 class CommandContext;
-class CommandRegistry;
+class CommandService;
 }
 
 namespace akashi::commands {
@@ -22,6 +22,6 @@ void cmdAdd(akashi::CommandContext &f_context);
 void cmdSaveTestimony(akashi::CommandContext &f_context);
 void cmdLoadTestimony(akashi::CommandContext &f_context);
 
-void registerCasingCommands(akashi::CommandRegistry &f_registry);
+void registerCasingCommands(akashi::CommandService &f_registry);
 
 } // namespace akashi::commands
