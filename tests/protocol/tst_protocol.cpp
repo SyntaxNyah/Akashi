@@ -1491,6 +1491,9 @@ void ProtocolTest::comingBackTakesTheOldPlace()
     {
         TestClient lost;
         joinServer(lost);
+        answerTo(lost, QStringLiteral("/area 1"));
+        answerTo(lost, QStringLiteral("/cm"));
+        QVERIFY(answerTo(lost, QStringLiteral("/area_lock")).contains(QStringLiteral("locked")));
         lost.breakOff();
     }
     // Somebody else still finds them there, and they themselves do not.
@@ -1499,8 +1502,27 @@ void ProtocolTest::comingBackTakesTheOldPlace()
     joinServer(other, 1);
     other.close();
     other.waitForDisconnect();
+    {
+        // Who never finishes joining takes it along.
+        TestClient halfway;
+        performHandshake(halfway, 0);
+        halfway.close();
+        halfway.waitForDisconnect();
+    }
     TestClient back;
-    performHandshake(back, 0);
+    joinServer(back);
+    answerTo(back, QStringLiteral("/area 1"));
+    const QString l_refused = answerTo(back, QStringLiteral("/area_unlock"));
+    QVERIFY2(l_refused.contains(QStringLiteral("permission")), qPrintable(l_refused));
+    answerTo(back, QStringLiteral("/cm"));
+    answerTo(back, QStringLiteral("/area_lock"));
+    back.breakOff();
+    TestClient again;
+    joinServer(again);
+    // In the same area, still CM, and the area stayed locked.
+    const QString l_unlock = answerTo(again, QStringLiteral("/area_unlock"));
+    QVERIFY2(l_unlock.contains(QStringLiteral("unlocked")), qPrintable(l_unlock));
+    QVERIFY(answerTo(again, QStringLiteral("/area 1")).contains(QStringLiteral("already in area")));
 }
 
 void ProtocolTest::shuttingDownTellsThePlayers()

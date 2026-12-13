@@ -202,9 +202,10 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      */
     void broadcast(const akashi::Packet &packet, int area_index);
 
-    // Drops what is left of earlier connections of the same person, the same
-    // address and hardware id, that only wait for a reconnect.
-    void removeWaitingSessions(const akashi::ClientSession *f_returning);
+    // For somebody who comes back, seen by the address and the hardware id,
+    // while their lost connection still waits for them. They are in the same
+    // area again and still CM, but have to log in again.
+    void takeOldPlace(akashi::ClientSession *f_returning);
 
     /**
      * @brief Sends a packet to all clients in the server.

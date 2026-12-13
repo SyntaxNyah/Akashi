@@ -116,6 +116,25 @@ void MovementActions::leave(ClientIdentity &f_identity) const
     if (!f_identity.character().isEmpty()) {
         m_broadcaster.takenCharacters(l_left);
     }
+    giveUpAreas(f_identity);
+}
+
+void MovementActions::takeOver(const ClientIdentity &f_lost, ClientIdentity &f_returning) const
+{
+    f_returning.setAreaId(f_lost.areaId());
+    const QVector<Area *> l_areas = m_world.areas();
+    for (Area *l_area : l_areas) {
+        if (l_area->invited().contains(f_lost.id())) {
+            l_area->invite(f_returning.id());
+        }
+        if (l_area->owners().contains(f_lost.id())) {
+            l_area->addOwner(f_returning.id());
+        }
+    }
+}
+
+void MovementActions::giveUpAreas(const ClientIdentity &f_identity) const
+{
     const QVector<Area *> l_areas = m_world.areas();
     for (Area *l_area : l_areas) {
         l_area->uninvite(f_identity.id());

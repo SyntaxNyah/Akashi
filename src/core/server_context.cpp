@@ -1186,7 +1186,7 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     m_player_directory.addSession(client);
     m_moderation->applyStoredSanctions(client);
     connect(client, &akashi::ClientSession::connectionClosed, this, std::bind_front(&ServerContext::onClientConnectionClosed, this, client));
-    connect(client, &akashi::ClientSession::identityKnown, this, std::bind_front(&ServerContext::removeWaitingSessions, this, client));
+    connect(client, &akashi::ClientSession::identityKnown, this, std::bind_front(&ServerContext::takeOldPlace, this, client));
     connect(client, &akashi::ClientSession::reconnectTimedOut, this, std::bind_front(&ServerContext::removeSession, this, client));
 
     // This is the infamous workaround for
@@ -1195,14 +1195,17 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     client->sendPacket(ao2::DecryptorToClient{}.write());
 }
 
-void ServerContext::removeWaitingSessions(const akashi::ClientSession *f_returning)
+void ServerContext::takeOldPlace(akashi::ClientSession *f_returning)
 {
     const QVector<akashi::ClientSession *> l_clients = m_player_directory.sessions();
     for (akashi::ClientSession *l_client : l_clients) {
         if (l_client != f_returning && l_client->isWaitingForReconnect() &&
             l_client->ipid() == f_returning->ipid() && l_client->hwid() == f_returning->hwid()) {
+            m_movement_actions->takeOver(*l_client->active_identity, *f_returning->active_identity);
             l_client->cancelReconnectWait();
             removeSession(l_client);
+            // Another one may belong to their second client.
+            return;
         }
     }
 }
@@ -1542,6 +1545,10 @@ void ServerContext::removeSession(akashi::ClientSession *f_client)
     // Withdraw the client's presence while it is alive, then delete it - the
     // destructor never does the real teardown.
     f_client->leave();
+    if (!l_was_joined) {
+        // It may have taken over the areas of a lost connection already.
+        m_movement_actions->giveUpAreas(*f_client->active_identity);
+    }
     if (l_was_joined) {
         for (akashi::ClientIdentity *l_identity : std::as_const(f_client->identities)) {
             m_player_list.removeIdentity(l_identity);
@@ -1832,6 +1839,9 @@ std::optional<QString> ServerContext::reloadWorld()
         if (l_identity->session()->isJoined()) {
             l_placements.append({l_identity, m_world->areaName(l_identity->areaId())});
         }
+        else {
+            l_identity->setAreaId(0);
+        }
     }
 
     m_arup_broadcaster->clear();
@@ -1927,8 +1937,10 @@ void ServerContext::applyAreaMapping(const QVector<int> &f_mapping)
     const QList<akashi::ClientIdentity *> l_identities = identities();
     for (akashi::ClientIdentity *l_identity : l_identities) {
         const int l_old = l_identity->areaId();
-        if (l_old >= 0 && l_old < f_mapping.size() && f_mapping[l_old] >= 0 && f_mapping[l_old] != l_old) {
-            l_identity->setAreaId(f_mapping[l_old]);
+        if (l_old >= 0 && l_old < f_mapping.size() && f_mapping[l_old] != l_old) {
+            // Only somebody who is still joining can be bound for an area that
+            // was removed.
+            l_identity->setAreaId(std::max(f_mapping[l_old], 0));
         }
     }
 }

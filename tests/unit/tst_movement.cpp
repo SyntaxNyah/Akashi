@@ -119,6 +119,7 @@ class tst_Movement : public QObject
     void aFailureKeepsTheCharacter();
     void onlyPlayersMove();
     void whoIsGoneIsNotBroughtBack();
+    void comingBackKeepsAreasAndCm();
 };
 
 void tst_Movement::bothAreasAreTold()
@@ -342,8 +343,32 @@ void tst_Movement::whoIsGoneIsNotBroughtBack()
     QCOMPARE(l_rig.area(0).charactersTaken(), QList<int>({1}));
 }
 
-} // namespace unittests
-} // namespace tests
+void tst_Movement::comingBackKeepsAreasAndCm()
+{
+    Rig l_rig;
+    // Cleo is CM of the area she is in and of another one, and invited to a third.
+    l_rig.area(1).addOwner(2);
+    l_rig.area(2).addOwner(2);
+    l_rig.area(1).setLockState(Area::LockState::Locked);
+    l_rig.area(0).invite(2);
+
+    l_rig.movement.takeOver(l_rig.who(2), l_rig.who(1));
+    l_rig.movement.leave(l_rig.who(2));
+    QCOMPARE(l_rig.who(1).areaId(), 1);
+    QCOMPARE(l_rig.area(1).owners(), QList<int>({1}));
+    QCOMPARE(l_rig.area(2).owners(), QList<int>({1}));
+    QCOMPARE(l_rig.area(0).invited(), QList<int>({1}));
+    QCOMPARE(l_rig.area(0).owners(), QList<int>());
+    // There was a CM all the time.
+    QCOMPARE(l_rig.area(1).lockState(), Area::LockState::Locked);
+
+    l_rig.movement.giveUpAreas(l_rig.who(1));
+    QVERIFY(l_rig.area(1).owners().isEmpty());
+    QCOMPARE(l_rig.area(1).lockState(), Area::LockState::Free);
+}
+
+}
+}
 
 QTEST_GUILESS_MAIN(tests::unittests::tst_Movement)
 

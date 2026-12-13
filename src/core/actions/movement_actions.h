@@ -44,6 +44,12 @@ class AKASHI_CORE_EXPORT MovementActions
     // Gives up the area, the character, invitations and being CM. This is no
     // action, because nobody can refuse it.
     void leave(ClientIdentity &f_identity) const;
+    // Only invitations and being CM.
+    void giveUpAreas(const ClientIdentity &f_identity) const;
+    // For somebody who comes back after their connection was lost: the same
+    // area, invitations and areas that they are CM of. The old identity has to
+    // be there still, because an area without a CM is unlocked.
+    void takeOver(const ClientIdentity &f_lost, ClientIdentity &f_returning) const;
 
   private:
     Actions &m_actions;
