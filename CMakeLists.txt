@@ -55,6 +55,8 @@ set(AKASHI_SOURCES
   src/core/include/core/actions.h
   src/core/actions/area_actions.cpp
   src/core/actions/area_actions.h
+  src/core/actions/character_actions.cpp
+  src/core/actions/character_actions.h
   src/core/actions/evidence_actions.cpp
   src/core/actions/evidence_actions.h
   src/core/actions/background_actions.cpp
@@ -63,6 +65,8 @@ set(AKASHI_SOURCES
   src/core/actions/ic_chat_actions.h
   src/core/actions/judge_actions.cpp
   src/core/actions/judge_actions.h
+  src/core/actions/movement_actions.cpp
+  src/core/actions/movement_actions.h
   src/core/actions/ooc_chat_actions.cpp
   src/core/actions/ooc_chat_actions.h
   src/core/broadcaster.cpp

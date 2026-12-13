@@ -106,6 +106,8 @@ a native plugin can join a step or start an action itself:
 | `change_owner` | `owner` (the number of a player), `added`: false takes the CM away |
 | `change_status` | `status` |
 | `change_document` | `document`, empty clears it |
+| `change_area` | `area`. Filled in by the server: `from_area`, `from_floor`, `character_taken` (somebody has the character there, so it is lost) |
+| `change_character` | `character_id` (the place in the character list, -1 gives it back), `shows_selection` (back to the character list afterwards). Filled in by the server: `character` (the name), `from_character_id` |
 | `show_splash` | `splash`, `variant` (which verdict) |
 | `change_penalty` | `bar` (1 defence, 2 prosecution), `value` |
 | `say_ooc` | `message`, `name`, `to`, `channel`: `area`, `cm` (`/a`), `ownedAreas` (`/s`), `global`, `advert`, `pm` (only to the player `to`), `moderators` (`/m`), `globalModerator` (`/gm`) or `areaModerator` (`/lm`) |
@@ -145,8 +147,14 @@ Evidence always reaches the clients as a whole list, so a plugin can keep it
 from a client, but not change it there. The server and plugins count all of the
 evidence, also what is hidden.
 
-Joining, leaving and choosing a character do not work this way yet and still go
-through `rules`. Scripts cannot use actions yet.
+`change_area` and `change_character` only work for a player, so a plugin starts
+them with `performFor`. The checks and rules are those of the area that they go
+to, and a plugin cannot send them to another one on the way: it refuses, and
+starts a new action. Coming from somewhere else, both areas are told.
+
+Joining and leaving the server are no actions. `server_joined`, `player_left`
+and `player_disconnected` in `rules` tell of them. Scripts cannot use actions
+yet.
 
 With `internals` in `uses`, a native plugin also gets the server's own
 headers (`core/`, `world/`, `packets/`, `protocol/`, `shared/`). They can change with any

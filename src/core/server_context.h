@@ -78,7 +78,9 @@ class IcChatActions;
 class OocChatActions;
 class EvidenceActions;
 class AreaActions;
+class CharacterActions;
 class JudgeActions;
+class MovementActions;
 class RuleRegistry;
 class Scheduler;
 class TextFilterRegistry;
@@ -467,6 +469,8 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::OocChatActions *oocChatActions() const { return m_ooc_chat_actions.get(); }
     akashi::EvidenceActions *evidenceActions() const { return m_evidence_actions.get(); }
     akashi::AreaActions *areaActions() const { return m_area_actions.get(); }
+    akashi::MovementActions *movementActions() const { return m_movement_actions.get(); }
+    akashi::CharacterActions *characterActions() const { return m_character_actions.get(); }
     akashi::BackgroundActions *backgroundActions() const { return m_background_actions.get(); }
 
     akashi::RuleRegistry *ruleRegistry() const;
@@ -641,6 +645,8 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     std::unique_ptr<akashi::EvidenceActions> m_evidence_actions;
     std::unique_ptr<akashi::AreaActions> m_area_actions;
     std::unique_ptr<akashi::JudgeActions> m_judge_actions;
+    std::unique_ptr<akashi::MovementActions> m_movement_actions;
+    std::unique_ptr<akashi::CharacterActions> m_character_actions;
     std::unique_ptr<akashi::Broadcaster> m_broadcaster;
     std::shared_ptr<akashi::CoreModerationService> m_moderation;
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;

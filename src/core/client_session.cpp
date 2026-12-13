@@ -5,7 +5,13 @@
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
+#include "core/actions/character_actions.h"
 #include "core/actions/evidence_actions.h"
+#include "core/actions/ic_chat_actions.h"
+#include "core/actions/judge_actions.h"
+#include "core/actions/movement_actions.h"
+#include "core/actions/music_actions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -14,12 +20,8 @@
 #include "core/client_identity.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
-#include "core/actions/ic_chat_actions.h"
-#include "core/actions/judge_actions.h"
 #include "core/log_service.h"
 #include "core/moderation_service.h"
-#include "core/actions/music_actions.h"
-#include "core/actions/ooc_chat_actions.h"
 #include "core/player_directory.h"
 #include "core/player_list.h"
 #include "core/server_settings.h"
@@ -68,7 +70,7 @@ ClientIdentity *ClientSession::addIdentity(int f_id)
 }
 
 // What an AO2 client asks for is meant for its one identity.
-void ClientSession::changeArea(int f_area_id) { active_identity->changeArea(f_area_id); }
+void ClientSession::changeArea(int f_area_id) { tellOutcome(m_parts.movement_actions->changeArea(active_identity->actor(), {f_area_id})); }
 QStringList ClientSession::floorAreaNames() const { return active_identity->floorAreaNames(); }
 std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, const QVariantMap &f_payload) { return active_identity->checkBeforeRule(f_event, f_payload); }
 void ClientSession::runAfterRule(const QString &f_event, const QVariantMap &f_payload) { active_identity->runAfterRule(f_event, f_payload); }
@@ -138,7 +140,7 @@ void ClientSession::leave()
     // (banned) connection must not broadcast ARUPs to the whole server.
     if (m_stage == SessionStage::Joined && m_parts.world) {
         for (ClientIdentity *l_identity : std::as_const(identities)) {
-            l_identity->leave();
+            m_parts.movement_actions->leave(*l_identity);
         }
     }
 }
@@ -512,14 +514,9 @@ void ClientSession::broadcastPlayerCount()
 
 bool ClientSession::selectCharacter(int f_char_id)
 {
-    // A host-attached rule speaks its reason; the mechanism's refusal is
-    // silent and leaves the client on its character select screen.
-    if (const Refusal l_refusal = active_identity->takeCharacter(f_char_id); l_refusal && !l_refusal->isEmpty()) {
-        sendServerMessage(*l_refusal);
-    }
-    if (active_identity->char_id > SPECTATOR_ID) {
-        active_identity->spectator = false;
-    }
+    // A rule says why not. When somebody else has the character, the client
+    // just stays in its character list.
+    tellOutcome(m_parts.character_actions->change(active_identity->actor(), areaId(), {f_char_id}));
     return active_identity->char_id == f_char_id;
 }
 

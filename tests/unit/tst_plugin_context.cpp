@@ -1,10 +1,10 @@
 // AI-generated: written by Claude.
 #include "akashi/server_plugin.h"
 #include "core/actions.h"
+#include "core/actions/music_actions.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/log_service.h"
-#include "core/actions/music_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"

@@ -1,5 +1,6 @@
 // AI-generated: written by Claude.
 #include "akashi/permissions.h"
+#include "core/actions/movement_actions.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -7,6 +8,7 @@
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
+#include "log/log.h"
 #include "plugins/service_registry.h"
 #include "settings/config_store.h"
 #include "testtools/fake_connection.h"
@@ -171,8 +173,11 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     QVERIFY(l_settings.declare());
     akashi::PermissionRegistry l_permissions;
     akashi::AuthenticatorRegistry l_authenticators;
+    akashi::Log l_log;
+    akashi::Actions l_actions(l_world, l_players, l_rules, l_log, &l_services);
+    akashi::MovementActions l_movement(l_actions, l_players, l_world, l_characters, l_broadcaster, l_settings);
 
-    const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .rules = &l_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
+    const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .movement_actions = &l_movement, .rules = &l_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
     auto *l_connection = new FakeConnection(true);
     akashi::ClientSession l_session(l_parts, l_connection, l_players.takeId());
     l_players.addSession(&l_session);

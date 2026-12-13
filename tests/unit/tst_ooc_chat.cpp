@@ -1,11 +1,11 @@
 // AI-generated: written by Claude.
 #include "akashi/event.h"
 #include "akashi/permissions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/authenticator_registry.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/actions/ooc_chat_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"

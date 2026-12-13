@@ -2,9 +2,10 @@
 #include "akashi/area_rule.h"
 #include "akashi/log_event.h"
 #include "core/actions.h"
+#include "core/actions/music_actions.h"
+#include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/actions/music_actions.h"
 #include "core/player_directory.h"
 #include "log/log.h"
 #include "plugins/service_registry.h"
@@ -46,6 +47,7 @@ struct Rig
     QSettings areas_ini{QStringLiteral("tst_actions_blank_areas.ini"), QSettings::IniFormat};
     akashi::World world{&rules, &services, &areas_ini};
     akashi::PlayerDirectory players;
+    akashi::CharacterList characters;
     akashi::Log log;
     akashi::Actions actions{world, players, rules, log, &services};
     QList<akashi::FakeConnection *> connections;
@@ -60,7 +62,7 @@ struct Rig
         players.setCapacity(5);
         for (int i = 0; i < 2; ++i) {
             connections.append(new akashi::FakeConnection(true));
-            clients.append(new akashi::ClientSession({}, connections.last(), players.takeId()));
+            clients.append(new akashi::ClientSession({.world = &world, .characters = &characters}, connections.last(), players.takeId()));
             clients.last()->setAreaId(0);
             world.areaById(0)->enter(-1, i);
             players.addSession(clients.last());

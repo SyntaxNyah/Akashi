@@ -198,17 +198,7 @@ int akashi_subscribe_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_
     if (!f_handler) {
         return 0;
     }
-    // Scripts knew these events by other names first.
-    static const QHash<QString, QString> s_old_names = {
-        {QStringLiteral("player_joined_area"), QStringLiteral("player_joined")},
-        {QStringLiteral("player_left_area"), QStringLiteral("player_left")},
-        {QStringLiteral("ic_message"), QStringLiteral("ic_message_sent")},
-        {QStringLiteral("ooc_message"), QStringLiteral("ooc_message_sent")},
-    };
-    QString l_name = toString(f_name, f_name_length);
-    l_name = s_old_names.value(l_name, l_name);
-
-    return pluginOf(f_plugin)->addObserver(l_name, 0, [f_handler, f_handler_data](const akashi::RuleContext &f_context) {
+    return pluginOf(f_plugin)->addObserver(toString(f_name, f_name_length), 0, [f_handler, f_handler_data](const akashi::RuleContext &f_context) {
         // One flat map: the event's values and where it happened. The
         // event's own values win.
         QVariantMap l_values{
@@ -628,6 +618,9 @@ int akashi_target_change_area(AkashiCommandContext *f_context, int f_argument, i
             return 0;
         }
     }
-    l_target->changeArea(f_area_id);
+    if (const akashi::Refusal l_refusal = l_target->changeArea(f_area_id)) {
+        l_context->reply(*l_refusal);
+        return 0;
+    }
     return 1;
 }

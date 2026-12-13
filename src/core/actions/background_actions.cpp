@@ -1,9 +1,9 @@
 #include "core/actions/background_actions.h"
 
 #include "akashi/area_rule.h"
-#include "core/client_identity.h"
 #include "core/actions/music_actions.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/client_identity.h"
 #include "protocol/ao2/chat.h"
 #include "protocol/ao2/names.h"
 #include "settings/config_store.h"

@@ -2,8 +2,8 @@
 
 #include "akashi/area_rule.h"
 #include "core/actions/evidence_actions.h"
-#include "core/client_identity.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/client_identity.h"
 #include "core/player_directory.h"
 #include "world/area.h"
 

@@ -4,12 +4,13 @@
 #include "akashi/command_spec.h"
 #include "akashi/event.h"
 #include "akashi/permissions.h"
+#include "core/actions/character_actions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
-#include "core/actions/ooc_chat_actions.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
@@ -88,6 +89,11 @@ void cmdNeed(CommandContext &f_context)
     say(f_context, ooc::Channel::Advert);
 }
 
+static Outcome changeCharacter(CommandContext &f_context, const ClientIdentity &f_identity, const CharacterChange &f_change)
+{
+    return f_context.server()->characterActions()->change(f_identity.actor(), f_identity.areaId(), f_change);
+}
+
 void cmdSwitch(CommandContext &f_context)
 {
     int l_selected_char_id = f_context.server()->characterId(f_context.arguments().join(" "));
@@ -95,10 +101,9 @@ void cmdSwitch(CommandContext &f_context)
         f_context.reply("That does not look like a valid character.");
         return;
     }
-    if (auto l_refused = f_context.identity().takeCharacter(l_selected_char_id)) {
-        // A rule speaks its own reason; the mechanism refuses silently and
-        // keeps this door's traditional answer.
-        f_context.reply(l_refused->isEmpty() ? QStringLiteral("The character you picked is either taken or invalid.") : *l_refused);
+    const Outcome l_outcome = changeCharacter(f_context, f_context.identity(), {l_selected_char_id});
+    if (!l_outcome.is_done) {
+        f_context.reply(l_outcome.text.isEmpty() ? QStringLiteral("The character you picked is either taken or invalid.") : l_outcome.text);
     }
 }
 
@@ -123,9 +128,7 @@ void cmdRandomChar(CommandContext &f_context)
     }
 
     const int l_selected_char_id = randomEntry(l_free);
-    if (auto l_refused = f_context.identity().takeCharacter(l_selected_char_id); l_refused && !l_refused->isEmpty()) {
-        f_context.reply(*l_refused);
-    }
+    replyWith(f_context, changeCharacter(f_context, f_context.identity(), {l_selected_char_id}));
 }
 
 void cmdToggleGlobal(CommandContext &f_context)
@@ -305,7 +308,7 @@ void cmdCharCurse(CommandContext &f_context)
         for (ClientIdentity *l_identity : std::as_const(l_session->identities)) {
             f_context.server()->broadcaster()->takenCharacters(*l_identity->area());
             if (!l_session->charCurseList().contains(f_context.server()->characterId(l_identity->character()))) {
-                l_identity->takeCharacter(-1, true);
+                changeCharacter(f_context, *l_identity, {-1, true});
             }
         }
     }
@@ -337,7 +340,7 @@ void cmdUnCharCurse(CommandContext &f_context)
 
 void cmdCharSelect(CommandContext &f_context)
 {
-    f_context.identity().takeCharacter(-1, true);
+    replyWith(f_context, changeCharacter(f_context, f_context.identity(), {-1, true}));
 }
 
 void cmdForceCharSelect(CommandContext &f_context)

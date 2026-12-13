@@ -93,12 +93,15 @@ class AKASHI_CORE_EXPORT Action
     Area &area() const { return m_area; }
     // Puts it in the server log.
     void log(const QString &f_type, const QString &f_text) { m_log = ActionLog{f_type, f_text}; }
+    // Those in this area are told too, like where somebody comes from.
+    void tellAlso(Area &f_area) { m_other_area = &f_area; }
     // Says something to the one who asked, although it was done.
     void answer(const QString &f_text) { m_answer = f_text; }
 
   private:
     friend class Actions;
     Area &m_area;
+    QPointer<Area> m_other_area;
     std::optional<ActionLog> m_log;
     QString m_answer;
 };
@@ -202,6 +205,8 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
         ActionKind kind;
         ActionInfo info;
         QPointer<Area> area;
+        // Null when it concerns only one area.
+        QPointer<Area> other_area;
         // Null when the server or a plugin does it.
         QPointer<ClientIdentity> identity;
         // How many actions led to this one.
@@ -242,6 +247,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     Refusal makePackets(Run &f_run, const ActionValues &f_values, const PacketMaker &f_packets, const ActionReceivers &f_receives) const;
 
     Refusal findMissing(const Run &f_run) const;
+    bool isInvolved(const Run &f_run, const ClientIdentity &f_identity) const;
     bool isThere(const Area *f_area) const;
 
     void tellWaiting();

@@ -1,11 +1,14 @@
 #include "akashi/command_context.h"
 
 #include "akashi/permissions.h"
+#include "core/actions/character_actions.h"
+#include "core/actions/movement_actions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/actions/ooc_chat_actions.h"
 #include "core/server_context.h"
+#include "core/server_parts.h"
 #include "shared/random.h"
 #include "world/area.h"
 
@@ -44,14 +47,15 @@ void TargetPlayer::setSanction(const QString &f_sanction_id, bool f_active)
     m_identity->session()->setSanction(f_sanction_id, f_active);
 }
 
-void TargetPlayer::changeArea(int f_area_id)
+Refusal TargetPlayer::changeArea(int f_area_id)
 {
-    m_identity->changeArea(f_area_id);
+    const Outcome l_outcome = m_identity->parts().movement_actions->changeArea(m_identity->actor(), {f_area_id});
+    return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
 }
 
 void TargetPlayer::forceCharacterSelect()
 {
-    m_identity->takeCharacter(-1, true);
+    m_identity->parts().character_actions->change(m_identity->actor(), areaId(), {-1, true});
 }
 
 void TargetPlayer::sendPacket(const QString &f_header, const QStringList &f_fields)

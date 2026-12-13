@@ -10,6 +10,7 @@
 #include "protocol/packet.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -40,6 +41,8 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     // The number that players see and type. Areas, CMs and invitations use it.
     int id() const { return m_id; }
     ClientSession *session() const { return m_session; }
+    // The parts of the server that it works with.
+    const ServerParts &parts() const { return m_parts; }
     // Who this is, for an action.
     Actor actor() const;
 
@@ -79,9 +82,13 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     // To notice when the same is said twice.
     QString last_message;
 
-    // Everything that speaking changes. An action that fails puts it back.
+    // Everything that actions change. One that fails puts it back.
     struct State
     {
+        QPointer<Area> area;
+        QString character;
+        int char_id = -1;
+        bool spectator = true;
         QString showname;
         QString iniswap;
         QString pos;
@@ -126,17 +133,7 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     Refusal checkBeforeRule(const QString &f_event, const QVariantMap &f_values = {}) const;
     void runAfterRule(const QString &f_event, const QVariantMap &f_values = {}) const;
 
-    // --- Moving around ---
-
-    void changeArea(int f_area_id);
-    // -1 gives the character back. Returns why it did not work, which is empty
-    // when the player is not told. f_shows_selection sends the client back to
-    // its character list.
-    Refusal takeCharacter(int f_char_id, bool f_shows_selection = false);
     void changePosition(const QString &f_position);
-    // Gives up the area, the character, invitations and being CM.
-    void leave();
-
     void updateEvidenceList();
     // The names of the areas on its floor, and how they are doing.
     QStringList floorAreaNames() const;

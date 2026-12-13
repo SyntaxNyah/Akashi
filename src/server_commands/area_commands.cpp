@@ -4,6 +4,7 @@
 #include "akashi/permissions.h"
 #include "core/actions/area_actions.h"
 #include "core/actions/background_actions.h"
+#include "core/actions/movement_actions.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
@@ -85,7 +86,7 @@ void cmdArea(CommandContext &f_context)
             f_context.reply("That does not look like a valid area ID.");
             return;
         }
-        f_context.identity().changeArea(*l_new_area);
+        replyWith(f_context, l_server->movementActions()->changeArea(f_context.identity().actor(), {*l_new_area}));
     }
     else {
         f_context.reply("That does not look like a valid area ID.");
@@ -245,19 +246,30 @@ void cmdAreaKick(CommandContext &f_context)
     }
 
     akashi::Area *target_area = f_context.server()->areaById(target_area_id);
+    // Returns why it did not work.
+    const auto l_kick = [&](ClientIdentity &f_identity) -> Refusal {
+        const Outcome l_outcome = f_context.server()->movementActions()->changeArea(f_identity.actor(), {target_area_id});
+        if (!l_outcome.is_done) {
+            return "Client " + QString::number(f_identity.id()) + " could not be kicked to area " + target_area->displayName() + ": " + l_outcome.text;
+        }
+        l_area->uninvite(f_identity.id());
+        f_identity.sendServerMessage("You have been kicked to area " + target_area->displayName() + ".");
+        return std::nullopt;
+    };
 
     if (f_context.argument(0) == "all") {
+        QStringList l_problems;
         const QList<ClientIdentity *> l_identities = f_context.server()->identities();
         for (ClientIdentity *l_identity : l_identities) {
             if (l_identity->areaId() == f_context.areaId() && l_identity->id() != f_context.identityId()) {
                 if (!f_context.targetIsImmune(l_identity->id())) {
-                    l_identity->changeArea(target_area_id);
-                    l_area->uninvite(l_identity->id());
-                    l_identity->sendServerMessage("You have been kicked to area " + target_area->displayName() + ".");
+                    if (const Refusal l_problem = l_kick(*l_identity)) {
+                        l_problems.append(*l_problem);
+                    }
                 }
             }
         }
-        f_context.reply("All clients kicked to area " + target_area->displayName() + ".");
+        f_context.reply(l_problems.isEmpty() ? "All clients kicked to area " + target_area->displayName() + "." : l_problems.join('\n'));
         return;
     }
 
@@ -280,9 +292,10 @@ void cmdAreaKick(CommandContext &f_context)
         f_context.reply("That client is not in this area.");
         return;
     }
-    l_client_to_kick->changeArea(target_area_id);
-    l_area->uninvite(l_client_to_kick->id());
-    l_client_to_kick->sendServerMessage("You have been kicked to area " + target_area->displayName() + ".");
+    if (const Refusal l_problem = l_kick(*l_client_to_kick)) {
+        f_context.reply(*l_problem);
+        return;
+    }
     f_context.reply("Client " + f_context.argument(0) + " kicked to area " + target_area->displayName() + ".");
 }
 
@@ -438,7 +451,7 @@ void cmdFloor(CommandContext &f_context)
         return;
     }
 
-    f_context.identity().changeArea(l_floor->area_ids.first());
+    replyWith(f_context, l_server->movementActions()->changeArea(f_context.identity().actor(), {l_floor->area_ids.first()}));
 }
 
 void cmdCreateArea(CommandContext &f_context)

@@ -86,11 +86,23 @@ void ClientIdentity::setAreaId(int f_area_id)
 
 ClientIdentity::State ClientIdentity::state() const
 {
-    return {m_showname, iniswap, pos, offset, flipping, emote, pairing_with, last_message};
+    return {area(), m_character, char_id, spectator, m_showname, iniswap, pos, offset, flipping, emote, pairing_with, last_message};
 }
 
 void ClientIdentity::restore(const State &f_state)
 {
+    Area *l_now = area();
+    Area *l_before = f_state.area && m_parts.world->areaById(f_state.area->id()) == f_state.area ? f_state.area.data() : l_now;
+    if (l_now != l_before || m_character != f_state.character) {
+        if (l_now->identities().contains(m_id)) {
+            l_now->leave(m_parts.characters->idOf(m_character), m_id);
+            l_before->enter(m_parts.characters->idOf(f_state.character), m_id);
+        }
+        setCharacter(f_state.character);
+        setAreaId(l_before->id());
+    }
+    char_id = f_state.char_id;
+    spectator = f_state.spectator;
     setShowname(f_state.showname);
     iniswap = f_state.iniswap;
     pos = f_state.pos;
@@ -206,96 +218,6 @@ void ClientIdentity::runAfterRule(const QString &f_event, const QVariantMap &f_v
     m_parts.rules->notifyObservers(f_event, l_context);
 }
 
-void ClientIdentity::changeArea(int f_area_id)
-{
-    if (m_area_id == f_area_id) {
-        sendServerMessage("You are already in area " + m_parts.world->areaName(m_area_id));
-        return;
-    }
-    // A closed area lets in those who are invited, and staff anywhere.
-    if (!canPerformIn(permission::area_enter, f_area_id)) {
-        sendServerMessage("Area " + m_parts.world->areaName(f_area_id) + " is locked.");
-        return;
-    }
-    const QVariantMap l_values{{QStringLiteral("area_name"), m_parts.world->areaName(f_area_id)},
-                               {QStringLiteral("character_id"), m_parts.characters->idOf(m_character)}};
-    if (const Refusal l_refusal = askRules(m_parts, AreaEvents::PlayerJoined, ruleContext(*this, m_parts, l_values, f_area_id))) {
-        sendServerMessage(*l_refusal);
-        return;
-    }
-
-    const int l_old_area = m_area_id;
-    const int l_old_floor = m_parts.world->floorIdForArea(l_old_area);
-    if (!m_character.isEmpty()) {
-        area()->changeCharacter(m_parts.characters->idOf(m_character), -1);
-        m_parts.broadcaster->takenCharacters(*area());
-    }
-    area()->leave(char_id, m_id);
-    pairing_with = -1;
-
-    Area *l_target = m_parts.world->areaById(f_area_id);
-    const bool l_is_character_taken = l_target->charactersTaken().contains(m_parts.characters->idOf(m_character));
-    if (l_is_character_taken) {
-        setCharacter("");
-        char_id = -1;
-    }
-    l_target->enter(char_id, m_id);
-    setAreaId(f_area_id);
-    if (l_is_character_taken) {
-        sendPacket(ao2::JoinToClient{}.write());
-    }
-    sendServerMessage("You moved to area " + m_parts.world->areaName(m_area_id));
-
-    // The rules for it send what the new area looks like.
-    runAfterRule(AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), l_old_area},
-                                            {QStringLiteral("from_floor"), l_old_floor},
-                                            {QStringLiteral("character_taken"), l_is_character_taken}});
-}
-
-Refusal ClientIdentity::takeCharacter(int f_char_id, bool f_shows_selection)
-{
-    if (f_char_id >= m_parts.characters->count()) {
-        return QString();
-    }
-    const int l_from = m_parts.characters->idOf(m_character);
-    const bool l_is_cursed = m_session->isCharCursed() && !m_session->charCurseList().contains(f_char_id);
-
-    // Giving a character back claims nothing, so the rules are not asked.
-    if (f_char_id < 0) {
-        if (!l_is_cursed) {
-            area()->changeCharacter(l_from, -1);
-            setCharacter("");
-            char_id = f_char_id;
-            spectator = true;
-            pairing_with = -1;
-        }
-        if (f_shows_selection) {
-            sendPacket(ao2::JoinToClient{}.write());
-        }
-        return l_is_cursed ? Refusal(QString()) : std::nullopt;
-    }
-    if (l_is_cursed) {
-        return QString();
-    }
-
-    const QString l_name = m_parts.characters->nameOf(f_char_id);
-    const QVariantMap l_values{{QStringLiteral("character_id"), f_char_id}, {QStringLiteral("character"), l_name}, {QStringLiteral("from_character_id"), l_from}};
-    if (const Refusal l_refusal = checkBeforeRule(AreaEvents::CharacterChanged, l_values)) {
-        return l_refusal;
-    }
-    if (!area()->changeCharacter(l_from, f_char_id)) {
-        return QString();
-    }
-    setCharacter(l_name);
-    char_id = f_char_id;
-    setPosition(QString());
-    pairing_with = -1;
-    m_parts.broadcaster->takenCharacters(*area());
-    sendPacket(ao2::CharacterToClient{.player_id = m_id, .character = f_char_id}.write());
-    runAfterRule(AreaEvents::CharacterChanged, l_values);
-    return std::nullopt;
-}
-
 void ClientIdentity::setPosition(const QString &f_position)
 {
     const QString l_position = sanitizePosition(f_position);
@@ -311,20 +233,6 @@ void ClientIdentity::changePosition(const QString &f_position)
     // It can be another one than was asked for.
     sendServerMessage("Position changed to " + pos + ".");
     sendPacket(ao2::PositionToClient{.position = pos}.write());
-}
-
-void ClientIdentity::leave()
-{
-    area()->leave(m_parts.characters->idOf(m_character), m_id);
-    runAfterRule(AreaEvents::PlayerLeft);
-    if (!m_character.isEmpty()) {
-        m_parts.broadcaster->takenCharacters(*area());
-    }
-    const QVector<Area *> l_areas = m_parts.world->areas();
-    for (Area *l_area : l_areas) {
-        l_area->uninvite(m_id);
-        l_area->removeOwner(m_id);
-    }
 }
 
 void ClientIdentity::updateEvidenceList() { sendPacket(evidenceList(*area(), *this)); }

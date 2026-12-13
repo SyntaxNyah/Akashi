@@ -23,11 +23,17 @@
 #include "akashi/sanctions.h"
 #include "connection/listener.h"
 #include "core/actions/area_actions.h"
+#include "core/actions/background_actions.h"
+#include "core/actions/character_actions.h"
 #include "core/actions/evidence_actions.h"
+#include "core/actions/ic_chat_actions.h"
+#include "core/actions/judge_actions.h"
+#include "core/actions/movement_actions.h"
+#include "core/actions/music_actions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
-#include "core/actions/background_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
@@ -37,14 +43,10 @@
 #include "core/database_service.h"
 #include "core/db_manager.h"
 #include "core/discord_hook.h"
-#include "core/actions/ic_chat_actions.h"
-#include "core/actions/judge_actions.h"
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
-#include "core/actions/music_actions.h"
 #include "core/network_service.h"
-#include "core/actions/ooc_chat_actions.h"
 #include "core/permission_registry.h"
 #include "core/rule_actions.h"
 #include "core/scheduler.h"
@@ -510,6 +512,8 @@ void ServerContext::buildCore()
     m_area_actions = std::make_unique<akashi::AreaActions>(*m_actions, m_player_directory, *m_server_settings);
     m_judge_actions = std::make_unique<akashi::JudgeActions>(*m_actions, m_player_directory);
     m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
+    m_movement_actions = std::make_unique<akashi::MovementActions>(*m_actions, m_player_directory, *m_world, m_characters, *m_broadcaster, *m_server_settings);
+    m_character_actions = std::make_unique<akashi::CharacterActions>(*m_actions, m_player_directory, m_characters, *m_broadcaster);
     m_moderation = std::make_shared<akashi::CoreModerationService>(*db_manager, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
     m_services->registerService(m_moderation);
 }
@@ -1438,6 +1442,8 @@ akashi::ServerParts ServerContext::parts()
             .ooc_chat_actions = m_ooc_chat_actions.get(),
             .evidence_actions = m_evidence_actions.get(),
             .judge_actions = m_judge_actions.get(),
+            .movement_actions = m_movement_actions.get(),
+            .character_actions = m_character_actions.get(),
             .rules = m_rule_registry,
             .text_filters = m_text_filter_registry,
             .permissions = m_permission_registry,

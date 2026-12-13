@@ -3,13 +3,14 @@
 #include "akashi/permissions.h"
 #include "core/actions/area_actions.h"
 #include "core/actions/evidence_actions.h"
+#include "core/actions/judge_actions.h"
+#include "core/actions/movement_actions.h"
+#include "core/actions/music_actions.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/actions/judge_actions.h"
-#include "core/actions/music_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
@@ -58,6 +59,7 @@ struct Rig
     akashi::AreaActions controls{actions, players, settings};
     akashi::JudgeActions judge{actions, players};
     akashi::MusicActions music{actions, world};
+    akashi::MovementActions movement{actions, players, world, characters, broadcaster, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 
@@ -74,7 +76,7 @@ struct Rig
             return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.client_identity_id) : !blocked.contains(f_query.client_identity_id);
         };
         permissions.registerGrantSource("test", "test", l_grants, "test", {akashi::permission::area_cm, akashi::permission::use_wtce, akashi::permission::change_music});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();

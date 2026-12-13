@@ -2,8 +2,8 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "core/client_identity.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/client_identity.h"
 #include "core/server_context.h"
 #include "core/text_filter_registry.h"
 #include "packets/text_utils.h"

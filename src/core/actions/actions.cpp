@@ -237,6 +237,11 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
     Action l_action(*f_run.area);
     Refusal l_refusal = f_change(l_action);
     if (!l_refusal) {
+        f_run.other_area = l_action.m_other_area;
+        // The actor shows which character they have now.
+        if (f_run.identity && f_run.identity->character() != m_before[l_before].identity_state.character) {
+            f_run.info.actor = f_run.identity->actor();
+        }
         l_refusal = makePackets(f_run, f_values, f_packets, f_receives);
     }
     if (!l_refusal) {
@@ -259,7 +264,8 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
                 }
             }
         }
-        if (l_last.identity) {
+        // Whoever has left meanwhile stays away.
+        if (l_last.identity && m_players.identityById(l_last.identity->id()) == l_last.identity) {
             l_last.identity->restore(l_last.identity_state);
         }
     }
@@ -285,6 +291,11 @@ static bool isIn(const ClientIdentity &f_identity, const Area &f_area)
 bool Actions::isThere(const Area *f_area) const
 {
     return f_area && m_world.areaById(f_area->id()) == f_area;
+}
+
+bool Actions::isInvolved(const Run &f_run, const ClientIdentity &f_identity) const
+{
+    return isIn(f_identity, *f_run.area) || (isThere(f_run.other_area) && isIn(f_identity, *f_run.other_area));
 }
 
 Refusal Actions::letPluginsChange(Run &f_run, const ActionValues &f_values) const
@@ -372,7 +383,7 @@ Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const Pac
     const QList<QPointer<ClientIdentity>> l_receivers(l_identities.begin(), l_identities.end());
     QSet<const ClientSession *> l_reached;
     for (const QPointer<ClientIdentity> &l_identity : l_receivers) {
-        if (!l_identity || !(f_receives ? !l_reached.contains(l_identity->session()) && f_receives(*l_identity) : isIn(*l_identity, *f_run.area))) {
+        if (!l_identity || !(f_receives ? !l_reached.contains(l_identity->session()) && f_receives(*l_identity) : isInvolved(f_run, *l_identity))) {
             continue;
         }
         l_reached.insert(l_identity->session());
@@ -412,7 +423,7 @@ void Actions::tell(Run f_run) const
         // Areas are numbered by their place, which may have moved by now.
         f_run.info.area_id = f_run.area->id();
         for (const Receiver &l_receiver : std::as_const(f_run.receivers)) {
-            if (!l_receiver.identity || (f_run.only_area && !isIn(*l_receiver.identity, *f_run.area))) {
+            if (!l_receiver.identity || (f_run.only_area && !isInvolved(f_run, *l_receiver.identity))) {
                 continue;
             }
             for (const Packet &l_packet : l_receiver.packets) {

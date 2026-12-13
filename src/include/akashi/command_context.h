@@ -1,5 +1,6 @@
 #pragma once
 
+#include "akashi/action.h"
 #include "akashi/command_call.h"
 #include "akashi_core_export.h"
 
@@ -45,7 +46,8 @@ class AKASHI_CORE_EXPORT TargetPlayer
     bool hasSanction(const QString &f_sanction_id) const;
     void setSanction(const QString &f_sanction_id, bool f_active);
 
-    void changeArea(int f_area_id);
+    // Returns why they could not go there. They are not told.
+    Refusal changeArea(int f_area_id);
     void forceCharacterSelect();
 
     void sendPacket(const QString &f_header, const QStringList &f_fields);

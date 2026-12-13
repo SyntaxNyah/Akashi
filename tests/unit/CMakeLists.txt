@@ -15,6 +15,7 @@ set(UNIT_TESTS
     chat
     clientsession
     area_changes
+    movement
     ic_chat
     ooc_chat
     session_stage

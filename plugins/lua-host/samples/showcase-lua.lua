@@ -47,7 +47,7 @@ end)
 -- The payload is what the area rules see, plus the injected context ids
 -- client_identity_id/client_session_id/area_id/floor_id.
 local last_join = "nobody yet"
-akashi.subscribe_event("player_joined_area", function(payload)
+akashi.subscribe_event("player_joined", function(payload)
     last_join = "player " .. payload.client_identity_id .. " of client " .. payload.client_session_id .. " (area " .. payload.area_id .. ")"
 end)
 

@@ -39,32 +39,23 @@ void Broadcaster::toArea(const Packet &f_packet, int f_area_id) const
 
 void Broadcaster::takenCharacters(const Area &f_area) const
 {
-    QList<bool> l_taken(m_characters.count(), false);
-    const QList<int> l_taken_ids = f_area.charactersTaken();
-    for (const int l_id : l_taken_ids) {
-        if (l_id >= 0 && l_id < l_taken.size()) {
-            l_taken[l_id] = true;
-        }
-    }
-    const Packet l_packet = ao2::CharactersTakenToClient{.taken = l_taken}.write();
-
     const QList<ClientIdentity *> l_identities = m_players.identities();
     for (ClientIdentity *l_identity : l_identities) {
-        if (l_identity->areaId() != f_area.id()) {
-            continue;
+        if (l_identity->areaId() == f_area.id()) {
+            l_identity->sendPacket(takenCharactersFor(f_area, *l_identity));
         }
-        const ClientSession *l_client = l_identity->session();
-        if (!l_client->isCharCursed()) {
-            l_identity->sendPacket(l_packet);
-            continue;
-        }
-        // Everything they may not play looks taken.
-        QList<bool> l_cursed = l_taken;
-        for (int i = 0; i < l_cursed.size(); ++i) {
-            l_cursed[i] = l_taken[i] || !l_client->charCurseList().contains(i);
-        }
-        l_identity->sendPacket(ao2::CharactersTakenToClient{.taken = l_cursed}.write());
     }
+}
+
+Packet Broadcaster::takenCharactersFor(const Area &f_area, const ClientIdentity &f_identity) const
+{
+    const ClientSession &l_session = *f_identity.session();
+    QList<bool> l_taken(m_characters.count(), false);
+    const QList<int> l_taken_ids = f_area.charactersTaken();
+    for (int i = 0; i < l_taken.size(); ++i) {
+        l_taken[i] = l_taken_ids.contains(i) || (l_session.isCharCursed() && !l_session.charCurseList().contains(i));
+    }
+    return ao2::CharactersTakenToClient{.taken = l_taken}.write();
 }
 
 } // namespace akashi
