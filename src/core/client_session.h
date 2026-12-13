@@ -225,6 +225,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     std::optional<QString> applyTextFilters(const QString &f_text, akashi::TextChannel f_channel) const override;
 
     bool isAfk() const;
+    // Marks all of their identities, or takes the mark away.
     void setAfk(bool f_afk);
     bool isPmMuted() const;
     void setPmMuted(bool f_pm_muted);

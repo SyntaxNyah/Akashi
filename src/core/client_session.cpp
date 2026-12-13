@@ -221,10 +221,7 @@ void ClientSession::resetAfk(const QString &f_header)
     if (f_header != "CH" && m_stage == SessionStage::Joined) {
         if (afk) {
             sendServerMessage("You are no longer AFK.");
-        }
-        afk = false;
-        if (characterName().endsWith(" [AFK]")) {
-            setCharacterName(characterName().remove(" [AFK]"));
+            setAfk(false);
         }
         afk_timer->start(m_parts.settings->afk_timeout() * 1000);
     }
@@ -362,9 +359,8 @@ void ClientSession::onAfkTimeout()
 {
     if (!afk) {
         sendServerMessage("You are now AFK.");
-        setCharacterName(characterName() + " [AFK]");
+        setAfk(true);
     }
-    afk = true;
 }
 
 // How long a connection may sit unidentified before it is dropped. A stock
@@ -612,6 +608,15 @@ bool ClientSession::isAfk() const
 void ClientSession::setAfk(bool f_afk)
 {
     afk = f_afk;
+    // The person is away, so none of their identities answers.
+    static const QString s_mark = QStringLiteral(" [AFK]");
+    for (ClientIdentity *l_identity : std::as_const(identities)) {
+        QString l_name = l_identity->showname();
+        if (l_name.endsWith(s_mark)) {
+            l_name.chop(s_mark.size());
+        }
+        l_identity->setShowname(f_afk ? l_name + s_mark : l_name);
+    }
 }
 
 bool ClientSession::isPmMuted() const
