@@ -6,6 +6,7 @@
 #include <QDebug>
 #include <QSet>
 
+#include <algorithm>
 #include <utility>
 
 namespace akashi {
@@ -77,6 +78,16 @@ void RuleRegistry::unregisterActions(const QString &f_owner)
     removeOwnedBy(m_actions, f_owner);
 }
 
+// Returns nothing, or allows it, after the plugin was stopped.
+template <typename Result>
+static std::function<Result(const RuleContext &)> whileRegistered(std::function<Result(const RuleContext &)> f_function, const std::weak_ptr<bool> &f_is_registered)
+{
+    if (!f_function) {
+        return {};
+    }
+    return [f_function, f_is_registered](const RuleContext &f_context) { return f_is_registered.expired() ? Result() : f_function(f_context); };
+}
+
 std::optional<BeforeRuleFunction> RuleRegistry::buildBefore(const QString &f_name, ServiceRegistry &f_services, const QVariantMap &f_args) const
 {
     AKASHI_ASSERT_OWNER_THREAD();
@@ -86,7 +97,7 @@ std::optional<BeforeRuleFunction> RuleRegistry::buildBefore(const QString &f_nam
     const auto *l_factory = std::get_if<BeforeActionFactory>(&it->factory);
     if (!l_factory)
         return std::nullopt;
-    return (*l_factory)(f_services, f_args);
+    return whileRegistered((*l_factory)(f_services, f_args), it->is_registered);
 }
 
 std::optional<AfterRuleFunction> RuleRegistry::buildAfter(const QString &f_name, ServiceRegistry &f_services, const QVariantMap &f_args) const
@@ -98,7 +109,7 @@ std::optional<AfterRuleFunction> RuleRegistry::buildAfter(const QString &f_name,
     const auto *l_factory = std::get_if<AfterActionFactory>(&it->factory);
     if (!l_factory)
         return std::nullopt;
-    return (*l_factory)(f_services, f_args);
+    return whileRegistered((*l_factory)(f_services, f_args), it->is_registered);
 }
 
 std::optional<TransformRuleFunction> RuleRegistry::buildTransform(const QString &f_name, ServiceRegistry &f_services, const QVariantMap &f_args) const
@@ -110,7 +121,7 @@ std::optional<TransformRuleFunction> RuleRegistry::buildTransform(const QString 
     const auto *l_factory = std::get_if<TransformActionFactory>(&it->factory);
     if (!l_factory)
         return std::nullopt;
-    return (*l_factory)(f_services, f_args);
+    return whileRegistered((*l_factory)(f_services, f_args), it->is_registered);
 }
 
 RulePhase RuleRegistry::actionPhase(const QString &f_name) const
@@ -279,7 +290,7 @@ int RuleRegistry::removeRules(const QString &f_owner, const QSet<QString> &f_own
 void RuleRegistry::registerObserver(const QString &f_event, int f_order, ObserverFunction f_fn, const QString &f_owner)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    insertByOrder(m_observers, {f_event, f_order, std::move(f_fn), f_owner});
+    insertByOrder(m_observers, {f_event, f_order, std::move(f_fn), f_owner, ++m_last_observer_id});
 }
 
 void RuleRegistry::unregisterObservers(const QString &f_owner)
@@ -296,14 +307,13 @@ void RuleRegistry::publish(const QString &f_event, const QVariantMap &f_payload,
 void RuleRegistry::notifyObservers(const QString &f_event, const RuleContext &f_context)
 {
     AKASHI_ASSERT_OWNER_THREAD();
-    // Iterate a snapshot so an observer may register or unregister an observer
-    // from inside its own callback (or a plugin may unload mid-dispatch)
-    // without invalidating the vector under us; the change takes effect from
-    // the next event on.
+    // An observer can add others while it is called, which then start with the
+    // next event, or stop a plugin, whose observers must not be called again.
     const QVector<ObserverEntry> l_observers = m_observers;
     for (const ObserverEntry &l_entry : l_observers) {
-        if (l_entry.event == f_event)
+        if (l_entry.event == f_event && std::ranges::find(m_observers, l_entry.id, &ObserverEntry::id) != m_observers.end()) {
             l_entry.function(f_context);
+        }
     }
 }
 

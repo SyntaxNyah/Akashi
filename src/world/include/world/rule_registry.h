@@ -133,6 +133,9 @@ class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
         std::variant<BeforeActionFactory, AfterActionFactory, TransformActionFactory> factory;
         RulePhase phase;
         QString owner_id;
+        // Goes with the registration. The functions made by the factory look
+        // at it, so they do nothing once the plugin was stopped.
+        std::shared_ptr<bool> is_registered = std::make_shared<bool>(true);
     };
 
     struct ObserverEntry
@@ -141,10 +144,12 @@ class AKASHI_CORE_EXPORT RuleRegistry : public Service, public OwnedRegistry
         int order = 0;
         ObserverFunction function;
         QString owner_id;
+        quint64 id = 0;
     };
 
     QHash<QString, ActionFactory> m_actions;
     QVector<ObserverEntry> m_observers;
+    quint64 m_last_observer_id = 0;
     QThread *m_owner_thread;
 };
 

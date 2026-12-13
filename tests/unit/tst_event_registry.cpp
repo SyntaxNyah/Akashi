@@ -1,6 +1,7 @@
 // AI-generated: written by Claude.
 #include "akashi/area_rule.h"
 #include "akashi/event.h"
+#include "plugins/service_registry.h"
 #include "world/rule_registry.h"
 
 #include <QTest>
@@ -18,6 +19,7 @@ class tst_EventRegistry : public QObject
     void observersFilterByEvent();
     void observerOwnerSweepRemovesOnlyThatOwner();
     void observerRegisteringMidNotifyDoesNotCorruptTheList();
+    void aStoppedPluginIsNotCalledAgain();
     void notifyingAnEmptyRegistryIsHarmless();
     void observersSeeTheContext();
     void customEventsRoundTripThroughObservers();
@@ -154,6 +156,28 @@ void tst_EventRegistry::observerRegisteringMidNotifyDoesNotCorruptTheList()
     // The spawner never sees its own children within a single dispatch: each
     // notify runs the observers present when it began.
     QVERIFY(l_spawned_runs > 0);
+}
+
+void tst_EventRegistry::aStoppedPluginIsNotCalledAgain()
+{
+    akashi::RuleRegistry l_registry;
+    akashi::ServiceRegistry l_services;
+    int l_calls = 0;
+    // The first observer stops the plugin that the second one belongs to.
+    l_registry.registerObserver(
+        "modcall", 0, [&](const akashi::RuleContext &) { l_registry.unregisterAll("stopped"); }, "other");
+    l_registry.registerObserver(
+        "modcall", 1, [&](const akashi::RuleContext &) { ++l_calls; }, "stopped");
+    l_registry.registerBeforeAction(
+        "refuse", [&](akashi::ServiceRegistry &, const QVariantMap &) -> akashi::BeforeRuleFunction { return [&](const akashi::RuleContext &) { return ++l_calls, akashi::RuleVerdict{false, "no"}; }; }, "stopped");
+    const auto l_rule = l_registry.buildBefore("refuse", l_services, {});
+    QVERIFY(!(*l_rule)({}).allowed);
+    QCOMPARE(l_calls, 1);
+
+    l_registry.notifyObservers("modcall", {});
+    // A list of rules that is being gone through may still have it.
+    QVERIFY((*l_rule)({}).allowed);
+    QCOMPARE(l_calls, 1);
 }
 
 void tst_EventRegistry::notifyingAnEmptyRegistryIsHarmless()
