@@ -1,6 +1,5 @@
 // AI-generated: written by Claude.
 #include "akashi/log_event.h"
-#include "akashi/log_writer.h"
 #include "akashi/log_writer_plugin.h"
 #include "core/log_service.h"
 
@@ -20,9 +19,9 @@ class TestWriter : public akashi::LogWriter
     {}
 
     QString writerId() const override { return id; }
-    void write(const akashi::LogEvent &f_event) override
+    void write(const akashi::LogEntry &f_entry) override
     {
-        received.append(f_event);
+        received.append(akashi::LogEvent::fromEntry(f_entry));
         if (hold) {
             hold->release();
         }
@@ -92,6 +91,8 @@ class tst_LogService : public QObject
     void emptyAreaBucketsUnderServer();
     void customTemplate();
     void pluginWritesOnlyInItsMode();
+    void nobodyCanMakeUpALine();
+    void everyValueSurvivesTheLog();
 };
 
 void tst_LogService::bufferRoundTrip()
@@ -105,11 +106,11 @@ void tst_LogService::bufferRoundTrip()
     l_event.message = QStringLiteral("Objection!");
     l_service.log(l_event);
 
-    auto l_events = l_service.recentEvents(QStringLiteral("Courtroom"), 10);
+    auto l_events = l_service.recent(QStringLiteral("Courtroom"), 10);
     QCOMPARE(l_events.size(), 1);
-    QCOMPARE(l_events.first().char_name, QStringLiteral("Phoenix"));
-    QCOMPARE(l_events.first().message, QStringLiteral("Objection!"));
-    QVERIFY(l_events.first().timestamp > 0);
+    QCOMPARE(akashi::LogEvent::fromEntry(l_events.first()).char_name, QStringLiteral("Phoenix"));
+    QCOMPARE(akashi::LogEvent::fromEntry(l_events.first()).message, QStringLiteral("Objection!"));
+    QVERIFY(akashi::LogEvent::fromEntry(l_events.first()).timestamp > 0);
 }
 
 void tst_LogService::bufferEvictsOldest()
@@ -124,10 +125,10 @@ void tst_LogService::bufferEvictsOldest()
         l_service.log(l_event);
     }
 
-    auto l_events = l_service.recentEvents(QStringLiteral("Lobby"), 0);
+    auto l_events = l_service.recent(QStringLiteral("Lobby"), 0);
     QCOMPARE(l_events.size(), 3);
-    QCOMPARE(l_events.first().message, QStringLiteral("2"));
-    QCOMPARE(l_events.last().message, QStringLiteral("4"));
+    QCOMPARE(akashi::LogEvent::fromEntry(l_events.first()).message, QStringLiteral("2"));
+    QCOMPARE(akashi::LogEvent::fromEntry(l_events.last()).message, QStringLiteral("4"));
 }
 
 void tst_LogService::formatNamedPlaceholders()
@@ -144,7 +145,7 @@ void tst_LogService::formatNamedPlaceholders()
     l_event.message = QStringLiteral("ban");
     l_event.args = QStringLiteral("badguy spamming");
 
-    QString l_formatted = l_service.formatEvent(l_event);
+    QString l_formatted = l_service.format(l_event);
     QVERIFY(l_formatted.contains(QStringLiteral("Basement")));
     QVERIFY(l_formatted.contains(QStringLiteral("CMD")));
     QVERIFY(l_formatted.contains(QStringLiteral("Phoenix Wright")));
@@ -169,7 +170,7 @@ void tst_LogService::formatAllEventTypes()
         l_event.type = l_type;
         l_event.area = QStringLiteral("Room");
         l_event.char_name = QStringLiteral("Test");
-        QString l_result = l_service.formatEvent(l_event);
+        QString l_result = l_service.format(l_event);
         QVERIFY2(!l_result.isEmpty(), qPrintable("No template for type: " + l_type));
     }
 }
@@ -190,7 +191,7 @@ void tst_LogService::legacyPositionalMigration()
     l_event.target_ipid = QStringLiteral("beef1234");
     l_event.message = QStringLiteral("spamming");
 
-    QCOMPARE(l_service.formatEvent(l_event), QStringLiteral("K|Admin|beef1234|spamming"));
+    QCOMPARE(l_service.format(l_event), QStringLiteral("K|Admin|beef1234|spamming"));
 }
 
 void tst_LogService::positionalLineagePickedByFieldCount()
@@ -211,13 +212,13 @@ void tst_LogService::positionalLineagePickedByFieldCount()
     // ipid and area, and %6 is the message.
     l_service.registerTemplate(akashi::log_type::IC,
                                QStringLiteral("[%1][%5][IC][%2(%3)][%4]%6"));
-    QString l_old = l_service.formatEvent(l_event);
+    QString l_old = l_service.format(l_event);
     QVERIFY(l_old.contains(QStringLiteral("[Basement][IC][Phoenix(Nick)][abcd1234]Objection!")));
 
     // The later sample layout uses %7 and carries the client id.
     l_service.registerTemplate(akashi::log_type::IC,
                                QStringLiteral("[%1][%2][IC]{%3}[%4]%5(%6): %7"));
-    QString l_new = l_service.formatEvent(l_event);
+    QString l_new = l_service.format(l_event);
     QVERIFY(l_new.contains(QStringLiteral("[Basement][IC]{abcd1234}[3]Phoenix(Nick): Objection!")));
 }
 
@@ -240,7 +241,7 @@ void tst_LogService::forkDialectWarnsAndStaysLiteral()
     l_event.type = akashi::log_type::Login;
     l_event.message = QStringLiteral("hello");
 
-    QCOMPARE(l_service.formatEvent(l_event), QStringLiteral("[<time>][LOGIN]: <passed> hello"));
+    QCOMPARE(l_service.format(l_event), QStringLiteral("[<time>][LOGIN]: <passed> hello"));
 }
 
 void tst_LogService::loginTemplateRendersTheOutcome()
@@ -253,17 +254,17 @@ void tst_LogService::loginTemplateRendersTheOutcome()
     l_event.ipid = QStringLiteral("abcd1234");
     l_event.char_name = QStringLiteral("Phoenix");
     l_event.success = false;
-    QVERIFY(l_service.formatEvent(l_event).contains(QStringLiteral("[LOGIN][FAILED]")));
+    QVERIFY(l_service.format(l_event).contains(QStringLiteral("[LOGIN][FAILED]")));
 
     l_event.success = true;
-    QVERIFY(l_service.formatEvent(l_event).contains(QStringLiteral("[LOGIN][SUCCESS]")));
+    QVERIFY(l_service.format(l_event).contains(QStringLiteral("[LOGIN][SUCCESS]")));
 
     // The legacy positional login maps %2 to the outcome, as its own
     // documentation always said.
     l_service.registerTemplate(akashi::log_type::Login,
                                QStringLiteral("[%1][LOGIN][%2][%3][%4(%5)]"));
     l_event.success = false;
-    QVERIFY(l_service.formatEvent(l_event).contains(QStringLiteral("[LOGIN][FAILED]")));
+    QVERIFY(l_service.format(l_event).contains(QStringLiteral("[LOGIN][FAILED]")));
 }
 
 void tst_LogService::unknownPlaceholderWarnsAndStaysLiteral()
@@ -282,7 +283,7 @@ void tst_LogService::unknownPlaceholderWarnsAndStaysLiteral()
     l_event.message = QStringLiteral("Objection!");
 
     // The template still loads; the unknown token lands as written.
-    QCOMPARE(l_service.formatEvent(l_event), QStringLiteral("[{char}] Objection!"));
+    QCOMPARE(l_service.format(l_event), QStringLiteral("[{char}] Objection!"));
 }
 
 void tst_LogService::writerRegistration()
@@ -290,7 +291,7 @@ void tst_LogService::writerRegistration()
     akashi::LogService l_service(nullptr);
 
     auto l_writer = std::make_shared<TestWriter>();
-    l_service.registerWriter(l_writer, QStringLiteral("test-plugin"));
+    l_service.addWriter(l_writer, QStringLiteral("test-plugin"));
 
     l_service.unregisterAll(QStringLiteral("test-plugin"));
 }
@@ -302,7 +303,7 @@ void tst_LogService::writerReceivesEvent()
     QSemaphore l_sem;
     auto l_writer = std::make_shared<TestWriter>();
     l_writer->hold = &l_sem;
-    l_service.registerWriter(l_writer, QStringLiteral("test"));
+    l_service.addWriter(l_writer, QStringLiteral("test"));
 
     akashi::LogEvent l_event;
     l_event.type = akashi::log_type::IC;
@@ -326,9 +327,9 @@ void tst_LogService::writerFormatsOnTheWorkerThread()
     {
       public:
         QString writerId() const override { return QStringLiteral("formatting"); }
-        void write(const akashi::LogEvent &f_event) override
+        void write(const akashi::LogEntry &f_entry) override
         {
-            formatted = service->formatEvent(f_event);
+            formatted = service->format(f_entry);
             hold->release();
         }
         akashi::LogService *service = nullptr;
@@ -340,7 +341,7 @@ void tst_LogService::writerFormatsOnTheWorkerThread()
     auto l_writer = std::make_shared<FormattingWriter>();
     l_writer->service = &l_service;
     l_writer->hold = &l_sem;
-    l_service.registerWriter(l_writer, QStringLiteral("test"));
+    l_service.addWriter(l_writer, QStringLiteral("test"));
 
     akashi::LogEvent l_event;
     l_event.timestamp = 1000;
@@ -363,8 +364,8 @@ void tst_LogService::multipleWritersReceive()
     auto l_writer1 = std::make_shared<TestWriter>(QStringLiteral("test-1"));
     auto l_writer2 = std::make_shared<TestWriter>(QStringLiteral("test-2"));
     l_writer2->hold = &l_sem;
-    l_service.registerWriter(l_writer1, QStringLiteral("a"));
-    l_service.registerWriter(l_writer2, QStringLiteral("b"));
+    l_service.addWriter(l_writer1, QStringLiteral("a"));
+    l_service.addWriter(l_writer2, QStringLiteral("b"));
 
     akashi::LogEvent l_event;
     l_event.type = akashi::log_type::OOC;
@@ -385,8 +386,8 @@ void tst_LogService::unregisterByOwner()
     auto l_kept = std::make_shared<TestWriter>(QStringLiteral("kept"));
     auto l_removed = std::make_shared<TestWriter>(QStringLiteral("removed"));
     l_kept->hold = &l_sem;
-    l_service.registerWriter(l_removed, QStringLiteral("plugin-a"));
-    l_service.registerWriter(l_kept, QStringLiteral("plugin-b"));
+    l_service.addWriter(l_removed, QStringLiteral("plugin-a"));
+    l_service.addWriter(l_kept, QStringLiteral("plugin-b"));
 
     l_service.unregisterAll(QStringLiteral("plugin-a"));
 
@@ -407,7 +408,7 @@ void tst_LogService::unregisterUnknownOwnerKeepsWriters()
     QSemaphore l_sem;
     auto l_writer = std::make_shared<TestWriter>();
     l_writer->hold = &l_sem;
-    l_service.registerWriter(l_writer, QStringLiteral("plugin-a"));
+    l_service.addWriter(l_writer, QStringLiteral("plugin-a"));
 
     l_service.unregisterAll(QStringLiteral("plugin-b"));
 
@@ -429,9 +430,9 @@ void tst_LogService::sameWriterIdRegisteredTwiceIsRefused()
     QSemaphore l_sem;
     auto l_writer = std::make_shared<TestWriter>();
     l_writer->hold = &l_sem;
-    l_service.registerWriter(l_writer, QStringLiteral("plugin-a"));
+    l_service.addWriter(l_writer, QStringLiteral("plugin-a"));
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("test.*plugin-b.*plugin-a")));
-    l_service.registerWriter(l_writer, QStringLiteral("plugin-b"));
+    l_service.addWriter(l_writer, QStringLiteral("plugin-b"));
 
     akashi::LogEvent l_event;
     l_event.type = akashi::log_type::IC;
@@ -453,7 +454,7 @@ void tst_LogService::sameWriterIdRegisteredTwiceIsRefused()
     QSemaphore l_witness_sem;
     auto l_witness = std::make_shared<TestWriter>(QStringLiteral("witness"));
     l_witness->hold = &l_witness_sem;
-    l_service.registerWriter(l_witness, QStringLiteral("plugin-c"));
+    l_service.addWriter(l_witness, QStringLiteral("plugin-c"));
     l_service.log(l_event);
     QVERIFY(l_witness_sem.tryAcquire(1, 5000));
     QCOMPARE(l_writer->received.size(), 2);
@@ -482,7 +483,7 @@ void tst_LogService::unregisterWaitsForTheWriterToGo()
     l_event.type = akashi::log_type::IC;
     for (int i = 0; i < 50; i++) {
         std::atomic<QThread *> l_destroyed_on = nullptr;
-        l_service.registerWriter(std::make_shared<SlowWriter>(&l_destroyed_on), QStringLiteral("plugin"));
+        l_service.addWriter(std::make_shared<SlowWriter>(&l_destroyed_on), QStringLiteral("plugin"));
         if (i % 2 == 0) {
             l_service.log(l_event);
         }
@@ -500,7 +501,7 @@ void tst_LogService::formatMissingFieldsEmpty()
     l_event.timestamp = 1000;
     l_event.type = akashi::log_type::IC;
 
-    QString l_formatted = l_service.formatEvent(l_event);
+    QString l_formatted = l_service.format(l_event);
     QVERIFY(!l_formatted.contains(QStringLiteral("{char_name}")));
     QVERIFY(!l_formatted.contains(QStringLiteral("{area}")));
 }
@@ -515,7 +516,7 @@ void tst_LogService::formatUnknownTypeIsEmpty()
     l_event.type = QStringLiteral("no_such_type");
     l_event.message = QStringLiteral("lost");
 
-    QCOMPARE(l_service.formatEvent(l_event), QString());
+    QCOMPARE(l_service.format(l_event), QString());
 }
 
 void tst_LogService::emptyAreaBucketsUnderServer()
@@ -529,9 +530,9 @@ void tst_LogService::emptyAreaBucketsUnderServer()
 
     // An area-less event lands in the SERVER bucket; asking for the empty
     // area or any unknown one reads nothing.
-    QCOMPARE(l_service.recentEvents(QStringLiteral("SERVER"), 0).size(), 1);
-    QVERIFY(l_service.recentEvents(QString(), 0).isEmpty());
-    QVERIFY(l_service.recentEvents(QStringLiteral("Atlantis"), 0).isEmpty());
+    QCOMPARE(l_service.recent(QStringLiteral("SERVER"), 0).size(), 1);
+    QVERIFY(l_service.recent(QString(), 0).isEmpty());
+    QVERIFY(l_service.recent(QStringLiteral("Atlantis"), 0).isEmpty());
 }
 
 void tst_LogService::customTemplate()
@@ -548,7 +549,7 @@ void tst_LogService::customTemplate()
     l_event.message = QStringLiteral("channeling");
     l_event.area = QStringLiteral("Temple");
 
-    QString l_formatted = l_service.formatEvent(l_event);
+    QString l_formatted = l_service.format(l_event);
     QCOMPARE(l_formatted, QStringLiteral("Maya did channeling in Temple"));
 }
 
@@ -573,6 +574,27 @@ void tst_LogService::pluginWritesOnlyInItsMode()
     l_service.setLoggingMode(QStringLiteral("sql"));
     QVERIFY(l_service.removePlugin(l_info.id).isEmpty());
     QCOMPARE(l_plugin.alive.load(), 0);
+}
+
+void tst_LogService::nobodyCanMakeUpALine()
+{
+    akashi::LogService l_service(nullptr);
+    akashi::LogEvent l_event;
+    l_event.type = akashi::log_type::OOC;
+    l_event.ipid = QStringLiteral("abcd1234");
+    l_event.message = QStringLiteral("hi\n[LOGIN][SUCCESS] {ipid}");
+    const QString l_line = l_service.format(l_event);
+    QVERIFY(!l_line.contains(QLatin1Char('\n')));
+    QVERIFY(l_line.endsWith(QStringLiteral("hi\\n[LOGIN][SUCCESS] {ipid}")));
+}
+
+void tst_LogService::everyValueSurvivesTheLog()
+{
+    const akashi::LogEvent l_event{1, "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", false};
+    const akashi::LogEvent l_back = akashi::LogEvent::fromEntry(l_event);
+    QCOMPARE(l_back.timestamp, 1);
+    QCOMPARE(QStringList({l_back.type, l_back.area, l_back.char_name, l_back.ooc_name, l_back.ipid, l_back.client_id, l_back.message, l_back.args, l_back.moderator, l_back.target_ipid, l_back.duration, l_back.hwid}).join(QString()), QStringLiteral("abcdefghijkl"));
+    QVERIFY(!l_back.success);
 }
 
 } // namespace unittests

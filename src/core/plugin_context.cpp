@@ -518,9 +518,9 @@ QStringList PluginContext::recentLog(const QString &f_area, int f_count) const
     }
     QStringList l_lines;
     if (const auto l_log = server<LogService>("akashi.log")) {
-        const QList<LogEvent> l_events = l_log->recentEvents(f_area, f_count);
-        for (const LogEvent &l_event : l_events) {
-            l_lines.append(l_log->formatEvent(l_event));
+        const QList<LogEntry> l_events = l_log->recent(f_area, f_count);
+        for (const LogEntry &l_event : l_events) {
+            l_lines.append(l_log->format(l_event));
         }
     }
     return l_lines;

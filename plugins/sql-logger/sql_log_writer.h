@@ -1,5 +1,6 @@
 #pragma once
 
+#include "akashi/log_event.h"
 #include "akashi/log_writer.h"
 
 #include <QHash>
@@ -19,7 +20,7 @@ class SqlLogWriter : public LogWriter
     ~SqlLogWriter() override;
 
     QString writerId() const override;
-    void write(const LogEvent &f_event) override;
+    void write(const LogEntry &f_entry) override;
     void flush() override;
     void maintenance() override;
 

@@ -27,7 +27,6 @@ set(UNIT_TESTS
     arup_broadcaster
     playerstateobserver
     log_service
-    text_log_writer
     moderation_service
     medieval_parser
     text_utils

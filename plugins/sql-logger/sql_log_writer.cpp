@@ -41,18 +41,19 @@ QString SqlLogWriter::writerId() const
     return QStringLiteral("akashi.writer.sql");
 }
 
-void SqlLogWriter::write(const LogEvent &f_event)
+void SqlLogWriter::write(const LogEntry &f_entry)
 {
+    const LogEvent l_event = LogEvent::fromEntry(f_entry);
     if (!ensureOpen()) {
         return;
     }
     beginIfNeeded();
 
-    if (f_event.type == QStringLiteral("connect")) {
-        writeConnection(f_event);
+    if (l_event.type == QStringLiteral("connect")) {
+        writeConnection(l_event);
     }
     else {
-        writeEvent(f_event);
+        writeEvent(l_event);
     }
 }
 

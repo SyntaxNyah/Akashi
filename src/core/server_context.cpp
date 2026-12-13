@@ -54,7 +54,7 @@
 #include "core/server_settings.h"
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
-#include "core/text_log_writer.h"
+#include "log/text_log_writer.h"
 #include "packets/area_music.h"
 #include "packets/chat.h"
 #include "packets/handshake.h"
@@ -82,6 +82,7 @@
 #include "world/world.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -93,6 +94,19 @@
 
 // The most bytes one text from a client may have.
 static const quint64 MAX_TEXT_BYTES = 30720;
+
+// What the text log writes in each logging mode. Anything else, like "modcall"
+// or a plugin's mode, leaves it to write reports only.
+static akashi::TextLogWriter::Mode textLogMode(const QString &f_logging_mode)
+{
+    if (f_logging_mode == QStringLiteral("full")) {
+        return akashi::TextLogWriter::Mode::OneFile;
+    }
+    if (f_logging_mode == QStringLiteral("fullarea")) {
+        return akashi::TextLogWriter::Mode::FilePerGroup;
+    }
+    return akashi::TextLogWriter::Mode::Off;
+}
 
 static bool fileExists(const QFileInfo &f) { return f.exists() && f.isFile(); }
 static bool dirExists(const QFileInfo &f) { return f.exists() && f.isDir(); }
@@ -208,7 +222,7 @@ ExitCode ServerContext::start()
         l_busy_check = std::bind_front(&ServerContext::isMaintenanceBusy, this, l_max_players);
     }
     connect(m_database_service, &akashi::DatabaseService::maintenanceTriggered,
-            logService(), &akashi::LogService::runWriterMaintenance);
+            logService(), &akashi::Log::runMaintenance);
     m_scheduler->schedule(
         QStringLiteral("database maintenance"),
         akashi::Schedule::fromDayWord(m_server_settings->maintenance_day(), m_server_settings->maintenance_time()),
@@ -465,16 +479,8 @@ void ServerContext::buildCore()
 
     m_log_service = new akashi::LogService(m_config_store, m_server_settings->logbuffer(), this);
 
-    const QString l_log_mode = m_server_settings->logging().toLower();
-    akashi::TextLogWriter::Mode l_writer_mode = akashi::TextLogWriter::Mode::Modcall;
-    if (l_log_mode == QStringLiteral("full")) {
-        l_writer_mode = akashi::TextLogWriter::Mode::Full;
-    }
-    else if (l_log_mode == QStringLiteral("fullarea")) {
-        l_writer_mode = akashi::TextLogWriter::Mode::FullArea;
-    }
-    m_text_writer = std::make_shared<akashi::TextLogWriter>(l_writer_mode, m_log_service);
-    m_log_service->registerWriter(m_text_writer, QStringLiteral("core"));
+    m_text_writer = std::make_shared<akashi::TextLogWriter>(m_log_service, textLogMode(loggingMode()), QStringLiteral("logs"));
+    m_log_service->addWriter(m_text_writer, QStringLiteral("core"));
     m_log_service->setLoggingMode(loggingMode());
 
     m_services->registerService(std::shared_ptr<akashi::CommandRegistry>(m_command_registry, [](auto *) {}));
@@ -1404,6 +1410,7 @@ void ServerContext::reloadSettings()
     // Rules are deliberately not re-applied here: a reload must not undo
     // rule changes made at runtime. Rule edits in areas.json need a restart.
     m_config_store->reload();
+    m_text_writer->setMode(textLogMode(loggingMode()));
     m_log_service->setLoggingMode(loggingMode());
 }
 
@@ -1757,7 +1764,7 @@ void ServerContext::publishEvent(const QString &f_id, const QVariantMap &f_paylo
 void ServerContext::flushModcallLog(const QString &f_area_name)
 {
     if (loggingMode() == QStringLiteral("modcall") && m_text_writer) {
-        m_text_writer->flushBuffer(f_area_name, m_log_service->recentEvents(f_area_name, 0));
+        m_text_writer->writeReport(QStringLiteral("modcall"), f_area_name, m_log_service->recent(f_area_name));
     }
 }
 

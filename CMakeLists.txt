@@ -56,11 +56,8 @@ set(AKASHI_SOURCES
   src/core/moderation_service.cpp
   src/core/moderation_service.h
   src/include/akashi/moderation.h
-  src/core/text_log_writer.cpp
-  src/core/text_log_writer.h
   src/include/akashi/event.h
   src/include/akashi/log_event.h
-  src/include/akashi/log_writer.h
   src/core/console_input.cpp
   src/core/include/core/console_input.h
   src/core/console_log.cpp
@@ -176,6 +173,7 @@ add_library(akashi_sdk INTERFACE)
 target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/api>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
     "$<INSTALL_INTERFACE:include>"
 )
@@ -190,8 +188,9 @@ add_subdirectory(src/shared)
 add_subdirectory(src/protocol)
 add_subdirectory(src/connection)
 add_subdirectory(src/settings)
+add_subdirectory(src/log)
 # Packed into akashi_core, so plugins can reach them from there.
-foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings)
+foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log)
   target_compile_definitions(${library} PRIVATE akashi_core_EXPORTS)
 endforeach()
 add_subdirectory(src/packets)
@@ -207,6 +206,7 @@ target_include_directories(akashi_core
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/protocol/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
         "$<INSTALL_INTERFACE:include>"
@@ -224,6 +224,7 @@ file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
     src/protocol/include/*.h
     src/connection/include/*.h
     src/settings/api/*.h src/settings/include/*.h
+    src/log/api/*.h src/log/include/*.h
     src/world/include/*.h src/shared/include/*.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
 set(_akashi_header_hashes "")
@@ -259,6 +260,7 @@ target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/protocol/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
     "$<INSTALL_INTERFACE:include/akashi-internals>"
@@ -286,6 +288,7 @@ target_link_libraries(akashi_core
         akashi_protocol
         akashi_connection
         akashi_settings
+        akashi_log
         akashi_packets
         akashi_world
         ${CMAKE_DL_LIBS}
@@ -337,6 +340,8 @@ install(DIRECTORY src/protocol/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/connection/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/settings/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/settings/api/ DESTINATION include)
+install(DIRECTORY src/log/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/log/api/ DESTINATION include)
 install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/shared/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/core/include/ DESTINATION include/akashi-internals)
