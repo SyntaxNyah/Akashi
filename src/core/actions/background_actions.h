@@ -10,7 +10,7 @@ class ServerSettings;
 namespace akashi {
 
 class ConfigStore;
-class Music;
+class MusicActions;
 
 struct Background
 {
@@ -31,10 +31,10 @@ struct BackgroundSide
 };
 
 // Changes what an area looks like.
-class Backgrounds
+class BackgroundActions
 {
   public:
-    Backgrounds(Actions &f_actions, Music &f_music, ConfigStore &f_config, const ServerSettings &f_settings);
+    BackgroundActions(Actions &f_actions, MusicActions &f_music, ConfigStore &f_config, const ServerSettings &f_settings);
 
     // The backgrounds an area can have, unless it ignores the list.
     void setNames(const QStringList &f_names) { m_names = f_names; }
@@ -44,7 +44,7 @@ class Backgrounds
 
   private:
     Actions &m_actions;
-    Music &m_music;
+    MusicActions &m_music_actions;
     ConfigStore &m_config;
     const ServerSettings &m_settings;
     QStringList m_names;

@@ -1,9 +1,9 @@
-#include "core/area_controls.h"
+#include "core/actions/area_actions.h"
 
 #include "akashi/area_rule.h"
-#include "core/area_evidence.h"
+#include "core/actions/evidence_actions.h"
 #include "core/client_identity.h"
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/player_directory.h"
 #include "world/area.h"
 
@@ -32,15 +32,15 @@ static const ActionKind &changeDocumentKind()
     return s_kind;
 }
 
-AreaControls::AreaControls(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
+AreaActions::AreaActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_players(f_players),
     m_settings(f_settings)
 {
-    m_actions.add<LockChange>(changeLockKind(), std::bind_front(&AreaControls::changeLock, this));
-    m_actions.add<OwnerChange>(changeOwnerKind(), std::bind_front(&AreaControls::changeOwner, this));
-    m_actions.add<StatusChange>(changeStatusKind(), std::bind_front(&AreaControls::changeStatus, this));
-    m_actions.add<DocumentChange>(changeDocumentKind(), std::bind_front(&AreaControls::changeDocument, this));
+    m_actions.add<LockChange>(changeLockKind(), std::bind_front(&AreaActions::changeLock, this));
+    m_actions.add<OwnerChange>(changeOwnerKind(), std::bind_front(&AreaActions::changeOwner, this));
+    m_actions.add<StatusChange>(changeStatusKind(), std::bind_front(&AreaActions::changeStatus, this));
+    m_actions.add<DocumentChange>(changeDocumentKind(), std::bind_front(&AreaActions::changeDocument, this));
 }
 
 static QString lockNotice(Area::LockState f_state)
@@ -69,7 +69,7 @@ static QString sameLockNotice(Area::LockState f_state)
     return "This area is not locked.";
 }
 
-Outcome AreaControls::changeLock(const Actor &f_actor, int f_area_id, LockChange f_lock)
+Outcome AreaActions::changeLock(const Actor &f_actor, int f_area_id, LockChange f_lock)
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
         Area &l_area = f_action.area();
@@ -89,7 +89,7 @@ Outcome AreaControls::changeLock(const Actor &f_actor, int f_area_id, LockChange
     return m_actions.run(changeLockKind(), f_actor, f_area_id, f_lock, noPermissionNeeded, l_change, l_packets);
 }
 
-Outcome AreaControls::changeOwner(const Actor &f_actor, int f_area_id, OwnerChange f_owner)
+Outcome AreaActions::changeOwner(const Actor &f_actor, int f_area_id, OwnerChange f_owner)
 {
     const Area *l_owned = nullptr;
     const auto l_change = [&](Action &f_action) -> Refusal {
@@ -125,7 +125,7 @@ Outcome AreaControls::changeOwner(const Actor &f_actor, int f_area_id, OwnerChan
     return m_actions.run(changeOwnerKind(), f_actor, f_area_id, f_owner, noPermissionNeeded, l_change, l_packets);
 }
 
-Outcome AreaControls::changeStatus(const Actor &f_actor, int f_area_id, StatusChange f_status)
+Outcome AreaActions::changeStatus(const Actor &f_actor, int f_area_id, StatusChange f_status)
 {
     f_status.status = f_status.status.toLower();
     const auto l_change = [&](Action &f_action) -> Refusal {
@@ -141,7 +141,7 @@ Outcome AreaControls::changeStatus(const Actor &f_actor, int f_area_id, StatusCh
 }
 
 // AO2 has no packet for the document. Players look at it with /doc.
-Outcome AreaControls::changeDocument(const Actor &f_actor, int f_area_id, DocumentChange f_document)
+Outcome AreaActions::changeDocument(const Actor &f_actor, int f_area_id, DocumentChange f_document)
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
         f_action.area().changeDoc(f_document.document.isEmpty() ? QStringLiteral("No document.") : f_document.document);

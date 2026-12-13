@@ -51,27 +51,27 @@ configure_file(src/core/softwareinformation.h.in softwareinformation.h)
 # of its own for what every layer needs. Everything else in src/ is private to the core build.
 set(AKASHI_SOURCES
   src/include/akashi/action.h
-  src/core/actions.cpp
+  src/core/actions/actions.cpp
   src/core/include/core/actions.h
-  src/core/area_controls.cpp
-  src/core/area_controls.h
-  src/core/area_evidence.cpp
-  src/core/area_evidence.h
-  src/core/backgrounds.cpp
-  src/core/backgrounds.h
-  src/core/ic_chat.cpp
-  src/core/ic_chat.h
-  src/core/judge_controls.cpp
-  src/core/judge_controls.h
-  src/core/ooc_chat.cpp
-  src/core/ooc_chat.h
+  src/core/actions/area_actions.cpp
+  src/core/actions/area_actions.h
+  src/core/actions/evidence_actions.cpp
+  src/core/actions/evidence_actions.h
+  src/core/actions/background_actions.cpp
+  src/core/actions/background_actions.h
+  src/core/actions/ic_chat_actions.cpp
+  src/core/actions/ic_chat_actions.h
+  src/core/actions/judge_actions.cpp
+  src/core/actions/judge_actions.h
+  src/core/actions/ooc_chat_actions.cpp
+  src/core/actions/ooc_chat_actions.h
   src/core/broadcaster.cpp
   src/core/broadcaster.h
   src/core/character_list.cpp
   src/core/character_list.h
   src/core/server_parts.h
-  src/core/music/music.cpp
-  src/core/music/music.h
+  src/core/actions/music_actions.cpp
+  src/core/actions/music_actions.h
   src/core/include/core/config_service.h
   src/core/log_service.cpp
   src/core/include/core/log_service.h

@@ -4,7 +4,7 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/server_context.h"
 #include "shared/random.h"
 #include "world/area.h"

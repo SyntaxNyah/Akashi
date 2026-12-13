@@ -70,15 +70,15 @@ class LogService;
 class DiscordHook;
 class PacketService;
 class Actions;
-class Backgrounds;
+class BackgroundActions;
 class Broadcaster;
 class CoreModerationService;
-class Music;
-class IcChat;
-class OocChat;
-class AreaEvidence;
-class AreaControls;
-class JudgeControls;
+class MusicActions;
+class IcChatActions;
+class OocChatActions;
+class EvidenceActions;
+class AreaActions;
+class JudgeActions;
 class RuleRegistry;
 class Scheduler;
 class TextFilterRegistry;
@@ -463,11 +463,11 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::ServerParts parts();
     akashi::CoreModerationService *moderation() const;
     akashi::Broadcaster *broadcaster() const;
-    akashi::Music *music() const { return m_music.get(); }
-    akashi::OocChat *oocChat() const { return m_ooc_chat.get(); }
-    akashi::AreaEvidence *areaEvidence() const { return m_area_evidence.get(); }
-    akashi::AreaControls *areaControls() const { return m_area_controls.get(); }
-    akashi::Backgrounds *backgroundChanges() const { return m_background_changes.get(); }
+    akashi::MusicActions *musicActions() const { return m_music_actions.get(); }
+    akashi::OocChatActions *oocChatActions() const { return m_ooc_chat_actions.get(); }
+    akashi::EvidenceActions *evidenceActions() const { return m_evidence_actions.get(); }
+    akashi::AreaActions *areaActions() const { return m_area_actions.get(); }
+    akashi::BackgroundActions *backgroundActions() const { return m_background_actions.get(); }
 
     akashi::RuleRegistry *ruleRegistry() const;
 
@@ -634,13 +634,13 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::AuthThrottle *m_auth_throttle = nullptr;
     akashi::RuleRegistry *m_rule_registry = nullptr;
     akashi::Actions *m_actions = nullptr;
-    std::unique_ptr<akashi::Music> m_music;
-    std::unique_ptr<akashi::Backgrounds> m_background_changes;
-    std::unique_ptr<akashi::IcChat> m_ic_chat;
-    std::unique_ptr<akashi::OocChat> m_ooc_chat;
-    std::unique_ptr<akashi::AreaEvidence> m_area_evidence;
-    std::unique_ptr<akashi::AreaControls> m_area_controls;
-    std::unique_ptr<akashi::JudgeControls> m_judge_controls;
+    std::unique_ptr<akashi::MusicActions> m_music_actions;
+    std::unique_ptr<akashi::BackgroundActions> m_background_actions;
+    std::unique_ptr<akashi::IcChatActions> m_ic_chat_actions;
+    std::unique_ptr<akashi::OocChatActions> m_ooc_chat_actions;
+    std::unique_ptr<akashi::EvidenceActions> m_evidence_actions;
+    std::unique_ptr<akashi::AreaActions> m_area_actions;
+    std::unique_ptr<akashi::JudgeActions> m_judge_actions;
     std::unique_ptr<akashi::Broadcaster> m_broadcaster;
     std::shared_ptr<akashi::CoreModerationService> m_moderation;
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;

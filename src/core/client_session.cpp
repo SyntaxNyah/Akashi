@@ -5,7 +5,7 @@
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
-#include "core/area_evidence.h"
+#include "core/actions/evidence_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -14,12 +14,12 @@
 #include "core/client_identity.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
-#include "core/ic_chat.h"
-#include "core/judge_controls.h"
+#include "core/actions/ic_chat_actions.h"
+#include "core/actions/judge_actions.h"
 #include "core/log_service.h"
 #include "core/moderation_service.h"
-#include "core/music/music.h"
-#include "core/ooc_chat.h"
+#include "core/actions/music_actions.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/player_directory.h"
 #include "core/player_list.h"
 #include "core/server_settings.h"
@@ -563,12 +563,12 @@ void ClientSession::runCommand(const QString &f_command, const QStringList &f_ar
 
 void ClientSession::sayOoc(const QString &f_message)
 {
-    tellOutcome(m_parts.ooc_chat->say(active_identity->actor(), areaId(), {.message = f_message}));
+    tellOutcome(m_parts.ooc_chat_actions->say(active_identity->actor(), areaId(), {.message = f_message}));
 }
 
 void ClientSession::sayIc(const ao2::IcToServer &f_message)
 {
-    tellOutcome(m_parts.ic_chat->say(active_identity->actor(), areaId(), IcLine(f_message)));
+    tellOutcome(m_parts.ic_chat_actions->say(active_identity->actor(), areaId(), IcLine(f_message)));
 }
 
 void ClientSession::tellOutcome(const Outcome &f_outcome)
@@ -589,17 +589,17 @@ void ClientSession::tellEvidenceOutcome(const Outcome &f_outcome)
 
 void ClientSession::addEvidence(const ao2::Evidence &f_evidence)
 {
-    tellOutcome(m_parts.evidence->add(active_identity->actor(), areaId(), {f_evidence.name, f_evidence.description, f_evidence.image}));
+    tellOutcome(m_parts.evidence_actions->add(active_identity->actor(), areaId(), {f_evidence.name, f_evidence.description, f_evidence.image}));
 }
 
 void ClientSession::editEvidence(int f_index, const ao2::Evidence &f_evidence)
 {
-    tellEvidenceOutcome(m_parts.evidence->edit(active_identity->actor(), areaId(), {f_index + 1, f_evidence.name, f_evidence.description, f_evidence.image}));
+    tellEvidenceOutcome(m_parts.evidence_actions->edit(active_identity->actor(), areaId(), {f_index + 1, f_evidence.name, f_evidence.description, f_evidence.image}));
 }
 
 void ClientSession::removeEvidence(int f_index)
 {
-    tellEvidenceOutcome(m_parts.evidence->remove(active_identity->actor(), areaId(), {f_index + 1}));
+    tellEvidenceOutcome(m_parts.evidence_actions->remove(active_identity->actor(), areaId(), {f_index + 1}));
 }
 
 void ClientSession::setCasingPreferences(const QList<bool> &f_preferences)
@@ -728,23 +728,23 @@ void ClientSession::pickSong(const QString &f_entry, int f_effects)
     // A category on the list has no file extension; picking one stops the music.
     const QString l_song = f_entry.contains(QLatin1Char('.')) ? f_entry : ao2::STOP_MUSIC;
     if (l_area->isJukeboxEnabled()) {
-        sendServerMessage(m_parts.music->request(active_identity->actor(), areaId(), {l_song, music::Source::List}).text);
+        sendServerMessage(m_parts.music_actions->request(active_identity->actor(), areaId(), {l_song, music::Source::List}).text);
         return;
     }
     // A name on the list may stand for another file.
     const auto l_info = l_area->jukebox()->songInfo(l_song);
     const Song l_play{.song = l_info ? l_info->real_name : l_song, .source = music::Source::List, .effects = f_effects};
-    tellOutcome(m_parts.music->play(active_identity->actor(), areaId(), l_play));
+    tellOutcome(m_parts.music_actions->play(active_identity->actor(), areaId(), l_play));
 }
 
 void ClientSession::showSplash(const QString &f_splash, const QString &f_variant)
 {
-    tellOutcome(m_parts.judge->showSplash(active_identity->actor(), areaId(), {f_splash, f_variant}));
+    tellOutcome(m_parts.judge_actions->showSplash(active_identity->actor(), areaId(), {f_splash, f_variant}));
 }
 
 void ClientSession::changePenalty(int f_bar, int f_value)
 {
-    tellOutcome(m_parts.judge->changePenalty(active_identity->actor(), areaId(), {f_bar, f_value}));
+    tellOutcome(m_parts.judge_actions->changePenalty(active_identity->actor(), areaId(), {f_bar, f_value}));
 }
 
 void ClientSession::broadcastCaseAlert(const QList<bool> &f_needs, const akashi::Packet &f_packet)

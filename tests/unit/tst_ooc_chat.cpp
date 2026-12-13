@@ -5,7 +5,7 @@
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
@@ -48,7 +48,7 @@ struct Rig
     akashi::TextFilterRegistry filters;
     akashi::Log log;
     akashi::Actions actions{world, players, rules, log, &services};
-    akashi::OocChat chat{actions, world, players, settings};
+    akashi::OocChatActions chat{actions, world, players, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 

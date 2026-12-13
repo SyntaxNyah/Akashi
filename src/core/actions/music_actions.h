@@ -66,10 +66,10 @@ struct AKASHI_CORE_EXPORT SongRequest
 };
 
 // Everything that changes what an area hears.
-class AKASHI_CORE_EXPORT Music
+class AKASHI_CORE_EXPORT MusicActions
 {
   public:
-    Music(Actions &f_actions, const World &f_world);
+    MusicActions(Actions &f_actions, const World &f_world);
 
     Outcome play(const Actor &f_actor, int f_area_id, Song f_song);
     Outcome playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound);

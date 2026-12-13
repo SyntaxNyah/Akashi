@@ -151,7 +151,7 @@ void tst_Chat::oocCommandsAreNoChat()
 
 void tst_Chat::oocCommandsGoThroughTheFilters()
 {
-    // They can carry chat, like /g. Plain chat is filtered by OocChat.
+    // They can carry chat, like /g. Plain chat is filtered by OocChatActions.
     akashi::TextFilterRegistry l_registry;
     l_registry.registerFilter(
         "word-filter", 100, [](const QString &f_text) -> std::optional<QString> {

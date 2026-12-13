@@ -4,7 +4,7 @@
 #include "core/actions.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/music/music.h"
+#include "core/actions/music_actions.h"
 #include "core/player_directory.h"
 #include "log/log.h"
 #include "plugins/service_registry.h"
@@ -449,7 +449,7 @@ void tst_Actions::manyAreasAtOnce()
 void tst_Actions::pluginsCanNameThePlayerOfASong()
 {
     Rig l_rig;
-    akashi::Music l_music(l_rig.actions, l_rig.world);
+    akashi::MusicActions l_music(l_rig.actions, l_rig.world);
     QVERIFY(l_rig.actions.addView("play_music", 0, [](const ActionInfo &f_info, int f_client, QVariantMap &f_values) {
         if (f_client == 1) {
             f_values["showname"] = "Spooky " + f_info.values["showname"].toString();

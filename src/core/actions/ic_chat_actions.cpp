@@ -1,11 +1,11 @@
-#include "core/ic_chat.h"
+#include "core/actions/ic_chat_actions.h"
 
 #include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
-#include "core/area_evidence.h"
+#include "core/actions/evidence_actions.h"
 #include "core/client_identity.h"
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
@@ -106,7 +106,7 @@ Refusal IcLine::tidy()
     return std::nullopt;
 }
 
-ao2::IcToClient IcChat::Shown::of(const ao2::IcMessage &f_line) const
+ao2::IcToClient IcChatActions::Shown::of(const ao2::IcMessage &f_line) const
 {
     ao2::IcToClient l_message = partner;
     static_cast<ao2::IcMessage &>(l_message) = f_line;
@@ -128,16 +128,16 @@ ao2::IcToClient IcChat::Shown::of(const ao2::IcMessage &f_line) const
     return l_message;
 }
 
-IcChat::IcChat(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard) :
+IcChatActions::IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard) :
     m_actions(f_actions),
     m_players(f_players),
     m_settings(f_settings),
     m_floodguard(f_floodguard)
 {
-    m_actions.add<IcLine>(sayKind(), std::bind_front(&IcChat::say, this));
+    m_actions.add<IcLine>(sayKind(), std::bind_front(&IcChatActions::say, this));
 }
 
-Refusal IcChat::maySpeak(const ClientIdentity &f_identity, const QString &f_text) const
+Refusal IcChatActions::maySpeak(const ClientIdentity &f_identity, const QString &f_text) const
 {
     if (!f_identity.canPerform(permission::ic_chat)) {
         return "You cannot speak while muted.";
@@ -152,7 +152,7 @@ Refusal IcChat::maySpeak(const ClientIdentity &f_identity, const QString &f_text
 }
 
 // Both chose each other, and stand at the same place.
-const ClientIdentity *IcChat::partnerOf(const ClientIdentity &f_identity, const Area &f_area) const
+const ClientIdentity *IcChatActions::partnerOf(const ClientIdentity &f_identity, const Area &f_area) const
 {
     const QList<int> l_ids = f_area.identities();
     for (const int l_id : l_ids) {
@@ -164,7 +164,7 @@ const ClientIdentity *IcChat::partnerOf(const ClientIdentity &f_identity, const 
     return nullptr;
 }
 
-Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
+Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
 {
     ClientIdentity *l_speaker = m_players.identityById(f_actor.client_identity_id);
     f_line.char_id = f_actor.character_id;
@@ -301,7 +301,7 @@ Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
 }
 
 // Presenting hidden evidence shows it to everybody from then on.
-Outcome IcChat::presentEvidence(const Actor &f_actor, int f_area_id, int &f_index, int &f_revealed)
+Outcome IcChatActions::presentEvidence(const Actor &f_actor, int f_area_id, int &f_index, int &f_revealed)
 {
     PresentedEvidence l_evidence{f_index};
     const auto l_change = [&](Action &f_action) -> Refusal {
@@ -322,7 +322,7 @@ Outcome IcChat::presentEvidence(const Actor &f_actor, int f_area_id, int &f_inde
     return m_actions.run(presentEvidenceKind(), f_actor, f_area_id, l_evidence, noPermissionNeeded, l_change, nobodyIsTold);
 }
 
-void IcChat::move(const Area &f_area, ClientIdentity *f_speaker, const QString &f_position, Shown &f_shown) const
+void IcChatActions::move(const Area &f_area, ClientIdentity *f_speaker, const QString &f_position, Shown &f_shown) const
 {
     const QString l_position = sanitizePosition(f_position);
     if (f_speaker && f_speaker->pos != l_position) {
@@ -331,7 +331,7 @@ void IcChat::move(const Area &f_area, ClientIdentity *f_speaker, const QString &
     }
 }
 
-void IcChat::testify(Area &f_area, const Actor &f_actor, ClientIdentity *f_speaker, const IcLine &f_line, Shown &f_shown) const
+void IcChatActions::testify(Area &f_area, const Actor &f_actor, ClientIdentity *f_speaker, const IcLine &f_line, Shown &f_shown) const
 {
     using State = TestimonyRecorder::State;
     TestimonyRecorder &l_recorder = *f_area.testimonyRecorder();
@@ -382,7 +382,7 @@ void IcChat::testify(Area &f_area, const Actor &f_actor, ClientIdentity *f_speak
     }
 }
 
-void IcChat::replay(Area &f_area, const Actor &f_actor, ClientIdentity *f_speaker, const QString &f_text, Shown &f_shown) const
+void IcChatActions::replay(Area &f_area, const Actor &f_actor, ClientIdentity *f_speaker, const QString &f_text, Shown &f_shown) const
 {
     using Playback = TestimonyRecorder::Playback;
     TestimonyRecorder &l_recorder = *f_area.testimonyRecorder();
@@ -429,4 +429,4 @@ void IcChat::replay(Area &f_area, const Actor &f_actor, ClientIdentity *f_speake
 
 } // namespace akashi
 
-#include "ic_chat.moc"
+#include "ic_chat_actions.moc"

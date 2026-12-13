@@ -1,4 +1,4 @@
-#include "core/judge_controls.h"
+#include "core/actions/judge_actions.h"
 
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
@@ -45,15 +45,15 @@ static void writeJudgeLog(Area &f_area, const Actor &f_actor, const QString &f_t
     f_area.appendJudgelog(QStringLiteral("[%1]: %2 %3").arg(QTime::currentTime().toString(QStringLiteral("hh:mm:ss")), l_by, f_text));
 }
 
-JudgeControls::JudgeControls(Actions &f_actions, const PlayerDirectory &f_players) :
+JudgeActions::JudgeActions(Actions &f_actions, const PlayerDirectory &f_players) :
     m_actions(f_actions),
     m_players(f_players)
 {
-    m_actions.add<Splash>(showSplashKind(), std::bind_front(&JudgeControls::showSplash, this));
-    m_actions.add<Penalty>(changePenaltyKind(), std::bind_front(&JudgeControls::changePenalty, this));
+    m_actions.add<Splash>(showSplashKind(), std::bind_front(&JudgeActions::showSplash, this));
+    m_actions.add<Penalty>(changePenaltyKind(), std::bind_front(&JudgeActions::changePenalty, this));
 }
 
-Outcome JudgeControls::showSplash(const Actor &f_actor, int f_area_id, Splash f_splash)
+Outcome JudgeActions::showSplash(const Actor &f_actor, int f_area_id, Splash f_splash)
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
         writeJudgeLog(f_action.area(), f_actor, "WT/CE");
@@ -68,7 +68,7 @@ Outcome JudgeControls::showSplash(const Actor &f_actor, int f_area_id, Splash f_
     return m_actions.run(showSplashKind(), f_actor, f_area_id, f_splash, mayShowSplash, l_change, l_packets);
 }
 
-Outcome JudgeControls::changePenalty(const Actor &f_actor, int f_area_id, Penalty f_penalty)
+Outcome JudgeActions::changePenalty(const Actor &f_actor, int f_area_id, Penalty f_penalty)
 {
     int l_other_value = 0;
     const auto l_change = [&](Action &f_action) -> Refusal {

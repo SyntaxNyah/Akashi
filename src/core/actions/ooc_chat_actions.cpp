@@ -1,4 +1,4 @@
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 
 #include "akashi/event.h"
 #include "akashi/log_event.h"
@@ -52,16 +52,16 @@ Packet serverMessage(const ServerSettings &f_settings, const QString &f_text)
     return ao2::ChatToClient{.name = f_settings.nickname(), .message = f_text, .from_server = true}.write();
 }
 
-OocChat::OocChat(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
+OocChatActions::OocChatActions(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_world(f_world),
     m_players(f_players),
     m_settings(f_settings)
 {
-    m_actions.add<OocMessage>(sayInAreaKind(), std::bind_front(&OocChat::say, this));
+    m_actions.add<OocMessage>(sayInAreaKind(), std::bind_front(&OocChatActions::say, this));
 }
 
-Refusal OocChat::mayTalk(const ClientIdentity &f_identity, int f_area_id, Channel f_channel) const
+Refusal OocChatActions::mayTalk(const ClientIdentity &f_identity, int f_area_id, Channel f_channel) const
 {
     // A muted moderator keeps the commands.
     const bool l_is_staff = f_channel != Channel::Area && f_identity.isAuthenticated();
@@ -76,7 +76,7 @@ Refusal OocChat::mayTalk(const ClientIdentity &f_identity, int f_area_id, Channe
 
 // Nothing means everyone in the area. It is asked after the plugins, so it reads
 // the message and not a copy.
-ActionReceivers OocChat::receivers(const Actor &f_actor, const OocMessage &f_message) const
+ActionReceivers OocChatActions::receivers(const Actor &f_actor, const OocMessage &f_message) const
 {
     switch (f_message.channel) {
     case Channel::Global:
@@ -98,7 +98,7 @@ ActionReceivers OocChat::receivers(const Actor &f_actor, const OocMessage &f_mes
     }
 }
 
-QList<Packet> OocChat::packets(const Actor &f_actor, const QString &f_area, const OocMessage &f_seen, const ClientIdentity &f_receiver) const
+QList<Packet> OocChatActions::packets(const Actor &f_actor, const QString &f_area, const OocMessage &f_seen, const ClientIdentity &f_receiver) const
 {
     const QString &l_name = f_seen.name;
     const QString l_area = "[" + f_area + "]";
@@ -134,7 +134,7 @@ QList<Packet> OocChat::packets(const Actor &f_actor, const QString &f_area, cons
     return {l_chat.write()};
 }
 
-Outcome OocChat::say(const Actor &f_actor, int f_area_id, OocMessage f_message)
+Outcome OocChatActions::say(const Actor &f_actor, int f_area_id, OocMessage f_message)
 {
     if (f_message.name.isEmpty()) {
         f_message.name = f_actor.isPlayer() ? f_actor.ooc_name : f_actor.showname;

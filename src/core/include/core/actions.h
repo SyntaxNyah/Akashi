@@ -107,7 +107,7 @@ class AKASHI_CORE_EXPORT Action
 inline constexpr auto nobodyIsTold = [](const auto &, const ClientIdentity &) { return QList<Packet>(); };
 
 // The one way to change something in an area. The actions themselves are
-// ordinary functions that call run(), like Music::play().
+// ordinary functions that call run(), like MusicActions::play().
 class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 {
   public:

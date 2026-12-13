@@ -1,4 +1,4 @@
-#include "core/area_evidence.h"
+#include "core/actions/evidence_actions.h"
 
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
@@ -43,19 +43,19 @@ Packet evidenceList(const Area &f_area, const ClientIdentity &f_identity)
     return ao2::EvidenceListToClient{.evidence = f_area.visibleEvidence(f_identity.canPerform(permission::area_cm), f_identity.pos)}.write();
 }
 
-AreaEvidence::AreaEvidence(Actions &f_actions, const PlayerDirectory &f_players) :
+EvidenceActions::EvidenceActions(Actions &f_actions, const PlayerDirectory &f_players) :
     m_actions(f_actions),
     m_players(f_players)
 {
-    m_actions.add<NewEvidence>(addKind(), std::bind_front(&AreaEvidence::add, this));
-    m_actions.add<EvidenceEdit>(editKind(), std::bind_front(&AreaEvidence::edit, this));
-    m_actions.add<EvidenceRemoval>(removeKind(), std::bind_front(&AreaEvidence::remove, this));
-    m_actions.add<EvidenceSwap>(swapKind(), std::bind_front(&AreaEvidence::swap, this));
-    m_actions.add<EvidenceAccess>(changeAccessKind(), std::bind_front(&AreaEvidence::changeAccess, this));
+    m_actions.add<NewEvidence>(addKind(), std::bind_front(&EvidenceActions::add, this));
+    m_actions.add<EvidenceEdit>(editKind(), std::bind_front(&EvidenceActions::edit, this));
+    m_actions.add<EvidenceRemoval>(removeKind(), std::bind_front(&EvidenceActions::remove, this));
+    m_actions.add<EvidenceSwap>(swapKind(), std::bind_front(&EvidenceActions::swap, this));
+    m_actions.add<EvidenceAccess>(changeAccessKind(), std::bind_front(&EvidenceActions::changeAccess, this));
 }
 
 template <typename T>
-Outcome AreaEvidence::run(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, T &f_values, const std::function<Refusal(Action &)> &f_change)
+Outcome EvidenceActions::run(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, T &f_values, const std::function<Refusal(Action &)> &f_change)
 {
     const Area *l_area = nullptr;
     const auto l_change = [&](Action &f_action) -> Refusal {
@@ -66,14 +66,14 @@ Outcome AreaEvidence::run(const ActionKind &f_kind, const Actor &f_actor, int f_
     return m_actions.run(f_kind, f_actor, f_area_id, f_values, noPermissionNeeded, l_change, l_packets);
 }
 
-int AreaEvidence::indexOf(const Actor &f_actor, const Area &f_area, int f_number) const
+int EvidenceActions::indexOf(const Actor &f_actor, const Area &f_area, int f_number) const
 {
     const ClientIdentity *l_identity = m_players.identityById(f_actor.client_identity_id);
     // The server and plugins see everything.
     return f_area.evidenceIndexByVisibleIndex(f_number, l_identity ? l_identity->pos : QString(), !l_identity || l_identity->canPerform(permission::area_cm));
 }
 
-Outcome AreaEvidence::add(const Actor &f_actor, int f_area_id, NewEvidence f_new)
+Outcome EvidenceActions::add(const Actor &f_actor, int f_area_id, NewEvidence f_new)
 {
     return run(addKind(), f_actor, f_area_id, f_new, [&](Action &f_action) -> Refusal {
         Area &l_area = f_action.area();
@@ -82,7 +82,7 @@ Outcome AreaEvidence::add(const Actor &f_actor, int f_area_id, NewEvidence f_new
     });
 }
 
-Outcome AreaEvidence::edit(const Actor &f_actor, int f_area_id, EvidenceEdit f_edit)
+Outcome EvidenceActions::edit(const Actor &f_actor, int f_area_id, EvidenceEdit f_edit)
 {
     return run(editKind(), f_actor, f_area_id, f_edit, [&](Action &f_action) -> Refusal {
         Area &l_area = f_action.area();
@@ -95,7 +95,7 @@ Outcome AreaEvidence::edit(const Actor &f_actor, int f_area_id, EvidenceEdit f_e
     });
 }
 
-Outcome AreaEvidence::remove(const Actor &f_actor, int f_area_id, EvidenceRemoval f_removal)
+Outcome EvidenceActions::remove(const Actor &f_actor, int f_area_id, EvidenceRemoval f_removal)
 {
     return run(removeKind(), f_actor, f_area_id, f_removal, [&](Action &f_action) -> Refusal {
         const int l_index = indexOf(f_actor, f_action.area(), f_removal.number);
@@ -107,7 +107,7 @@ Outcome AreaEvidence::remove(const Actor &f_actor, int f_area_id, EvidenceRemova
     });
 }
 
-Outcome AreaEvidence::swap(const Actor &f_actor, int f_area_id, EvidenceSwap f_swap)
+Outcome EvidenceActions::swap(const Actor &f_actor, int f_area_id, EvidenceSwap f_swap)
 {
     return run(swapKind(), f_actor, f_area_id, f_swap, [&](Action &f_action) -> Refusal {
         const int l_count = f_action.area().evidence().size();
@@ -130,7 +130,7 @@ Outcome AreaEvidence::swap(const Actor &f_actor, int f_area_id, EvidenceSwap f_s
     });
 }
 
-Outcome AreaEvidence::changeAccess(const Actor &f_actor, int f_area_id, EvidenceAccess f_access)
+Outcome EvidenceActions::changeAccess(const Actor &f_actor, int f_area_id, EvidenceAccess f_access)
 {
     return run(changeAccessKind(), f_actor, f_area_id, f_access, [&](Action &f_action) -> Refusal {
         const auto l_access = EvidenceStore::accessNamed(f_access.access);

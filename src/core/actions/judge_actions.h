@@ -34,10 +34,10 @@ struct AKASHI_CORE_EXPORT Penalty
 };
 
 // What the judge does. All of it ends up in the judge log.
-class AKASHI_CORE_EXPORT JudgeControls
+class AKASHI_CORE_EXPORT JudgeActions
 {
   public:
-    JudgeControls(Actions &f_actions, const PlayerDirectory &f_players);
+    JudgeActions(Actions &f_actions, const PlayerDirectory &f_players);
 
     Outcome showSplash(const Actor &f_actor, int f_area_id, Splash f_splash);
     Outcome changePenalty(const Actor &f_actor, int f_area_id, Penalty f_penalty);

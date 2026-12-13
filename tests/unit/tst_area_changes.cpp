@@ -1,15 +1,15 @@
 // AI-generated: written by Claude.
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
-#include "core/area_controls.h"
-#include "core/area_evidence.h"
+#include "core/actions/area_actions.h"
+#include "core/actions/evidence_actions.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/judge_controls.h"
-#include "core/music/music.h"
+#include "core/actions/judge_actions.h"
+#include "core/actions/music_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
@@ -54,10 +54,10 @@ struct Rig
     akashi::AuthenticatorRegistry authenticators;
     akashi::Log log;
     akashi::Actions actions{world, players, rules, log, &services};
-    akashi::AreaEvidence evidence{actions, players};
-    akashi::AreaControls controls{actions, players, settings};
-    akashi::JudgeControls judge{actions, players};
-    akashi::Music music{actions, world};
+    akashi::EvidenceActions evidence{actions, players};
+    akashi::AreaActions controls{actions, players, settings};
+    akashi::JudgeActions judge{actions, players};
+    akashi::MusicActions music{actions, world};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 

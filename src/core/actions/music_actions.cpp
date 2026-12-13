@@ -1,4 +1,4 @@
-#include "core/music/music.h"
+#include "core/actions/music_actions.h"
 
 #include "akashi/area_rule.h"
 #include "akashi/log_event.h"
@@ -47,24 +47,24 @@ static Refusal mayChangeAmbience(const ClientIdentity &f_identity)
     return f_identity.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the ambience.");
 }
 
-Music::Music(Actions &f_actions, const World &f_world) :
+MusicActions::MusicActions(Actions &f_actions, const World &f_world) :
     m_actions(f_actions),
     m_world(f_world)
 {
-    m_actions.add<Song>(playMusicKind(), std::bind_front(&Music::play, this));
-    m_actions.add<Sound>(playAmbienceKind(), std::bind_front(&Music::playAmbience, this));
-    m_actions.add<SongRequest>(requestSongKind(), std::bind_front(&Music::request, this));
+    m_actions.add<Song>(playMusicKind(), std::bind_front(&MusicActions::play, this));
+    m_actions.add<Sound>(playAmbienceKind(), std::bind_front(&MusicActions::playAmbience, this));
+    m_actions.add<SongRequest>(requestSongKind(), std::bind_front(&MusicActions::request, this));
 }
 
 // A name in the music list was put there by the owner. What a player types
 // after a command may only lead to approved servers.
-bool Music::isApproved(const QString &f_song, music::Source f_source) const
+bool MusicActions::isApproved(const QString &f_song, music::Source f_source) const
 {
     return f_source != music::Source::Play || !f_song.contains(QLatin1Char('/')) ||
            Jukebox::validateSong(f_song, m_world.defaultFloor().approved_cdns);
 }
 
-Outcome Music::play(const Actor &f_actor, int f_area_id, Song f_song)
+Outcome MusicActions::play(const Actor &f_actor, int f_area_id, Song f_song)
 {
     if (f_song.showname.isEmpty()) {
         f_song.showname = f_actor.showname;
@@ -90,7 +90,7 @@ Outcome Music::play(const Actor &f_actor, int f_area_id, Song f_song)
     return m_actions.run(playMusicKind(), f_actor, f_area_id, f_song, mayChangeMusic, l_change, l_packets);
 }
 
-Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
+Outcome MusicActions::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
 {
     if (f_sound.showname.isEmpty()) {
         f_sound.showname = f_actor.showname;
@@ -110,7 +110,7 @@ Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
     return m_actions.run(playAmbienceKind(), f_actor, f_area_id, f_sound, l_is_free ? noPermissionNeeded : mayChangeAmbience, l_change, l_packets);
 }
 
-Outcome Music::request(const Actor &f_actor, int f_area_id, SongRequest f_wish)
+Outcome MusicActions::request(const Actor &f_actor, int f_area_id, SongRequest f_wish)
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
         f_action.answer(f_action.area().jukebox()->queueSong(f_actor.client_identity_id, f_wish.song));

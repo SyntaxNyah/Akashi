@@ -45,10 +45,10 @@ struct AKASHI_CORE_EXPORT IcLine : public ao2::IcToServer
 
 // Everything that people say in character, with the testimony and the evidence
 // that go with it.
-class AKASHI_CORE_EXPORT IcChat
+class AKASHI_CORE_EXPORT IcChatActions
 {
   public:
-    IcChat(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard);
+    IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard);
 
     Outcome say(const Actor &f_actor, int f_area_id, IcLine f_line);
 

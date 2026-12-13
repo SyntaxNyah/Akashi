@@ -77,7 +77,7 @@ void tst_AreaMusic::unknownArgumentMovesToTheNamedArea()
 
 void tst_AreaMusic::judgeControlsReachTheAction()
 {
-    // Who may use them is tested with JudgeControls.
+    // Who may use them is tested with JudgeActions.
     FakeContext l_context;
     run(Packet("RT", {"testimony1"}), l_context);
     run(Packet("RT", {"judgeruling", "1"}), l_context);

@@ -22,12 +22,12 @@
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
 #include "connection/listener.h"
-#include "core/area_controls.h"
-#include "core/area_evidence.h"
+#include "core/actions/area_actions.h"
+#include "core/actions/evidence_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
-#include "core/backgrounds.h"
+#include "core/actions/background_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
@@ -37,14 +37,14 @@
 #include "core/database_service.h"
 #include "core/db_manager.h"
 #include "core/discord_hook.h"
-#include "core/ic_chat.h"
-#include "core/judge_controls.h"
+#include "core/actions/ic_chat_actions.h"
+#include "core/actions/judge_actions.h"
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
-#include "core/music/music.h"
+#include "core/actions/music_actions.h"
 #include "core/network_service.h"
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/permission_registry.h"
 #include "core/rule_actions.h"
 #include "core/scheduler.h"
@@ -500,15 +500,15 @@ void ServerContext::buildCore()
     m_services->registerService(std::shared_ptr<akashi::TextFilterRegistry>(m_text_filter_registry, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::RuleRegistry>(m_rule_registry, [](auto *) {}));
     m_actions = new akashi::Actions(*m_world, m_player_directory, *m_rule_registry, *m_log_service, m_services);
-    m_music = std::make_unique<akashi::Music>(*m_actions, *m_world);
-    m_background_changes = std::make_unique<akashi::Backgrounds>(*m_actions, *m_music, *m_config_store, *m_server_settings);
+    m_music_actions = std::make_unique<akashi::MusicActions>(*m_actions, *m_world);
+    m_background_actions = std::make_unique<akashi::BackgroundActions>(*m_actions, *m_music_actions, *m_config_store, *m_server_settings);
     m_services->registerService(std::shared_ptr<akashi::Actions>(m_actions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::AuthenticatorRegistry>(m_authenticator_registry, [](auto *) {}));
-    m_ic_chat = std::make_unique<akashi::IcChat>(*m_actions, m_player_directory, *m_server_settings, m_message_floodguard);
-    m_ooc_chat = std::make_unique<akashi::OocChat>(*m_actions, *m_world, m_player_directory, *m_server_settings);
-    m_area_evidence = std::make_unique<akashi::AreaEvidence>(*m_actions, m_player_directory);
-    m_area_controls = std::make_unique<akashi::AreaControls>(*m_actions, m_player_directory, *m_server_settings);
-    m_judge_controls = std::make_unique<akashi::JudgeControls>(*m_actions, m_player_directory);
+    m_ic_chat_actions = std::make_unique<akashi::IcChatActions>(*m_actions, m_player_directory, *m_server_settings, m_message_floodguard);
+    m_ooc_chat_actions = std::make_unique<akashi::OocChatActions>(*m_actions, *m_world, m_player_directory, *m_server_settings);
+    m_evidence_actions = std::make_unique<akashi::EvidenceActions>(*m_actions, m_player_directory);
+    m_area_actions = std::make_unique<akashi::AreaActions>(*m_actions, m_player_directory, *m_server_settings);
+    m_judge_actions = std::make_unique<akashi::JudgeActions>(*m_actions, m_player_directory);
     m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
     m_moderation = std::make_shared<akashi::CoreModerationService>(*db_manager, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
     m_services->registerService(m_moderation);
@@ -708,7 +708,7 @@ ExitCode ServerContext::startListening()
     }
 
     m_characters = akashi::CharacterList(akashi::readLines(configPath("characters.txt")));
-    m_background_changes->setNames(akashi::readLines(configPath("backgrounds.txt")));
+    m_background_actions->setNames(akashi::readLines(configPath("backgrounds.txt")));
 
     // Seed the default floor's music catalog from music.json.
     auto l_music = akashi::config::loadMusicList(configPath("music.json"));
@@ -1264,7 +1264,7 @@ void ServerContext::reloadSettings()
 
 void ServerContext::reloadBackgrounds()
 {
-    m_background_changes->setNames(akashi::readLines(configPath("backgrounds.txt")));
+    m_background_actions->setNames(akashi::readLines(configPath("backgrounds.txt")));
     // A character is known by its place in the list, and every client got the
     // list when it joined, so it cannot change under them.
     if (akashi::readLines(configPath("characters.txt")) != m_characters.names()) {
@@ -1433,11 +1433,11 @@ akashi::ServerParts ServerContext::parts()
             .broadcaster = m_broadcaster.get(),
             .characters = &m_characters,
             .settings = m_server_settings,
-            .music = m_music.get(),
-            .ic_chat = m_ic_chat.get(),
-            .ooc_chat = m_ooc_chat.get(),
-            .evidence = m_area_evidence.get(),
-            .judge = m_judge_controls.get(),
+            .music_actions = m_music_actions.get(),
+            .ic_chat_actions = m_ic_chat_actions.get(),
+            .ooc_chat_actions = m_ooc_chat_actions.get(),
+            .evidence_actions = m_evidence_actions.get(),
+            .judge_actions = m_judge_actions.get(),
             .rules = m_rule_registry,
             .text_filters = m_text_filter_registry,
             .permissions = m_permission_registry,
@@ -1944,7 +1944,7 @@ void ServerContext::onJukeboxMusicListChanged(akashi::Area *f_area)
 void ServerContext::onJukeboxSongStarted(akashi::Area *f_area, const akashi::JukeboxSong &f_song)
 {
     const akashi::Song l_song{.song = f_song.real_name, .source = akashi::music::Source::Jukebox, .title = f_song.name};
-    const akashi::Outcome l_outcome = m_music->play(akashi::Actor::server(QStringLiteral("Jukebox")), f_area->id(), l_song);
+    const akashi::Outcome l_outcome = m_music_actions->play(akashi::Actor::server(QStringLiteral("Jukebox")), f_area->id(), l_song);
     if (!l_outcome.is_done) {
         qCInfo(akashiServer).noquote() << "The jukebox could not play" << f_song.name << "in" << f_area->name() + ":" << l_outcome.text;
     }

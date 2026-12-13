@@ -6,7 +6,7 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/music/music.h"
+#include "core/actions/music_actions.h"
 #include "core/server_context.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
@@ -21,12 +21,12 @@ void cmdPlay(CommandContext &f_context)
         f_context.identity().session()->closeSocket();
         return;
     }
-    replyWith(f_context, f_context.server()->music()->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
+    replyWith(f_context, f_context.server()->musicActions()->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
 }
 
 void cmdPlayAmbience(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->music()->playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
+    replyWith(f_context, f_context.server()->musicActions()->playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
 }
 
 void cmdCurrentMusic(CommandContext &f_context)

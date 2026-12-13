@@ -9,7 +9,7 @@
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
-#include "core/ooc_chat.h"
+#include "core/actions/ooc_chat_actions.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "packets/text_utils.h"
@@ -27,7 +27,7 @@ namespace akashi::commands {
 static void say(CommandContext &f_context, const OocMessage &f_message, int f_area_id)
 {
     const Actor l_actor = f_context.identity().actor();
-    const Outcome l_outcome = f_context.server()->oocChat()->say(l_actor, f_area_id, f_message);
+    const Outcome l_outcome = f_context.server()->oocChatActions()->say(l_actor, f_area_id, f_message);
     if (!l_outcome.text.isEmpty()) {
         f_context.reply(l_outcome.text);
     }

@@ -52,10 +52,10 @@ struct AKASHI_CORE_EXPORT DocumentChange
 
 // Who runs an area, who gets in, and what it says about itself. Each of these
 // is a command with a permission of its own, so nothing is asked here.
-class AKASHI_CORE_EXPORT AreaControls
+class AKASHI_CORE_EXPORT AreaActions
 {
   public:
-    AreaControls(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings);
+    AreaActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings);
 
     // Closing an area invites everyone who is inside.
     Outcome changeLock(const Actor &f_actor, int f_area_id, LockChange f_lock);

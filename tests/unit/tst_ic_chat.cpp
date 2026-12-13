@@ -5,7 +5,7 @@
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/ic_chat.h"
+#include "core/actions/ic_chat_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
@@ -51,7 +51,7 @@ struct Rig
     akashi::Log log;
     akashi::Actions actions{world, players, rules, log, &services};
     akashi::Floodguard floodguard;
-    akashi::IcChat chat{actions, players, settings, floodguard};
+    akashi::IcChatActions chat{actions, players, settings, floodguard};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 

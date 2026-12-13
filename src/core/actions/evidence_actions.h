@@ -74,10 +74,10 @@ struct AKASHI_CORE_EXPORT EvidenceAccess
 
 // Everything that changes the evidence of an area. Who may do that is up to the
 // rules of the area, like check_evidence_access.
-class AKASHI_CORE_EXPORT AreaEvidence
+class AKASHI_CORE_EXPORT EvidenceActions
 {
   public:
-    AreaEvidence(Actions &f_actions, const PlayerDirectory &f_players);
+    EvidenceActions(Actions &f_actions, const PlayerDirectory &f_players);
 
     Outcome add(const Actor &f_actor, int f_area_id, NewEvidence f_new);
     Outcome edit(const Actor &f_actor, int f_area_id, EvidenceEdit f_edit);

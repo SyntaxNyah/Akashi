@@ -4,7 +4,7 @@
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/log_service.h"
-#include "core/music/music.h"
+#include "core/actions/music_actions.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
@@ -276,7 +276,7 @@ void tst_PluginContext::actionsCanBeJoinedAndStarted()
     World l_world(l_rig.rules.get(), &l_rig.services, &l_areas_ini);
     l_world.createFloor(QStringLiteral("Floor"));
     const auto l_actions = std::make_shared<Actions>(l_world, l_players, *l_rig.rules, *l_rig.log, &l_rig.services);
-    const Music l_songs(*l_actions, l_world);
+    const MusicActions l_songs(*l_actions, l_world);
     l_rig.services.registerService(l_actions);
 
     const auto l_context = l_rig.context();

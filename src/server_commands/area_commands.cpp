@@ -2,8 +2,8 @@
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
-#include "core/area_controls.h"
-#include "core/backgrounds.h"
+#include "core/actions/area_actions.h"
+#include "core/actions/background_actions.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
@@ -119,7 +119,7 @@ void cmdCm(CommandContext &f_context)
         f_context.reply("You are already a CM in this area.");
         return;
     }
-    replyWith(f_context, f_context.server()->areaControls()->changeOwner(f_context.identity().actor(), f_context.areaId(), {l_owner, true}));
+    replyWith(f_context, f_context.server()->areaActions()->changeOwner(f_context.identity().actor(), f_context.areaId(), {l_owner, true}));
 }
 
 void cmdUncmOwn(CommandContext &f_context)
@@ -129,7 +129,7 @@ void cmdUncmOwn(CommandContext &f_context)
         f_context.reply(l_owners.isEmpty() ? "There are no CMs in this area." : "You are not a CM in this area.");
         return;
     }
-    const Outcome l_outcome = f_context.server()->areaControls()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_context.identityId(), false});
+    const Outcome l_outcome = f_context.server()->areaActions()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_context.identityId(), false});
     f_context.reply(l_outcome.is_done ? "You are no longer CM in this area." : l_outcome.text);
 }
 
@@ -141,7 +141,7 @@ void cmdUncmOther(CommandContext &f_context)
         f_context.reply("There are no CMs in this area.");
         return;
     }
-    const auto l_remove = [&](int f_owner) { return l_server->areaControls()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_owner, false}); };
+    const auto l_remove = [&](int f_owner) { return l_server->areaActions()->changeOwner(f_context.identity().actor(), f_context.areaId(), {f_owner, false}); };
 
     if (f_context.argument(0) == "all") {
         for (const int l_owner : l_owners) {
@@ -214,17 +214,17 @@ void cmdUninvite(CommandContext &f_context)
 
 void cmdAreaLock(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaControls()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Locked}));
+    replyWith(f_context, f_context.server()->areaActions()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Locked}));
 }
 
 void cmdAreaSpectate(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaControls()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Spectatable}));
+    replyWith(f_context, f_context.server()->areaActions()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Spectatable}));
 }
 
 void cmdAreaUnlock(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaControls()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Free}));
+    replyWith(f_context, f_context.server()->areaActions()->changeLock(f_context.identity().actor(), f_context.areaId(), {akashi::Area::LockState::Free}));
 }
 
 void cmdAreaKick(CommandContext &f_context)
@@ -288,12 +288,12 @@ void cmdAreaKick(CommandContext &f_context)
 
 void cmdBackground(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->backgroundChanges()->change(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
+    replyWith(f_context, f_context.server()->backgroundActions()->change(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdSide(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->backgroundChanges()->changeSide(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
+    replyWith(f_context, f_context.server()->backgroundActions()->changeSide(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdLockBackground(CommandContext &f_context)
@@ -320,7 +320,7 @@ void cmdUnlockBackground(CommandContext &f_context)
 
 void cmdStatus(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaControls()->changeStatus(f_context.identity().actor(), f_context.areaId(), {f_context.argument(0)}));
+    replyWith(f_context, f_context.server()->areaActions()->changeStatus(f_context.identity().actor(), f_context.areaId(), {f_context.argument(0)}));
 }
 
 void cmdJudgeLog(CommandContext &f_context)
