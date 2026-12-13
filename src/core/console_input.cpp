@@ -2,6 +2,7 @@
 
 #include <QMetaObject>
 
+#include <cerrno>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -32,32 +33,52 @@ bool stdinIsTerminal()
 #endif
 }
 
-// The stream the line reader owns from here on. On Windows, anything that
-// as much as looks at a pipe waits while another thread reads from it, and
-// Python looks at stdin whenever it starts - reloading the Python host would
-// freeze the server. So the reader takes the real stdin along and leaves an
-// empty one behind.
-std::FILE *takeStdin()
+// What the line reader reads from. On Windows, anything that as much as looks
+// at a pipe waits while another thread reads from it, and Python looks at
+// stdin whenever it starts - reloading the Python host would freeze the
+// server. So the reader takes the real stdin along and leaves an empty one
+// behind.
+int takeStdin()
 {
 #ifdef Q_OS_WIN
     const int l_copy = _dup(_fileno(stdin));
-    std::FILE *l_stream = l_copy >= 0 ? _fdopen(l_copy, "r") : nullptr;
-    if (l_stream && std::freopen("NUL", "r", stdin)) {
-        return l_stream;
+    if (l_copy >= 0 && std::freopen("NUL", "r", stdin)) {
+        return l_copy;
     }
+    return _fileno(stdin);
+#else
+    return STDIN_FILENO;
 #endif
-    return stdin;
 }
 
-// One line without its line break; false once the stream ends.
-bool readLine(std::FILE *f_stream, std::string &f_line)
+// False once there is nothing more to come.
+bool readByte(int f_input, char &f_byte)
+{
+#ifdef Q_OS_WIN
+    return _read(f_input, &f_byte, 1) == 1;
+#else
+    ssize_t l_count = 0;
+    do {
+        l_count = ::read(f_input, &f_byte, 1);
+    } while (l_count < 0 && errno == EINTR);
+    return l_count == 1;
+#endif
+}
+
+// One line without its line break; false once the input ends. Not with fgetc:
+// it keeps stdin locked while it waits, and on Linux a program that ends waits
+// for that lock, so the server would never finish shutting down.
+bool readLine(int f_input, std::string &f_line)
 {
     f_line.clear();
-    int l_byte = 0;
-    while ((l_byte = std::fgetc(f_stream)) != EOF && l_byte != '\n') {
-        f_line += char(l_byte);
+    char l_byte = 0;
+    while (readByte(f_input, l_byte)) {
+        if (l_byte == '\n') {
+            return true;
+        }
+        f_line += l_byte;
     }
-    return l_byte != EOF || !f_line.empty();
+    return !f_line.empty();
 }
 
 } // namespace
@@ -92,12 +113,12 @@ void ConsoleInput::start()
 void ConsoleInput::startLineReader()
 {
     auto l_alive = m_alive;
-    std::FILE *l_stream = takeStdin();
+    const int l_input = takeStdin();
     // Detached on purpose: reading blocks with no portable way to interrupt
     // it, so the thread simply runs until stdin closes or the process ends.
-    std::thread([this, l_alive, l_stream] {
+    std::thread([this, l_alive, l_input] {
         std::string l_line;
-        while (readLine(l_stream, l_line)) {
+        while (readLine(l_input, l_line)) {
             const QString l_text = QString::fromStdString(l_line).trimmed();
             if (!*l_alive) {
                 return;
