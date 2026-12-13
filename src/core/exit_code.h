@@ -12,4 +12,6 @@ enum class ExitCode : int
     PortUnavailable = 3,
     // The server database could not be opened.
     DatabaseError = 4,
+    // Shutting down took too long, and the server was ended in the middle of it.
+    ShutdownTimedOut = 5,
 };

@@ -8,5 +8,5 @@ if [ -z "$(ls -A '/app/config')" ]; then
     cp -r /app/config_sample/. /app/config
 fi
 
-# Run akashi
-./akashi
+# Run akashi in place of this shell, so that "docker stop" reaches it.
+exec ./akashi

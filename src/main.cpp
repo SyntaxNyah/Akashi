@@ -5,11 +5,17 @@
 #include "core/console_panel.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
+#include "shared/stop_signals.h"
 #include "softwareinformation.h"
 
 #include <QCoreApplication>
 #include <QDebug>
 #include <QTextStream>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
 
 // The --check-config problem counter: every warning or worse out of the
 // config and command-extension categories during the dry run is a
@@ -27,6 +33,21 @@ static void countConfigProblems(QtMsgType f_type, const QMessageLogContext &f_co
     if (s_forward_handler) {
         s_forward_handler(f_type, f_context, f_message);
     }
+}
+
+// "docker stop" ends a program after ten seconds. Saying ourselves that it
+// took too long is better than being cut off without a word.
+static const std::chrono::seconds SHUTDOWN_LIMIT{8};
+
+// A plugin that hangs while it stops must not keep the server from ending.
+static void limitShutdownTime()
+{
+    std::thread([] {
+        std::this_thread::sleep_for(SHUTDOWN_LIMIT);
+        std::fputs("Shutting down took too long; ending the server now.\n", stderr);
+        std::fflush(stderr);
+        std::_Exit(static_cast<int>(ExitCode::ShutdownTimedOut));
+    }).detach();
 }
 
 int main(int argc, char *argv[])
@@ -47,7 +68,10 @@ int main(int argc, char *argv[])
 
     qCInfo(akashiServer).noquote() << "\n" + akashi::software::bootSplash();
 
+    akashi::quitOnStopSignals();
+
     ServerContext context;
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &limitShutdownTime);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &context, &ServerContext::shutdown);
     ExitCode code = context.start();
     if (code != ExitCode::Ok) {

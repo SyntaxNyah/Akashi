@@ -21,11 +21,13 @@ add_library(akashi_shared STATIC
     include/shared/files.h
     include/shared/owned_registry.h
     include/shared/random.h
+    include/shared/stop_signals.h
     include/shared/text.h
     include/shared/thread_assert.h
     convert.cpp
     files.cpp
     random.cpp
+    stop_signals.cpp
     text.cpp
 )
 add_library(akashi::shared ALIAS akashi_shared)

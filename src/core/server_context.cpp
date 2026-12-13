@@ -1960,9 +1960,20 @@ void ServerContext::shutdown()
         return;
     }
     setStage(Stage::Draining);
+    const QVector<akashi::ClientSession *> l_connected = m_player_directory.clients();
+    for (akashi::ClientSession *l_client : l_connected) {
+        if (l_client->isJoined()) {
+            l_client->sendServerMessage(QStringLiteral("The server is shutting down."));
+        }
+    }
     if (m_plugin_manager) {
         m_plugin_manager->shutdownAll();
-    } // Empty the roster first so no teardown broadcast writes to a neighbour
+    }
+    for (akashi::ClientSession *l_client : l_connected) {
+        l_client->closeSocket();
+    }
+
+    // Empty the roster first so no teardown broadcast writes to a neighbour
     // mid-destruction, then delete synchronously - a deleteLater posted here
     // never runs, because the event loop is already gone at this point.
     const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();

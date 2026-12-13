@@ -195,7 +195,7 @@ add_subdirectory(src/world)
 add_library(akashi_core SHARED ${AKASHI_SOURCES})
 # All of the plugin and script library goes in, also what the server itself
 # never calls: plugins do.
-target_sources(akashi_core PRIVATE $<TARGET_OBJECTS:akashi_plugins> $<TARGET_OBJECTS:akashi_scripts>)
+target_sources(akashi_core PRIVATE $<TARGET_OBJECTS:akashi_shared> $<TARGET_OBJECTS:akashi_plugins> $<TARGET_OBJECTS:akashi_scripts>)
 include(GenerateExportHeader)
 generate_export_header(akashi_core BASE_NAME AKASHI_CORE)
 target_compile_definitions(akashi_core PRIVATE AKASHI_EXPORT_LIBRARIES)
