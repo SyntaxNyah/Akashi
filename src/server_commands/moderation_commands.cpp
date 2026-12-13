@@ -95,6 +95,10 @@ void cmdBan(CommandContext &f_context)
             return l_args_str + "\nID: " + QString::number(f_ban_id) + "\nUntil: " + f_until;
         });
 
+    if (!l_result.saved) {
+        f_context.reply("The ban could not be saved, so they can come back. The server log says why.");
+        return;
+    }
     if (l_result.clients_kicked == 0) {
         f_context.reply("Banned " + l_ipid + " for reason: " + l_args_str);
         return;

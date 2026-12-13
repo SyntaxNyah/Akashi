@@ -237,6 +237,8 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     {
         int ban_id = -1;
         int clients_kicked = 0;
+        // False when a ban could not be stored, so the person can come back.
+        bool saved = true;
     };
 
     /**

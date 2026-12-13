@@ -229,7 +229,7 @@ static void changePassword(CommandContext &f_context, const QString &f_username,
     if (f_context.server()->databaseManager()->updatePassword(f_username, f_password))
         f_context.reply("Successfully changed password.");
     else
-        f_context.reply("There was an error changing the password.");
+        f_context.reply("There was an error changing the password. Please check that the user exists.");
 }
 
 void cmdChangePassSelf(CommandContext &f_context)

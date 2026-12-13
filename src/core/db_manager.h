@@ -86,6 +86,12 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
     };
 
     /**
+     * @brief False when the database could not be brought to the version
+     * this server needs. The log says which step failed.
+     */
+    bool isReady() const { return m_ready; }
+
+    /**
      * @brief Stores a sanction, replacing an earlier one for the same
      * IPID and sanction id.
      */
@@ -166,8 +172,10 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      * @brief Registers a ban into the database.
      *
      * @param ban The details of the ban.
+     *
+     * @return The ID of the ban, or nothing when it could not be stored.
      */
-    void addBan(BanInfo ban);
+    std::optional<int> addBan(BanInfo ban);
 
     /**
      * @brief Sets the duration of a given ban to 0, effectively removing the ban the associated user.
@@ -271,7 +279,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      *
      * @param updated_info The info to update the field to.
      *
-     * @return True if the modification was successful.
+     * @return True if the modification was successful; false also when there is no such ban.
      */
     bool updateBan(int ban_id, QString field, QVariant updated_info);
 
@@ -282,7 +290,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      *
      * @param password The new password to change to.
      *
-     * @return True if the password change was successful.
+     * @return True if the password change was successful; false also when there is no such user.
      */
     bool updatePassword(QString username, QString password);
 
@@ -312,6 +320,8 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      */
     int db_version;
 
+    bool m_ready = true;
+
     /**
      * @brief checkVersion Checks the current server DB version.
      *
@@ -323,6 +333,9 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      * @brief updateDB Updates the server DB to the latest version.
      *
      * @param current_version The current DB version.
+     *
+     * @return False when a step failed. The steps after it are not run then,
+     * and the database stays at the version it reached.
      */
-    void updateDB(int current_version);
+    bool updateDB(int current_version);
 };

@@ -3,6 +3,10 @@
 #include "akashi/logging_categories.h"
 #include "core/database_service.h"
 
+#include <QSqlRecord>
+
+#include <functional>
+
 // Runs a prepared query and logs the database's own error when it fails,
 // so no query site swallows a failure silently.
 static bool execLogged(QSqlQuery &f_query, const char *f_what)
@@ -81,7 +85,8 @@ DbManager::DbManager(QSqlDatabase f_database) :
         db_version = DB_VERSION;
     }
     else if (db_version != DB_VERSION) {
-        updateDB(db_version);
+        m_ready = updateDB(db_version);
+        db_version = checkVersion();
     }
 }
 
@@ -177,7 +182,7 @@ QList<DbManager::BanInfo> DbManager::recentBans()
     return return_list;
 }
 
-void DbManager::addBan(BanInfo ban)
+std::optional<int> DbManager::addBan(BanInfo ban)
 {
     QSqlQuery query(db);
     query.prepare("INSERT INTO BANS(IPID, HDID, IP, TIME, REASON, DURATION, MODERATOR) VALUES(?, ?, ?, ?, ?, ?, ?)");
@@ -188,7 +193,10 @@ void DbManager::addBan(BanInfo ban)
     query.addBindValue(ban.reason);
     query.addBindValue(ban.duration);
     query.addBindValue(ban.moderator);
-    execLogged(query, "ban insert");
+    if (!execLogged(query, "ban insert")) {
+        return std::nullopt;
+    }
+    return query.lastInsertId().toInt();
 }
 
 bool DbManager::invalidateBan(int id)
@@ -382,7 +390,7 @@ bool DbManager::updateBan(int ban_id, QString field, QVariant updated_info)
         query.addBindValue(updated_info.toLongLong());
     }
     query.addBindValue(ban_id);
-    return execLogged(query, "ban update");
+    return execLogged(query, "ban update") && query.numRowsAffected() > 0;
 }
 
 bool DbManager::updatePassword(QString username, QString password)
@@ -395,7 +403,7 @@ bool DbManager::updatePassword(QString username, QString password)
     query.addBindValue(salted_password);
     query.addBindValue(salt.toHex());
     query.addBindValue(username);
-    return execLogged(query, "password update");
+    return execLogged(query, "password update") && query.numRowsAffected() > 0;
 }
 
 int DbManager::checkVersion()
@@ -411,57 +419,57 @@ int DbManager::checkVersion()
     }
 }
 
-void DbManager::updateDB(int current_version)
+static bool hasColumn(QSqlDatabase &f_db, const QString &f_table, const QString &f_column)
 {
-    switch (current_version) {
-    case 0:
-        akashi::DatabaseService::applyMigration(db, 1, [](QSqlDatabase &f_db) {
-            return QSqlQuery(f_db).exec("ALTER TABLE bans ADD COLUMN MODERATOR TEXT");
-        });
-        Q_FALLTHROUGH();
-    case 1:
-        akashi::DatabaseService::applyMigration(db, 2, [](QSqlDatabase &f_db) {
-            return QSqlQuery(f_db).exec("UPDATE users SET ACL = 'SUPER' WHERE USERNAME = 'root'");
-        });
-        Q_FALLTHROUGH();
-    case 2:
+    return f_db.record(f_table).contains(f_column);
+}
+
+bool DbManager::updateDB(int current_version)
+{
+    struct Step
+    {
+        int to_version;
+        std::function<bool(QSqlDatabase &)> run;
+    };
+    const QList<Step> l_steps = {
+        {1, [](QSqlDatabase &f_db) {
+             return hasColumn(f_db, QStringLiteral("bans"), QStringLiteral("MODERATOR")) ||
+                    QSqlQuery(f_db).exec("ALTER TABLE bans ADD COLUMN MODERATOR TEXT");
+         }},
+        {2, [](QSqlDatabase &f_db) {
+             return QSqlQuery(f_db).exec("UPDATE users SET ACL = 'SUPER' WHERE USERNAME = 'root'");
+         }},
         // The ban checks run on every connection; without these they scan the whole table.
-        akashi::DatabaseService::applyMigration(db, 3, [](QSqlDatabase &f_db) {
-            return QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS bans_ipid_time ON bans(IPID, TIME)") &&
-                   QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS bans_hdid_time ON bans(HDID, TIME)") &&
-                   QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS bans_ip ON bans(IP)") &&
-                   QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS users_username ON users(USERNAME)");
-        });
-        Q_FALLTHROUGH();
-    case 3:
-        // Timed sanctions outlive sessions: stored here, applied on
-        // connect, lifted by the scheduler.
-        akashi::DatabaseService::applyMigration(db, 4, [](QSqlDatabase &f_db) {
-            return QSqlQuery(f_db).exec("CREATE TABLE IF NOT EXISTS sanctions ('ID' INTEGER, 'IPID' TEXT NOT NULL, 'SANCTION' TEXT NOT NULL, 'MODERATOR' TEXT, 'ISSUED' INTEGER, 'EXPIRES' INTEGER NOT NULL, PRIMARY KEY('ID' AUTOINCREMENT), UNIQUE('IPID', 'SANCTION'))");
-        });
-        Q_FALLTHROUGH();
-    case 4:
-        // Untimed sanctions persist too (EXPIRES -1), matched by HWID as
-        // well, with a payload column for list-carrying ones (charcurse).
-        // Guarded per column: an older database that already got the new
-        // table shape from the constructor must not re-add them.
-        akashi::DatabaseService::applyMigration(db, 5, [](QSqlDatabase &f_db) {
-            const auto l_missingColumn = [&f_db](const QString &f_name) {
-                QSqlQuery l_check(f_db);
-                l_check.prepare("SELECT COUNT(*) FROM pragma_table_info('sanctions') WHERE name = ?");
-                l_check.addBindValue(f_name);
-                return l_check.exec() && l_check.first() && l_check.value(0).toInt() == 0;
-            };
-            if (l_missingColumn(QStringLiteral("HWID")) && !QSqlQuery(f_db).exec("ALTER TABLE sanctions ADD COLUMN HWID TEXT NOT NULL DEFAULT ''")) {
-                return false;
-            }
-            if (l_missingColumn(QStringLiteral("DATA")) && !QSqlQuery(f_db).exec("ALTER TABLE sanctions ADD COLUMN DATA TEXT NOT NULL DEFAULT ''")) {
-                return false;
-            }
-            return true;
-        });
-        break;
+        {3, [](QSqlDatabase &f_db) {
+             return QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS bans_ipid_time ON bans(IPID, TIME)") &&
+                    QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS bans_hdid_time ON bans(HDID, TIME)") &&
+                    QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS bans_ip ON bans(IP)") &&
+                    QSqlQuery(f_db).exec("CREATE INDEX IF NOT EXISTS users_username ON users(USERNAME)");
+         }},
+        // Timed sanctions outlive sessions: stored here, applied on connect, lifted by the scheduler.
+        {4, [](QSqlDatabase &f_db) {
+             return QSqlQuery(f_db).exec("CREATE TABLE IF NOT EXISTS sanctions ('ID' INTEGER, 'IPID' TEXT NOT NULL, 'SANCTION' TEXT NOT NULL, 'MODERATOR' TEXT, 'ISSUED' INTEGER, 'EXPIRES' INTEGER NOT NULL, PRIMARY KEY('ID' AUTOINCREMENT), UNIQUE('IPID', 'SANCTION'))");
+         }},
+        // Untimed sanctions are stored too (EXPIRES -1), matched by HWID as
+        // well, with a payload column for list-carrying ones (charcurse). The
+        // columns are already there when the constructor made the table.
+        {5, [](QSqlDatabase &f_db) {
+             for (const QString &l_column : {QStringLiteral("HWID"), QStringLiteral("DATA")}) {
+                 if (!hasColumn(f_db, QStringLiteral("sanctions"), l_column) &&
+                     !QSqlQuery(f_db).exec(QStringLiteral("ALTER TABLE sanctions ADD COLUMN %1 TEXT NOT NULL DEFAULT ''").arg(l_column))) {
+                     return false;
+                 }
+             }
+             return true;
+         }},
+    };
+    for (const Step &l_step : l_steps) {
+        // A later step may need what this one was to do, so the first failure ends it.
+        if (l_step.to_version > current_version && !akashi::DatabaseService::applyMigration(db, l_step.to_version, l_step.run)) {
+            return false;
+        }
     }
+    return true;
 }
 
 void DbManager::upsertSanction(const SanctionInfo &f_sanction)

@@ -1822,6 +1822,10 @@ void ClientSession::banPlayer(int f_client_id, int f_duration, const QString &f_
 
     const long long l_duration_secs = f_duration == -1 ? -2 : static_cast<long long>(f_duration) * 60;
     const auto l_result = m_server->banPlayers(l_target->ipid(), l_duration_secs, f_reason, l_moderator_name, QStringLiteral("permanently"));
+    if (!l_result.saved) {
+        sendServerMessage("The ban could not be saved, so they can come back. The server log says why.");
+        return;
+    }
     sendServerMessage("Banned " + QString::number(l_result.clients_kicked) + " client(s) with ipid " + l_target->ipid() + " for reason: " + f_reason);
 }
 

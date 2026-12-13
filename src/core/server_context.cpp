@@ -211,6 +211,10 @@ ExitCode ServerContext::start()
     delete l_server_settings;
 
     buildCore();
+    if (!db_manager->isReady()) {
+        qCCritical(akashiServer) << "The database could not be updated for this version. Server not starting; the messages above say what failed.";
+        return ExitCode::DatabaseError;
+    }
     setStage(Stage::ServicesConstructed);
 
     ExitCode code = startListening();
@@ -1571,11 +1575,12 @@ ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long l
 
     const QString l_duration_text = l_ban.untilText(f_perma_text);
 
+    BanResult l_result;
     const QList<akashi::ClientSession *> l_targets = clientsByIpid(f_ipid);
     if (l_targets.isEmpty()) {
-        // An offline ban is only the record; nobody to notify or drop.
-        db_manager->addBan(l_ban);
-        return {};
+        const std::optional<int> l_id = db_manager->addBan(l_ban);
+        l_result.ban_id = l_id.value_or(-1);
+        l_result.saved = l_id.has_value();
     }
 
     // One row per distinct hardware id, so every machine behind the IPID
@@ -1588,11 +1593,16 @@ ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long l
         l_banned_hwids.append(l_client->hwid());
         l_ban.ip = l_client->remoteIp();
         l_ban.hdid = l_client->hwid();
-        db_manager->addBan(l_ban);
+        if (const std::optional<int> l_id = db_manager->addBan(l_ban)) {
+            l_result.ban_id = *l_id;
+        }
+        else {
+            l_result.saved = false;
+        }
     }
+    l_result.clients_kicked = l_targets.size();
 
-    const int l_ban_id = db_manager->banId(l_ban.ip);
-    const QString l_notice = f_notice ? f_notice(l_ban_id, l_duration_text) : f_reason;
+    const QString l_notice = f_notice ? f_notice(l_result.ban_id, l_duration_text) : f_reason;
     for (akashi::ClientSession *l_client : l_targets) {
         l_client->sendPacket(ao2::BanToClient{.reason = l_notice}.write());
         l_client->closeSocket();
@@ -1605,14 +1615,14 @@ ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long l
                         .duration = l_duration_text});
 
     const akashi::BanIssuedEvent l_event{
-        .ban_id = l_ban_id,
+        .ban_id = l_result.ban_id,
         .moderator = f_moderator,
         .target_ipid = f_ipid,
         .duration = l_duration_text,
         .reason = f_reason};
     publishEvent(akashi::BanIssuedEvent::id, akashi::eventToMap(l_event));
 
-    return {l_ban_id, static_cast<int>(l_targets.size())};
+    return l_result;
 }
 
 void ServerContext::broadcast(const akashi::Packet &packet)

@@ -23,6 +23,8 @@ class tst_DbManager : public QObject
     void untimedSanctionsHoldUntilLifted();
     void sanctionsMatchByHwid();
     void oldSanctionTablesGainTheNewColumns();
+    void changesSayWhetherAnythingChanged();
+    void aFailedUpdateStopsThere();
 };
 
 void tst_DbManager::olderActiveBanStillCounts()
@@ -240,6 +242,50 @@ void tst_DbManager::oldSanctionTablesGainTheNewColumns()
     QCOMPARE(l_old_row->data, QString());
     l_manager.upsertSanction({"5678", "charcurse", "moderator", l_now, -1, "HW-A", "Phoenix"});
     QCOMPARE(l_manager.sanctionsForIdentity("0000", "HW-A", l_now).size(), 1);
+}
+
+void tst_DbManager::changesSayWhetherAnythingChanged()
+{
+    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_changes");
+    l_database.setDatabaseName(":memory:");
+    QVERIFY(l_database.open());
+    DbManager l_manager(l_database);
+    QVERIFY(l_manager.isReady());
+
+    DbManager::BanInfo l_ban;
+    l_ban.ipid = "1234";
+    const std::optional<int> l_first = l_manager.addBan(l_ban);
+    const std::optional<int> l_second = l_manager.addBan(l_ban);
+    QVERIFY(l_first && l_second);
+    QVERIFY(*l_first != *l_second);
+    QVERIFY(l_manager.updateBan(*l_second, "reason", "new"));
+    QCOMPARE(l_manager.banInfo("banid", QString::number(*l_second)).constFirst().reason, QStringLiteral("new"));
+    QVERIFY(!l_manager.updateBan(999, "reason", "new"));
+
+    QVERIFY(!l_manager.updatePassword("nobody", "password"));
+    QVERIFY(l_manager.createUser("somebody", QByteArray(16, 'x'), "password", "NONE"));
+    QVERIFY(l_manager.updatePassword("somebody", "another"));
+
+    QVERIFY(QSqlQuery(l_database).exec("DROP TABLE bans"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("ban insert failed"));
+    QVERIFY(!l_manager.addBan(l_ban));
+}
+
+void tst_DbManager::aFailedUpdateStopsThere()
+{
+    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_failed_update");
+    l_database.setDatabaseName(":memory:");
+    QVERIFY(l_database.open());
+    // A bans table without the columns the third step builds its index on.
+    QVERIFY(QSqlQuery(l_database).exec("CREATE TABLE bans ('ID' INTEGER)"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("creating a lookup index failed"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("creating a lookup index failed"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("creating a lookup index failed"));
+    QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("migration to version 3 failed"));
+    DbManager l_manager(l_database);
+    QVERIFY(!l_manager.isReady());
+    // The steps that worked stay, so the next start goes on from there.
+    QCOMPARE(akashi::DatabaseService::schemaVersion(l_database), 2);
 }
 
 }

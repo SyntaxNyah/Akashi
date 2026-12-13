@@ -142,8 +142,8 @@ bool DatabaseService::applyMigration(QSqlDatabase f_database, int f_to_version, 
     }
 
     QSqlQuery l_version_query(f_database);
-    l_version_query.exec("PRAGMA user_version = " + QString::number(f_to_version));
-    if (!f_database.commit()) {
+    const bool l_stamped = l_version_query.exec("PRAGMA user_version = " + QString::number(f_to_version));
+    if (!l_stamped || !f_database.commit()) {
         qCCritical(akashiDb) << "Database error: could not commit migration to version" << f_to_version;
         f_database.rollback();
         return false;
