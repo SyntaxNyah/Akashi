@@ -152,7 +152,7 @@ void tst_SharedHelpers::readsTextFiles()
 
 void tst_SharedHelpers::readsJsonFiles()
 {
-    QTest::failOnWarning();
+    QTest::failOnWarning(QRegularExpression(".*"));
     QTemporaryDir l_dir;
     const QString l_path = write(l_dir, "object.json", R"({"a": 1})");
     QCOMPARE(akashi::readJsonObject(l_path, "test data").value().value("a").toInt(), 1);

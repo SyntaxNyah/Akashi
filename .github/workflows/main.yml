@@ -69,9 +69,10 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: 6.5.3
+          # Qt 6.5 does not build with the compiler of windows-latest anymore.
+          version: 6.8.3
           target: desktop
-          arch: win64_msvc2019_64
+          arch: win64_msvc2022_64
           cache: true
           cache-key-prefix: install-qt-action
           modules: 'qtwebsockets qthttpserver'
