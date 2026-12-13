@@ -8,3 +8,7 @@ services:
       - 27016:27016
     volumes:
       - ./config:/app/config
+      # Accounts, bans and sanctions.
+      - ./data:/app/data
+      - ./storage:/app/storage
+      - ./logs:/app/logs
