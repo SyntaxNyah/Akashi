@@ -5,7 +5,7 @@ set(UNIT_TESTS
     area
     config_loading
     databaseservice
-    dbmanager
+    server_database
     floodguard
     crypto
     mmdbreader
@@ -138,7 +138,7 @@ qt_add_executable(tst_modbot_rules tst_modbot_rules.cpp
     ${CMAKE_SOURCE_DIR}/plugins/modbot/modbot_rules.cpp
     ${CMAKE_SOURCE_DIR}/plugins/modbot/modbot_worker.cpp)
 target_include_directories(tst_modbot_rules PRIVATE ${CMAKE_SOURCE_DIR}/plugins/modbot ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(tst_modbot_rules PRIVATE akashi_core Qt6::Test Qt6::Sql)
+target_link_libraries(tst_modbot_rules PRIVATE akashi_core Qt6::Test)
 file(COPY fixtures/config DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/run_modbot_rules)
 add_test(NAME unit_modbot_rules COMMAND tst_modbot_rules WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/run_modbot_rules)
 set_tests_properties(unit_modbot_rules PROPERTIES TIMEOUT 60)

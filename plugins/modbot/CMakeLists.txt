@@ -6,7 +6,7 @@ if(NOT TARGET akashi::akashi_pluginapi)
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_AUTOMOC ON)
-    find_package(Qt6 6.4 REQUIRED COMPONENTS Core Sql)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
     qt_standard_project_setup()
     find_package(akashi CONFIG REQUIRED)
 endif()
@@ -20,5 +20,3 @@ akashi_add_plugin(akashi_modbot
         modbot_worker.h
         modbot_worker.cpp
 )
-
-target_link_libraries(akashi_modbot PRIVATE Qt6::Sql)

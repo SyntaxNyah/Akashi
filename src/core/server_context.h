@@ -68,6 +68,7 @@ class CommandListSender;
 class CommandService;
 class ConfigStore;
 class DatabaseService;
+class ServerDatabase;
 class LogService;
 class DiscordHook;
 class PacketService;
@@ -100,7 +101,6 @@ class AclRolesHandler;
 class ClientIdentity;
 class ClientSession;
 }
-class DbManager;
 class MedievalParser;
 /**
  * @brief The server: its lifecycle, its world, its people and its doors.
@@ -413,7 +413,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      *
      * @return A pointer to a database manager.
      */
-    DbManager *databaseManager() const;
+    akashi::ServerDatabase *database() const;
 
     /**
      * @brief Returns the registry of shared services.
@@ -626,7 +626,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     /**
      * @brief The database manager on the server, used to store users' bans and authorisation details.
      */
-    DbManager *db_manager = nullptr;
+    akashi::ServerDatabase *m_database = nullptr;
 
     /**
      * @brief The registry of shared services, owned by the server context.

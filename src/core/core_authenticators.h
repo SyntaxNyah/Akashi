@@ -2,6 +2,7 @@
 
 #include "akashi/authenticator.h"
 #include "akashi_core_export.h"
+#include "core/account_store.h"
 
 #include <QFutureWatcher>
 #include <QObject>
@@ -9,7 +10,6 @@
 
 #include <functional>
 
-class DbManager;
 class ServerSettings;
 
 namespace akashi {
@@ -37,7 +37,7 @@ class AKASHI_CORE_EXPORT UsernameAuthenticator : public QObject, public Authenti
     Q_OBJECT
 
   public:
-    explicit UsernameAuthenticator(DbManager *f_database, QObject *f_parent = nullptr);
+    explicit UsernameAuthenticator(const AccountStore &f_accounts, QObject *f_parent = nullptr);
 
     QString systemId() const override;
     void authenticate(const AuthRequest &f_request, std::function<void(const AuthOutcome &)> f_done) override;
@@ -47,7 +47,7 @@ class AKASHI_CORE_EXPORT UsernameAuthenticator : public QObject, public Authenti
     // the attempt's particulars ahead of the watcher's finished signal.
     void onHashComputed(QFutureWatcher<QString> *f_watcher, const QString &f_username, const QString &f_password, const QString &f_stored_hash, const QString &f_acl_role, bool f_needs_rehash, std::function<void(const AuthOutcome &)> f_done);
 
-    DbManager *m_database;
+    AccountStore m_accounts;
 };
 
 } // namespace akashi

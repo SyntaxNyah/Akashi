@@ -2,6 +2,7 @@
 #include "akashi/server_script_functions.h"
 
 #include "akashi/command_context.h"
+#include "akashi/database.h"
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
 #include "akashi/sanctions.h"
@@ -10,9 +11,6 @@
 #include "scripts/script_text.h"
 
 #include <QHash>
-#include <QSqlError>
-#include <QSqlQuery>
-#include <QSqlRecord>
 
 #include <utility>
 
@@ -260,68 +258,68 @@ void akashi_console_print(AkashiPlugin *f_plugin, const char *f_text, size_t f_t
 
 // --- Database ---
 
-// The query with its values filled in, run. Empty when it failed.
-static std::optional<QSqlQuery> runQuery(AkashiPlugin *f_plugin, const QSqlDatabase &f_database, const QString &f_sql,
-                                         int f_param_count, const char *const *f_params, const size_t *f_param_lengths)
+static QVariantList toValues(int f_count, const char *const *f_values, const size_t *f_lengths)
 {
-    if (!f_database.isOpen()) {
-        return std::nullopt;
+    QVariantList l_values;
+    for (int i = 0; i < f_count; i++) {
+        l_values.append(toString(f_values[i], f_lengths[i]));
     }
-    QSqlQuery l_query(f_database);
-    l_query.prepare(f_sql);
-    for (int i = 0; i < f_param_count; i++) {
-        l_query.addBindValue(toString(f_params[i], f_param_lengths[i]));
-    }
-    if (!l_query.exec()) {
-        qCWarning(akashiScripting).noquote() << "The SQL of" << pluginOf(f_plugin)->pluginId() << "failed:" << l_query.lastError().text();
-        return std::nullopt;
-    }
-    return l_query;
+    return l_values;
 }
 
-static int readRows(std::optional<QSqlQuery> f_query, AkashiRowHandler f_handler, void *f_data)
+// Says whose SQL failed, the rest is in the line before it.
+static int sqlFailed(AkashiPlugin *f_plugin)
 {
-    if (!f_query) {
+    qCWarning(akashiScripting).noquote() << "The SQL of" << pluginOf(f_plugin)->pluginId() << "failed.";
+    return -1;
+}
+
+// Gives every row to the handler and returns how many there were.
+static int readRows(AkashiPlugin *f_plugin, const akashi::Database &f_database, const QString &f_sql, const QVariantList &f_values, AkashiRowHandler f_handler, void *f_data)
+{
+    if (!f_database.isOpen()) {
         return -1;
     }
     int l_rows = 0;
-    while (f_query->next()) {
+    const bool l_worked = f_database.readEach(f_sql, f_values, [&](const akashi::DatabaseRow &f_row) {
         l_rows++;
         if (!f_handler) {
-            continue;
+            return;
         }
-        const QSqlRecord l_record = f_query->record();
-        QStringList l_names, l_values;
-        for (int i = 0; i < l_record.count(); i++) {
-            l_names.append(l_record.fieldName(i));
-            l_values.append(l_record.value(i).toString());
+        QStringList l_values;
+        for (const QVariant &l_value : f_row.values()) {
+            l_values.append(l_value.toString());
         }
-        const CTexts l_c_names(l_names);
+        const CTexts l_c_names(f_row.names());
         const CTexts l_c_values(l_values);
         f_handler(f_data, l_c_names.count(), l_c_names.texts(), l_c_values.texts());
-    }
-    return l_rows;
+    });
+    return l_worked ? l_rows : sqlFailed(f_plugin);
 }
 
 int akashi_sql_exec(AkashiPlugin *f_plugin, const char *f_sql, size_t f_sql_length,
                     int f_params_count, const char *const *f_params, const size_t *f_params_lengths)
 {
-    const auto l_query = runQuery(f_plugin, pluginOf(f_plugin)->database(), toString(f_sql, f_sql_length), f_params_count, f_params, f_params_lengths);
-    return l_query ? l_query->numRowsAffected() : -1;
+    const akashi::Database l_database = pluginOf(f_plugin)->database();
+    if (!l_database.isOpen()) {
+        return -1;
+    }
+    const auto l_change = l_database.change(toString(f_sql, f_sql_length), toValues(f_params_count, f_params, f_params_lengths));
+    return l_change ? l_change->rows : sqlFailed(f_plugin);
 }
 
 int akashi_sql_query(AkashiPlugin *f_plugin, const char *f_sql, size_t f_sql_length,
                      AkashiRowHandler f_row_handler, void *f_row_handler_data,
                      int f_params_count, const char *const *f_params, const size_t *f_params_lengths)
 {
-    return readRows(runQuery(f_plugin, pluginOf(f_plugin)->database(), toString(f_sql, f_sql_length), f_params_count, f_params, f_params_lengths),
+    return readRows(f_plugin, pluginOf(f_plugin)->database(), toString(f_sql, f_sql_length), toValues(f_params_count, f_params, f_params_lengths),
                     f_row_handler, f_row_handler_data);
 }
 
 int akashi_sql_migrate(AkashiPlugin *f_plugin, int f_version, AkashiMigrationHandler f_handler, void *f_handler_data)
 {
     // The handler reaches the same connection through akashi_sql_exec().
-    return f_handler && pluginOf(f_plugin)->migrateDatabase(f_version, [f_handler, f_handler_data](QSqlDatabase &) {
+    return f_handler && pluginOf(f_plugin)->migrateDatabase(f_version, [f_handler, f_handler_data](const akashi::Database &) {
         return f_handler(f_handler_data) != 0;
     });
 }
@@ -331,7 +329,7 @@ int akashi_sql_read(AkashiPlugin *f_plugin, const char *f_source, size_t f_sourc
                     AkashiRowHandler f_row_handler, void *f_row_handler_data,
                     int f_params_count, const char *const *f_params, const size_t *f_params_lengths)
 {
-    return readRows(runQuery(f_plugin, pluginOf(f_plugin)->readDatabase(toString(f_source, f_source_length)), toString(f_sql, f_sql_length), f_params_count, f_params, f_params_lengths),
+    return readRows(f_plugin, pluginOf(f_plugin)->readDatabase(toString(f_source, f_source_length)), toString(f_sql, f_sql_length), toValues(f_params_count, f_params, f_params_lengths),
                     f_row_handler, f_row_handler_data);
 }
 

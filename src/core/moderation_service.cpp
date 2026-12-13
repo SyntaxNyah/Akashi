@@ -7,9 +7,10 @@
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/db_manager.h"
+#include "core/ipid.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
+#include "core/server_database.h"
 #include "log/log.h"
 #include "protocol/ao2/moderation.h"
 #include "world/rule_registry.h"
@@ -20,9 +21,9 @@
 
 namespace akashi {
 
-CoreModerationService::CoreModerationService(DbManager &f_db, PlayerDirectory &f_players, const CharacterList &f_characters, Scheduler &f_scheduler,
+CoreModerationService::CoreModerationService(const ServerDatabase &f_database, PlayerDirectory &f_players, const CharacterList &f_characters, Scheduler &f_scheduler,
                                              Log &f_log, RuleRegistry &f_rules, ServiceRegistry *f_services) :
-    m_db(f_db),
+    m_database(f_database),
     m_players(f_players),
     m_characters(f_characters),
     m_scheduler(f_scheduler),
@@ -31,16 +32,16 @@ CoreModerationService::CoreModerationService(DbManager &f_db, PlayerDirectory &f
     m_services(f_services)
 {}
 
-static QList<BanHistoryEntry> toHistory(const QList<DbManager::BanInfo> &f_bans)
+static QList<BanHistoryEntry> toHistory(const QList<BanInfo> &f_bans)
 {
     QList<BanHistoryEntry> l_history;
     l_history.reserve(f_bans.size());
-    for (const DbManager::BanInfo &l_ban : f_bans) {
+    for (const BanInfo &l_ban : f_bans) {
         BanHistoryEntry l_entry;
         l_entry.ban_id = l_ban.id;
         l_entry.ipid = l_ban.ipid;
         l_entry.hdid = l_ban.hdid;
-        l_entry.time = static_cast<qint64>(l_ban.time);
+        l_entry.time = l_ban.time;
         l_entry.duration = l_ban.duration;
         l_entry.reason = l_ban.reason;
         l_entry.moderator = l_ban.moderator;
@@ -51,20 +52,20 @@ static QList<BanHistoryEntry> toHistory(const QList<DbManager::BanInfo> &f_bans)
 
 QList<BanHistoryEntry> CoreModerationService::banHistory(const QString &f_ipid) const
 {
-    return toHistory(m_db.banInfo(QStringLiteral("ipid"), f_ipid));
+    return toHistory(m_database.bans.byIpid(f_ipid));
 }
 
 QList<BanHistoryEntry> CoreModerationService::banHistoryByHwid(const QString &f_hwid) const
 {
-    return toHistory(m_db.banInfo(QStringLiteral("hdid"), f_hwid));
+    return toHistory(m_database.bans.byHwid(f_hwid));
 }
 
 QList<SanctionEntry> CoreModerationService::activeSanctions(const QString &f_ipid) const
 {
     QList<SanctionEntry> l_sanctions;
-    const QList<DbManager::SanctionInfo> l_rows = m_db.sanctionsFor(f_ipid, QDateTime::currentSecsSinceEpoch());
+    const QList<SanctionInfo> l_rows = m_database.sanctions.activeFor(f_ipid, {}, QDateTime::currentSecsSinceEpoch());
     l_sanctions.reserve(l_rows.size());
-    for (const DbManager::SanctionInfo &l_row : l_rows) {
+    for (const SanctionInfo &l_row : l_rows) {
         SanctionEntry l_entry;
         l_entry.ipid = l_row.ipid;
         l_entry.sanction = l_row.sanction;
@@ -172,7 +173,7 @@ std::optional<Person> CoreModerationService::personWithHwid(const QString &f_hwi
     // Clients choose what they send, so nothing shows that a text is a hardware
     // id. A short one nobody knows is more likely a name or a typing mistake.
     static const int s_surely_hwid = 16;
-    if (f_hwid.size() >= s_surely_hwid || m_db.knowsHwid(f_hwid)) {
+    if (f_hwid.size() >= s_surely_hwid || !m_database.bans.byHwid(f_hwid).isEmpty() || m_database.sanctions.knowsHwid(f_hwid)) {
         return Person{.hwid = f_hwid, .name = f_hwid};
     }
     return std::nullopt;
@@ -184,7 +185,7 @@ std::optional<Person> CoreModerationService::findPerson(const QString &f_text, Q
     // Longer numbers are IPIDs that happen to have no letter.
     static const QRegularExpression s_id(QStringLiteral("^[0-9]{1,6}$"));
     static const QRegularExpression s_left(QStringLiteral("^l[0-9]{1,9}$"));
-    static const QRegularExpression s_ipid(QStringLiteral("^[0-9a-f]{%1}$").arg(DbManager::IPID_LENGTH));
+    static const QRegularExpression s_ipid(QStringLiteral("^[0-9a-f]{%1}$").arg(IPID_LENGTH));
     if (s_id.match(l_text).hasMatch()) {
         const int l_id = l_text.toInt();
         if (const ClientIdentity *l_identity = m_players.identityById(l_id)) {
@@ -223,7 +224,7 @@ std::optional<Person> CoreModerationService::findPerson(const QString &f_text, Q
 
 CoreModerationService::BanResult CoreModerationService::banPlayers(const Person &f_person, long long f_duration_secs, const QString &f_reason, const QString &f_moderator, const QString &f_perma_text, const std::function<QString(int f_ban_id, const QString &f_until)> &f_notice)
 {
-    DbManager::BanInfo l_ban;
+    BanInfo l_ban;
     l_ban.reason = f_reason;
     l_ban.moderator = f_moderator;
     l_ban.duration = f_duration_secs;
@@ -246,7 +247,7 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const Person 
         l_ban.full_ipid = f_full_ipid;
         l_ban.hdid = f_hwid;
         l_ban.ip = f_address;
-        if (const std::optional<int> l_id = m_db.addBan(l_ban)) {
+        if (const std::optional<int> l_id = m_database.bans.add(l_ban)) {
             l_result.ban_id = l_result.ban_id < 0 ? *l_id : l_result.ban_id;
         }
         else {
@@ -289,8 +290,8 @@ QList<ClientSession *> CoreModerationService::applySanction(const QString &f_ipi
     // An untimed sanction holds until lifted by hand: the row stores -1
     // and any older scheduled lift must not cut it short.
     const qint64 l_expires = f_until.has_value() ? f_until->toSecsSinceEpoch() : -1;
-    m_db.upsertSanction({f_ipid, f_sanction, f_moderator,
-                         QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data, personWithIpid(f_ipid).full_ipid});
+    m_database.sanctions.set({f_ipid, f_sanction, f_moderator,
+                              QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data, personWithIpid(f_ipid).full_ipid});
     if (f_until.has_value()) {
         scheduleSanctionLift(f_ipid, f_sanction, *f_until);
     }
@@ -312,7 +313,7 @@ QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ip
     // so every row that covers them goes, or the next connection brings the
     // sanction back.
     QStringList l_hwids{f_hwid};
-    if (const auto l_row = m_db.sanctionRow(f_ipid, f_sanction)) {
+    if (const auto l_row = m_database.sanctions.find(f_ipid, f_sanction)) {
         l_hwids.append(l_row->hwid);
     }
     QList<ClientSession *> l_sessions = m_players.sessionsByIpid(f_ipid);
@@ -324,8 +325,8 @@ QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ip
 
     QStringList l_ipids{f_ipid};
     for (const QString &l_hwid : std::as_const(l_hwids)) {
-        const QList<DbManager::SanctionInfo> l_rows = m_db.sanctionsForIdentity(f_ipid, l_hwid, QDateTime::currentSecsSinceEpoch());
-        for (const DbManager::SanctionInfo &l_row : l_rows) {
+        const QList<SanctionInfo> l_rows = m_database.sanctions.activeFor(f_ipid, l_hwid, QDateTime::currentSecsSinceEpoch());
+        for (const SanctionInfo &l_row : l_rows) {
             if (l_row.sanction == f_sanction) {
                 l_ipids.append(l_row.ipid);
             }
@@ -339,7 +340,7 @@ QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ip
     }
     l_ipids.removeDuplicates();
     for (const QString &l_ipid : std::as_const(l_ipids)) {
-        m_db.removeSanction(l_ipid, f_sanction);
+        m_database.sanctions.remove(l_ipid, f_sanction);
         m_scheduler.cancel(sanctionJobId(l_ipid, f_sanction));
     }
     for (ClientSession *l_client : std::as_const(l_sessions)) {
@@ -350,9 +351,9 @@ QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ip
 
 void CoreModerationService::armStoredSanctions()
 {
-    const QList<DbManager::SanctionInfo> l_stored = m_db.allSanctions();
+    const QList<SanctionInfo> l_stored = m_database.sanctions.all();
     int l_armed = 0;
-    for (const DbManager::SanctionInfo &l_sanction : l_stored) {
+    for (const SanctionInfo &l_sanction : l_stored) {
         if (l_sanction.expires < 0) {
             continue;
         }
@@ -366,8 +367,8 @@ void CoreModerationService::armStoredSanctions()
 
 void CoreModerationService::applyStoredSanctions(ClientSession *f_client)
 {
-    const QList<DbManager::SanctionInfo> l_active = m_db.sanctionsForIdentity(f_client->fullIpid().isEmpty() ? f_client->ipid() : f_client->fullIpid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
-    for (const DbManager::SanctionInfo &l_sanction : l_active) {
+    const QList<SanctionInfo> l_active = m_database.sanctions.activeFor(f_client->fullIpid().isEmpty() ? f_client->ipid() : f_client->fullIpid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
+    for (const SanctionInfo &l_sanction : l_active) {
         applySanctionToSession(f_client, l_sanction.sanction, l_sanction.data);
     }
 }
@@ -388,13 +389,13 @@ void CoreModerationService::scheduleSanctionLift(const QString &f_ipid, const QS
 void CoreModerationService::onSanctionExpired(const QString &f_ipid, const QString &f_sanction)
 {
     // Only this one ran out; another row may still hold the same person.
-    const auto l_row = m_db.sanctionRow(f_ipid, f_sanction);
-    m_db.removeSanction(f_ipid, f_sanction);
+    const auto l_row = m_database.sanctions.find(f_ipid, f_sanction);
+    m_database.sanctions.remove(f_ipid, f_sanction);
     const QList<ClientSession *> l_clients = m_players.clientsOfPerson(f_ipid, l_row ? l_row->hwid : QString());
     const qint64 l_now = QDateTime::currentSecsSinceEpoch();
     for (ClientSession *l_client : l_clients) {
-        const QList<DbManager::SanctionInfo> l_left = m_db.sanctionsForIdentity(l_client->ipid(), l_client->hwid(), l_now);
-        if (std::any_of(l_left.begin(), l_left.end(), [&f_sanction](const DbManager::SanctionInfo &f_row) { return f_row.sanction == f_sanction; })) {
+        const QList<SanctionInfo> l_left = m_database.sanctions.activeFor(l_client->ipid(), l_client->hwid(), l_now);
+        if (std::any_of(l_left.begin(), l_left.end(), [&f_sanction](const SanctionInfo &f_row) { return f_row.sanction == f_sanction; })) {
             continue;
         }
         clearSanctionOnSession(l_client, f_sanction);

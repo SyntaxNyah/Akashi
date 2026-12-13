@@ -60,7 +60,7 @@ void tst_SqlLogWriter::createsDatabaseOnFirstWrite()
     QString l_path = l_dir.path() + "/logs/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         QCOMPARE(l_writer.writerId(), QStringLiteral("akashi.writer.sql"));
 
         akashi::LogEvent l_event;
@@ -80,7 +80,7 @@ void tst_SqlLogWriter::connectEventGoesToConnectionsTable()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::Connect;
@@ -120,7 +120,7 @@ void tst_SqlLogWriter::nonConnectEventGoesToEventsTable()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::IC;
@@ -150,7 +150,7 @@ void tst_SqlLogWriter::identitySharedBetweenTables()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
 
         akashi::LogEvent l_connect;
         l_connect.timestamp = 1000;
@@ -194,7 +194,7 @@ void tst_SqlLogWriter::roundTripEvent()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1719300000000;
         l_event.type = akashi::log_type::Ban;
@@ -242,7 +242,7 @@ void tst_SqlLogWriter::flushCommitsTransaction()
     QTemporaryDir l_dir;
     QString l_path = l_dir.path() + "/events.db";
 
-    akashi::SqlLogWriter l_writer(l_path);
+    akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
     akashi::LogEvent l_event;
     l_event.timestamp = 1000;
     l_event.type = akashi::log_type::IC;
@@ -264,7 +264,7 @@ void tst_SqlLogWriter::batchWriteThenFlush()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         for (int i = 0; i < 100; ++i) {
             akashi::LogEvent l_event;
             l_event.timestamp = 1000 + i;
@@ -291,7 +291,7 @@ void tst_SqlLogWriter::ipidAndHwidDenormalizedOnEvents()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::IC;
@@ -317,7 +317,7 @@ void tst_SqlLogWriter::eventWithoutHwidKeepsItsIdentity()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         // Most game events carry an ipid but no hardware id at all; the
         // identity must still resolve instead of failing on a NULL bind.
         akashi::LogEvent l_event;
@@ -348,7 +348,7 @@ void tst_SqlLogWriter::ipidAndHwidDenormalizedOnConnections()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::Connect;
@@ -374,7 +374,7 @@ void tst_SqlLogWriter::emptyFieldsStoreAsNull()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::IC;
@@ -401,7 +401,7 @@ void tst_SqlLogWriter::successFieldStoredCorrectly()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
 
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
@@ -431,7 +431,7 @@ void tst_SqlLogWriter::schemaIsWalMode()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::IC;
@@ -452,7 +452,7 @@ void tst_SqlLogWriter::multipleFlushesAreIdempotent()
     QTemporaryDir l_dir;
     QString l_path = l_dir.path() + "/events.db";
 
-    akashi::SqlLogWriter l_writer(l_path);
+    akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
 
     akashi::LogEvent l_event;
     l_event.timestamp = 1000;
@@ -476,7 +476,7 @@ void tst_SqlLogWriter::reopenPreservesData()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::Connect;
@@ -487,7 +487,7 @@ void tst_SqlLogWriter::reopenPreservesData()
     }
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 2000;
         l_event.type = akashi::log_type::IC;
@@ -522,7 +522,7 @@ void tst_SqlLogWriter::ipidIndexExists()
     QString l_path = l_dir.path() + "/events.db";
 
     {
-        akashi::SqlLogWriter l_writer(l_path);
+        akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
         akashi::LogEvent l_event;
         l_event.timestamp = 1000;
         l_event.type = akashi::log_type::IC;
@@ -559,7 +559,7 @@ void tst_SqlLogWriter::failedInsertWarnsInsteadOfDroppingSilently()
     QTemporaryDir l_dir;
     QString l_path = l_dir.path() + "/events.db";
 
-    akashi::SqlLogWriter l_writer(l_path);
+    akashi::SqlLogWriter l_writer([l_path] { return akashi::Database::open(l_path); });
     akashi::LogEvent l_event;
     l_event.timestamp = 1000;
     l_event.type = akashi::log_type::IC;
@@ -575,13 +575,13 @@ void tst_SqlLogWriter::failedInsertWarnsInsteadOfDroppingSilently()
         closeReadOnly(l_db);
     }
 
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("SqlLogWriter: event row dropped")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("INSERT INTO events.* failed")));
     l_writer.write(l_event);
 
     akashi::LogEvent l_connect;
     l_connect.timestamp = 2000;
     l_connect.type = akashi::log_type::Connect;
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("SqlLogWriter: connection row dropped")));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("INSERT INTO connections.* failed")));
     l_writer.write(l_connect);
     l_writer.flush();
 }

@@ -102,8 +102,16 @@ set(AKASHI_SOURCES
   src/core/console_panel.h
   src/core/logging_categories.cpp
   src/include/akashi/logging_categories.h
-  src/core/db_manager.cpp
-  src/core/db_manager.h
+  src/core/server_database.cpp
+  src/core/server_database.h
+  src/core/ban_store.cpp
+  src/core/ban_store.h
+  src/core/sanction_store.cpp
+  src/core/sanction_store.h
+  src/core/account_store.cpp
+  src/core/account_store.h
+  src/core/ipid.cpp
+  src/core/ipid.h
   src/core/player_directory.cpp
   src/core/include/core/player_directory.h
   src/core/player_list.cpp
@@ -202,6 +210,7 @@ target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/api>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/database/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/api>"
@@ -220,11 +229,12 @@ add_subdirectory(src/protocol)
 add_subdirectory(src/connection)
 add_subdirectory(src/settings)
 add_subdirectory(src/log)
+add_subdirectory(src/database)
 add_subdirectory(src/commands)
 add_subdirectory(src/plugins)
 add_subdirectory(src/scripts)
 # Packed into akashi_core, so plugins can reach them from there.
-foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_commands akashi_plugins akashi_scripts)
+foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings akashi_log akashi_database akashi_commands akashi_plugins akashi_scripts)
   target_compile_definitions(${library} PRIVATE AKASHI_EXPORT_LIBRARIES)
 endforeach()
 add_subdirectory(src/packets)
@@ -233,7 +243,7 @@ add_subdirectory(src/world)
 add_library(akashi_core SHARED ${AKASHI_SOURCES})
 # All of the plugin and script library goes in, also what the server itself
 # never calls: plugins do.
-target_sources(akashi_core PRIVATE $<TARGET_OBJECTS:akashi_shared> $<TARGET_OBJECTS:akashi_plugins> $<TARGET_OBJECTS:akashi_scripts>)
+target_sources(akashi_core PRIVATE $<TARGET_OBJECTS:akashi_shared> $<TARGET_OBJECTS:akashi_database> $<TARGET_OBJECTS:akashi_plugins> $<TARGET_OBJECTS:akashi_scripts>)
 include(GenerateExportHeader)
 generate_export_header(akashi_core BASE_NAME AKASHI_CORE)
 target_compile_definitions(akashi_core PRIVATE AKASHI_EXPORT_LIBRARIES)
@@ -245,6 +255,7 @@ target_include_directories(akashi_core
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/database/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/include>"
@@ -266,6 +277,7 @@ file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
     src/connection/include/*.h
     src/settings/api/*.h src/settings/include/*.h
     src/log/api/*.h src/log/include/*.h
+    src/database/api/*.h src/database/include/*.h
     src/commands/api/*.h src/commands/include/*.h
     src/plugins/api/*.h src/plugins/include/*.h
     src/scripts/api/*.h src/scripts/include/*.h
@@ -305,6 +317,7 @@ target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/log/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/database/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/commands/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/plugins/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/include>"
@@ -336,6 +349,7 @@ target_link_libraries(akashi_core
         akashi_connection
         akashi_settings
         akashi_log
+        akashi_database
         akashi_commands
         akashi_plugins
         akashi_scripts
@@ -392,6 +406,8 @@ install(DIRECTORY src/settings/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/settings/api/ DESTINATION include)
 install(DIRECTORY src/log/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/log/api/ DESTINATION include)
+install(DIRECTORY src/database/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/database/api/ DESTINATION include)
 install(DIRECTORY src/commands/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/commands/api/ DESTINATION include)
 install(DIRECTORY src/plugins/include/ DESTINATION include/akashi-internals)

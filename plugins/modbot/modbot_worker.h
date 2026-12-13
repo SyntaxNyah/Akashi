@@ -1,11 +1,13 @@
 #pragma once
 
+#include "akashi/database.h"
 #include "modbot_rules.h"
 
 #include <QMutex>
-#include <QSqlDatabase>
 #include <QThread>
 #include <QWaitCondition>
+
+#include <functional>
 
 namespace akashi::modbot {
 
@@ -41,17 +43,13 @@ class BoundedEventQueue
 class IncidentStore
 {
   public:
-    ~IncidentStore();
-
-    bool open(const QString &f_db_path, const QString &f_connection_name);
-    void close();
+    explicit IncidentStore(const Database &f_database);
 
     int incidentCount(const QString &f_ipid) const;
     void record(qint64 f_epoch, const QString &f_ipid, const QString &f_kind, const QString &f_reason);
 
   private:
-    QSqlDatabase m_db;
-    QString m_connection_name;
+    Database m_database;
 };
 
 // The analysis thread: drains the queue, weighs each snapshot against the
@@ -63,7 +61,7 @@ class Worker : public QThread
     Q_OBJECT
 
   public:
-    Worker(const Config &f_config, const QString &f_db_path, QObject *parent = nullptr);
+    Worker(const Config &f_config, const std::function<Database()> &f_open_database, QObject *parent = nullptr);
 
     BoundedEventQueue &queue() { return m_queue; }
 
@@ -78,7 +76,7 @@ class Worker : public QThread
 
   private:
     Config m_config;
-    QString m_db_path;
+    std::function<Database()> m_open_database;
     BoundedEventQueue m_queue;
 };
 

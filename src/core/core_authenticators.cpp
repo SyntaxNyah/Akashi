@@ -1,6 +1,5 @@
 #include "core/core_authenticators.h"
 
-#include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/server_settings.h"
 #include "shared/crypto_helper.h"
@@ -38,9 +37,9 @@ void PasswordAuthenticator::authenticate(const AuthRequest &f_request, std::func
     f_done(l_outcome);
 }
 
-UsernameAuthenticator::UsernameAuthenticator(DbManager *f_database, QObject *f_parent) :
+UsernameAuthenticator::UsernameAuthenticator(const AccountStore &f_accounts, QObject *f_parent) :
     QObject(f_parent),
-    m_database(f_database)
+    m_accounts(f_accounts)
 {}
 
 QString UsernameAuthenticator::systemId() const
@@ -61,7 +60,7 @@ void UsernameAuthenticator::authenticate(const AuthRequest &f_request, std::func
     const QString l_username = f_request.args[0];
     const QString l_password = f_request.args[1];
 
-    const auto l_creds = m_database->fetchCredentials(l_username);
+    const auto l_creds = m_accounts.find(l_username);
     if (!l_creds) {
         AuthOutcome l_outcome;
         l_outcome.kind = AuthOutcome::Kind::Refused;
@@ -81,7 +80,7 @@ void UsernameAuthenticator::authenticate(const AuthRequest &f_request, std::func
 
     auto *l_watcher = new QFutureWatcher<QString>(this);
     connect(l_watcher, &QFutureWatcher<QString>::finished, this,
-            std::bind_front(&UsernameAuthenticator::onHashComputed, this, l_watcher, l_username, l_password, l_creds->stored_hash, l_creds->acl_role, l_needs_rehash, std::move(f_done)));
+            std::bind_front(&UsernameAuthenticator::onHashComputed, this, l_watcher, l_username, l_password, l_creds->hash, l_creds->role, l_needs_rehash, std::move(f_done)));
     l_watcher->setFuture(l_future);
 }
 
@@ -101,7 +100,7 @@ void UsernameAuthenticator::onHashComputed(QFutureWatcher<QString> *f_watcher, c
         // A legacy 8-byte salt rehashes to the current scheme, after the
         // outcome is delivered.
         if (f_needs_rehash) {
-            m_database->updatePassword(f_username, f_password);
+            m_accounts.setPassword(f_username, f_password);
         }
         return;
     }

@@ -21,11 +21,11 @@
 #include "core/client_versions.h"
 #include "core/command_list_sender.h"
 #include "core/command_service.h"
-#include "core/db_manager.h"
 #include "core/log_service.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
 #include "core/player_list.h"
+#include "core/server_database.h"
 #include "core/server_settings.h"
 #include "log/text_log_writer.h"
 #include "protocol/ao2/chat.h"
@@ -504,17 +504,17 @@ void ClientSession::logConnectionAttempt()
 
 std::optional<akashi::BanRecord> ClientSession::hardwareBan() const
 {
-    const auto l_ban = m_parts.database->isHDIDBanned(session_hwid);
-    if (!l_ban.first) {
+    const std::optional<BanInfo> l_ban = m_parts.database->bans.activeByHwid(session_hwid);
+    if (!l_ban) {
         return std::nullopt;
     }
 
     akashi::BanRecord l_record;
-    l_record.id = l_ban.second.id;
-    l_record.reason = l_ban.second.reason;
-    l_record.permanent = l_ban.second.isPermanent();
+    l_record.id = l_ban->id;
+    l_record.reason = l_ban->reason;
+    l_record.permanent = l_ban->isPermanent();
     if (!l_record.permanent) {
-        l_record.end = l_ban.second.until();
+        l_record.end = l_ban->until();
     }
     return l_record;
 }

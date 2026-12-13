@@ -150,7 +150,7 @@ void tst_PluginContext::nothingWorksWithoutUses()
     l_expect_refusal("network");
     QVERIFY(!l_context->networkManager());
     l_expect_refusal("all-databases");
-    QVERIFY(!l_context->readDatabase(QStringLiteral("main")).isValid());
+    QVERIFY(!l_context->readDatabase(QStringLiteral("main")).isOpen());
     l_expect_refusal("internals");
     QVERIFY(!l_context->internals());
 }

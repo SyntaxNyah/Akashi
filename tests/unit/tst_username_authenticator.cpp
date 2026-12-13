@@ -1,10 +1,10 @@
 // AI-generated: written by Claude.
+#include "core/account_store.h"
 #include "core/core_authenticators.h"
-#include "core/db_manager.h"
+#include "core/server_database.h"
 #include "shared/crypto_helper.h"
 
 #include <QDeadlineTimer>
-#include <QSqlDatabase>
 #include <QTest>
 
 namespace tests {
@@ -22,19 +22,10 @@ class tst_UsernameAuthenticator : public QObject
     void unknownUserIsRefused();
 
   private:
-    // A real DbManager over an in-memory database, like tst_dbmanager's.
-    QSqlDatabase openDatabase(const QString &f_connection);
     // Runs one attempt and spins the loop until the outcome lands; the
     // hash worker answers through the event loop.
     AuthOutcome authenticate(UsernameAuthenticator &f_authenticator, const QStringList &f_args);
 };
-
-QSqlDatabase tst_UsernameAuthenticator::openDatabase(const QString &f_connection)
-{
-    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", f_connection);
-    l_database.setDatabaseName(":memory:");
-    return l_database;
-}
 
 AuthOutcome tst_UsernameAuthenticator::authenticate(UsernameAuthenticator &f_authenticator, const QStringList &f_args)
 {
@@ -54,12 +45,10 @@ AuthOutcome tst_UsernameAuthenticator::authenticate(UsernameAuthenticator &f_aut
 
 void tst_UsernameAuthenticator::createdUserAuthenticates()
 {
-    QSqlDatabase l_database = openDatabase("auth_test_granted");
-    QVERIFY(l_database.open());
-    DbManager l_manager(l_database);
-    QVERIFY(l_manager.createUser("mod", CryptoHelper::randbytes(16), "GoodPass1!", "MODERATOR"));
+    const ServerDatabase l_database(Database::open(":memory:"));
+    QVERIFY(l_database.accounts.create("mod", "GoodPass1!", "MODERATOR"));
 
-    UsernameAuthenticator l_authenticator(&l_manager);
+    UsernameAuthenticator l_authenticator(l_database.accounts);
     const AuthOutcome l_outcome = authenticate(l_authenticator, {"mod", "GoodPass1!"});
     QCOMPARE(l_outcome.kind, AuthOutcome::Kind::Granted);
     QCOMPARE(l_outcome.acl_role_id, QStringLiteral("MODERATOR"));
@@ -69,12 +58,10 @@ void tst_UsernameAuthenticator::createdUserAuthenticates()
 
 void tst_UsernameAuthenticator::wrongPasswordIsRefused()
 {
-    QSqlDatabase l_database = openDatabase("auth_test_wrong_password");
-    QVERIFY(l_database.open());
-    DbManager l_manager(l_database);
-    QVERIFY(l_manager.createUser("mod", CryptoHelper::randbytes(16), "GoodPass1!", "MODERATOR"));
+    const ServerDatabase l_database(Database::open(":memory:"));
+    QVERIFY(l_database.accounts.create("mod", "GoodPass1!", "MODERATOR"));
 
-    UsernameAuthenticator l_authenticator(&l_manager);
+    UsernameAuthenticator l_authenticator(l_database.accounts);
     const AuthOutcome l_outcome = authenticate(l_authenticator, {"mod", "WrongPass1!"});
     QCOMPARE(l_outcome.kind, AuthOutcome::Kind::Refused);
     QCOMPARE(l_outcome.message, QStringLiteral("Incorrect password."));
@@ -84,11 +71,9 @@ void tst_UsernameAuthenticator::wrongPasswordIsRefused()
 
 void tst_UsernameAuthenticator::unknownUserIsRefused()
 {
-    QSqlDatabase l_database = openDatabase("auth_test_unknown_user");
-    QVERIFY(l_database.open());
-    DbManager l_manager(l_database);
+    const ServerDatabase l_database(Database::open(":memory:"));
 
-    UsernameAuthenticator l_authenticator(&l_manager);
+    UsernameAuthenticator l_authenticator(l_database.accounts);
     const AuthOutcome l_outcome = authenticate(l_authenticator, {"ghost", "GoodPass1!"});
     QCOMPARE(l_outcome.kind, AuthOutcome::Kind::Refused);
     QCOMPARE(l_outcome.message, QStringLiteral("Incorrect password."));

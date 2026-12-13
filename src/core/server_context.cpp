@@ -15,6 +15,7 @@
 //    You should have received a copy of the GNU Affero General Public License      //
 //    along with this program.  If not, see <https://www.gnu.org/licenses/>.        //
 //////////////////////////////////////////////////////////////////////////////////////
+
 #include "core/server_context.h"
 
 #include "akashi/event.h"
@@ -45,8 +46,8 @@
 #include "core/console_menu.h"
 #include "core/core_authenticators.h"
 #include "core/database_service.h"
-#include "core/db_manager.h"
 #include "core/discord_hook.h"
+#include "core/ipid.h"
 #include "core/log_service.h"
 #include "core/medieval_parser.h"
 #include "core/moderation_service.h"
@@ -54,6 +55,7 @@
 #include "core/permission_registry.h"
 #include "core/rule_actions.h"
 #include "core/scheduler.h"
+#include "core/server_database.h"
 #include "core/server_plugins.h"
 #include "core/server_publisher.h"
 #include "core/server_settings.h"
@@ -101,6 +103,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
@@ -233,7 +236,7 @@ ExitCode ServerContext::start()
     delete l_server_settings;
 
     buildCore();
-    if (!db_manager->isReady()) {
+    if (!m_database->isReady()) {
         qCCritical(akashiServer) << "The database could not be updated for this version. Server not starting; the messages above say what failed.";
         return ExitCode::DatabaseError;
     }
@@ -342,12 +345,12 @@ void ServerContext::bootstrapRootAccount()
     if (m_authenticator_registry->activeId() != QStringLiteral("username")) {
         return;
     }
-    if (db_manager->fetchCredentials(QStringLiteral("root"))) {
+    if (m_database->accounts.find(QStringLiteral("root"))) {
         return;
     }
 
     const QString l_password = generateBootstrapSecret();
-    if (!db_manager->createUser(QStringLiteral("root"), CryptoHelper::randbytes(16), l_password, akashi::AclRolesHandler::SUPER_ID)) {
+    if (!m_database->accounts.create(QStringLiteral("root"), l_password, akashi::AclRolesHandler::SUPER_ID)) {
         qCCritical(akashiServer) << "Unable to create the root account; see the database log.";
         return;
     }
@@ -408,7 +411,7 @@ void ServerContext::buildCore()
     if (m_services) {
         m_packets = m_services->resolve<akashi::PacketService>("akashi.packets");
     }
-    db_manager = new DbManager(m_database_service->database());
+    m_database = new akashi::ServerDatabase(m_database_service->database());
     acl_roles_handler = new akashi::AclRolesHandler(this);
     acl_roles_handler->loadFile(configPath("permissions.json"));
     refreshCmPowers();
@@ -467,7 +470,7 @@ void ServerContext::buildCore()
     m_authenticator_registry->registerAuthenticator(
         std::make_shared<akashi::PasswordAuthenticator>(m_server_settings), QStringLiteral("core"));
     m_authenticator_registry->registerAuthenticator(
-        std::make_shared<akashi::UsernameAuthenticator>(db_manager), QStringLiteral("core"));
+        std::make_shared<akashi::UsernameAuthenticator>(m_database->accounts), QStringLiteral("core"));
 
     m_log_service = new akashi::LogService(m_config_store, m_server_settings->logbuffer(), this);
 
@@ -496,7 +499,7 @@ void ServerContext::buildCore()
     m_broadcaster = std::make_unique<akashi::Broadcaster>(*m_world, m_player_directory, m_characters);
     m_movement_actions = std::make_unique<akashi::MovementActions>(*m_actions, m_player_directory, *m_world, m_characters, *m_broadcaster, *m_server_settings);
     m_character_actions = std::make_unique<akashi::CharacterActions>(*m_actions, m_player_directory, m_characters, *m_broadcaster);
-    m_moderation = std::make_shared<akashi::CoreModerationService>(*db_manager, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
+    m_moderation = std::make_shared<akashi::CoreModerationService>(*m_database, m_player_directory, m_characters, *m_scheduler, *m_log_service, *m_rule_registry, m_services);
     m_services->registerService(m_moderation);
 }
 
@@ -570,7 +573,7 @@ bool ServerContext::isMaintenanceBusy(int f_max_players)
 
 void ServerContext::runDatabaseMaintenance()
 {
-    m_database_service->runMaintenanceNow(m_server_settings->maintenance_vacuum());
+    m_database_service->runMaintenance(m_server_settings->maintenance_vacuum());
 }
 
 void ServerContext::runDatabaseBackups()
@@ -585,18 +588,28 @@ std::optional<QDateTime> ServerContext::nextScheduledRun(const QString &f_job_id
 
 void ServerContext::runMaintenanceAndReport()
 {
-    m_database_service->runMaintenanceNow(m_server_settings->maintenance_vacuum());
-    if (auto *l_session = akashi::ConsoleMenu::activeSession()) {
-        l_session->printOut(QStringLiteral("Maintenance finished; timings are in the server log."));
+    const QPointer<akashi::ConsoleMenu> l_session = akashi::ConsoleMenu::activeSession();
+    if (l_session) {
+        l_session->printOut(QStringLiteral("Maintenance has started."));
     }
+    m_database_service->runMaintenance(m_server_settings->maintenance_vacuum()).then(this, [l_session] {
+        if (l_session) {
+            l_session->printOut(QStringLiteral("Maintenance finished; timings are in the server log."));
+        }
+    });
 }
 
 void ServerContext::runBackupsAndReport()
 {
-    const int l_written = m_database_service->runBackups(m_server_settings->backup_keep());
-    if (auto *l_session = akashi::ConsoleMenu::activeSession()) {
-        l_session->printOut(QStringLiteral("Backed up %1 database(s).").arg(l_written));
+    const QPointer<akashi::ConsoleMenu> l_session = akashi::ConsoleMenu::activeSession();
+    if (l_session) {
+        l_session->printOut(QStringLiteral("The backup has started."));
     }
+    m_database_service->runBackups(m_server_settings->backup_keep()).then(this, [l_session](int f_written) {
+        if (l_session) {
+            l_session->printOut(QStringLiteral("Backed up %1 database(s).").arg(f_written));
+        }
+    });
 }
 
 void ServerContext::showRecentBans()
@@ -605,12 +618,12 @@ void ServerContext::showRecentBans()
     if (!l_session) {
         return;
     }
-    const QList<DbManager::BanInfo> l_bans = db_manager->recentBans();
+    const QList<akashi::BanInfo> l_bans = m_database->bans.recent();
     if (l_bans.isEmpty()) {
         l_session->printOut(QStringLiteral("No bans on record."));
         return;
     }
-    for (const DbManager::BanInfo &l_ban : l_bans) {
+    for (const akashi::BanInfo &l_ban : l_bans) {
         const QString l_format = QStringLiteral("yyyy-MM-dd hh:mm");
         l_session->printOut(QStringLiteral("#%1 | %2 | banned %3 | until %4 | by %5 | %6")
                                 .arg(l_ban.id)
@@ -626,12 +639,12 @@ void ServerContext::showStoredSanctions()
     if (!l_session) {
         return;
     }
-    const QList<DbManager::SanctionInfo> l_rows = db_manager->allSanctions();
+    const QList<akashi::SanctionInfo> l_rows = m_database->sanctions.all();
     if (l_rows.isEmpty()) {
         l_session->printOut(QStringLiteral("No stored sanctions."));
         return;
     }
-    for (const DbManager::SanctionInfo &l_row : l_rows) {
+    for (const akashi::SanctionInfo &l_row : l_rows) {
         const QString l_until = l_row.expires < 0
                                     ? QStringLiteral("until lifted by hand")
                                     : QStringLiteral("until ") + QDateTime::fromSecsSinceEpoch(l_row.expires).toString(QStringLiteral("yyyy-MM-dd hh:mm"));
@@ -1131,10 +1144,9 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     akashi::ClientSession *client = new akashi::ClientSession(parts(), f_connection, user_id);
 
     bool is_at_multiclient_limit = false;
-    client->session_full_ipid = db_manager->fullIpidOf(client->remoteIp());
-    client->session_ipid = DbManager::shortIpid(client->fullIpid());
-    auto ban = db_manager->isIPBanned(client->fullIpid());
-    bool is_banned = ban.first;
+    client->session_full_ipid = m_database->fullIpidOf(client->remoteIp());
+    client->session_ipid = akashi::shortIpid(client->fullIpid());
+    const std::optional<akashi::BanInfo> l_ban = m_database->bans.activeByIpid(client->fullIpid());
     // O(1) same-origin tally from the directory: the new client is not
     // filed yet, so +1 counts its own arrival. This replaces an O(N) scan
     // over every connected client that made a join storm O(N^2).
@@ -1143,12 +1155,12 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     if (multiclient_count > m_server_settings->multiclient_limit() && !client->remoteIp().isLoopback())
         is_at_multiclient_limit = true;
 
-    if (is_banned) {
-        const QString ban_duration = ban.second.untilText(QStringLiteral("Permanently."));
-        const QString l_reason = "Reason: " + ban.second.reason + "\nBan ID: " + QString::number(ban.second.id) + "\nUntil: " + ban_duration;
+    if (l_ban) {
+        const QString ban_duration = l_ban->untilText(QStringLiteral("Permanently."));
+        const QString l_reason = "Reason: " + l_ban->reason + "\nBan ID: " + QString::number(l_ban->id) + "\nUntil: " + ban_duration;
         client->write(ao2::DisconnectToClient{.reason = l_reason}.write());
     }
-    if (is_banned || is_at_multiclient_limit) {
+    if (l_ban || is_at_multiclient_limit) {
         m_player_directory.returnId(user_id);
         // The client is deleted once the connection reports its end, so the
         // rejection message still flushes; the connection bounds the wait.
@@ -1396,7 +1408,7 @@ akashi::ServerParts ServerContext::parts()
             .commands = m_command_registry,
             .command_lists = m_command_list_sender,
             .moderation = m_moderation.get(),
-            .database = db_manager,
+            .database = m_database,
             .authenticators = m_authenticator_registry,
             .auth_throttle = m_auth_throttle,
             .log = m_log_service,
@@ -1460,9 +1472,9 @@ QStringList ServerContext::musicList() const
     return m_world->defaultFloor().music_ordered;
 }
 
-DbManager *ServerContext::databaseManager() const
+akashi::ServerDatabase *ServerContext::database() const
 {
-    return db_manager;
+    return m_database;
 }
 
 akashi::ServiceRegistry *ServerContext::services() const
@@ -1600,7 +1612,7 @@ void ServerContext::shutdown()
     // database; it goes before both.
     delete m_authenticator_registry;
     delete acl_roles_handler;
-    delete db_manager;
+    delete m_database;
     delete m_auth_throttle;
     delete m_command_registry;
     delete m_permission_registry;

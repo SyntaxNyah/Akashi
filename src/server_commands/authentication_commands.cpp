@@ -5,12 +5,11 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/db_manager.h"
 #include "core/permission_registry.h"
+#include "core/server_database.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "protocol/ao2/moderation.h"
-#include "shared/crypto_helper.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -108,9 +107,7 @@ void cmdAddUser(CommandContext &f_context)
         return;
     }
 
-    QByteArray l_salt = CryptoHelper::randbytes(16);
-
-    if (f_context.parts().database->createUser(f_context.argument(0), l_salt, f_context.argument(1), AclRolesHandler::NONE_ID))
+    if (f_context.parts().database->accounts.create(f_context.argument(0), f_context.argument(1), AclRolesHandler::NONE_ID))
         f_context.reply("Created user " + f_context.argument(0) + ".\nUse /setperms to modify their permissions.");
     else
         f_context.reply("Unable to create user " + f_context.argument(0) + ".\nDoes a user with that name already exist?");
@@ -118,7 +115,7 @@ void cmdAddUser(CommandContext &f_context)
 
 void cmdRemoveUser(CommandContext &f_context)
 {
-    if (f_context.parts().database->deleteUser(f_context.argument(0)))
+    if (f_context.parts().database->accounts.remove(f_context.argument(0)))
         f_context.reply("Successfully removed user " + f_context.argument(0) + ".");
     else
         f_context.reply("Unable to remove user " + f_context.argument(0) + ".\nDoes it exist?");
@@ -153,7 +150,7 @@ void cmdListPermsSelf(CommandContext &f_context)
 void cmdListPermsUser(CommandContext &f_context)
 {
     const QString l_username = f_context.argument(0);
-    const QString l_acl_id = f_context.parts().database->acl(l_username);
+    const QString l_acl_id = f_context.parts().database->accounts.role(l_username);
     if (l_acl_id.isEmpty()) {
         f_context.reply(l_username + " wasn't found!");
         return;
@@ -183,7 +180,7 @@ void cmdSetPerms(CommandContext &f_context)
         return;
     }
 
-    if (f_context.parts().database->updateACL(l_target_username, l_target_acl))
+    if (f_context.parts().database->accounts.setRole(l_target_username, l_target_acl))
         f_context.reply("Successfully applied role " + l_target_acl + " to user " + l_target_username);
     else
         f_context.reply(l_target_username + " wasn't found!");
@@ -197,7 +194,7 @@ void cmdRemovePerms(CommandContext &f_context)
         return;
     }
 
-    if (f_context.parts().database->updateACL(l_username, AclRolesHandler::NONE_ID))
+    if (f_context.parts().database->accounts.setRole(l_username, AclRolesHandler::NONE_ID))
         f_context.reply("Successfully applied role " + AclRolesHandler::NONE_ID + " to user " + l_username);
     else
         f_context.reply(l_username + " wasn't found!");
@@ -205,7 +202,7 @@ void cmdRemovePerms(CommandContext &f_context)
 
 void cmdListUsers(CommandContext &f_context)
 {
-    QStringList l_users = f_context.parts().database->users();
+    QStringList l_users = f_context.parts().database->accounts.names();
     f_context.reply("All users:\n" + l_users.join("\n"));
 }
 
@@ -230,7 +227,7 @@ static void changePassword(CommandContext &f_context, const QString &f_username,
         return;
     }
 
-    if (f_context.parts().database->updatePassword(f_username, f_password))
+    if (f_context.parts().database->accounts.setPassword(f_username, f_password))
         f_context.reply("Successfully changed password.");
     else
         f_context.reply("There was an error changing the password. Please check that the user exists.");

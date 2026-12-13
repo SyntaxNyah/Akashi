@@ -2,38 +2,24 @@
 
 #include "akashi/logging_categories.h"
 
-#include <QDebug>
-#include <QDir>
-#include <QElapsedTimer>
-#include <QFileInfo>
-#include <QSqlError>
+#include <algorithm>
 
 namespace akashi {
 
-SqlLogWriter::SqlLogWriter(const QString &f_db_path, const QString &f_connection_name) :
-    m_db_path(f_db_path),
-    m_connection_name(f_connection_name.isEmpty() ? QStringLiteral("akashi_log_writer") : f_connection_name)
+// Nobody waits for the log's thread, so it can wait long while the database
+// is tidied.
+static const int WAIT_TIME = 60000;
+
+static QVariant textOrNull(const QString &f_text) { return f_text.isEmpty() ? QVariant() : f_text; }
+static QVariant idOrNull(int f_id) { return f_id > 0 ? QVariant(f_id) : QVariant(); }
+
+SqlLogWriter::SqlLogWriter(const std::function<Database()> &f_open_database) :
+    m_open_database(f_open_database)
 {}
 
 SqlLogWriter::~SqlLogWriter()
 {
-    m_insert_type.reset();
-    m_select_type.reset();
-    m_insert_identity.reset();
-    m_select_identity.reset();
-    m_insert_connection.reset();
-    m_insert_event.reset();
-
-    if (QSqlDatabase::contains(m_connection_name)) {
-        {
-            QSqlDatabase l_db = QSqlDatabase::database(m_connection_name);
-            if (m_in_transaction) {
-                l_db.commit();
-            }
-            l_db.close();
-        }
-        QSqlDatabase::removeDatabase(m_connection_name);
-    }
+    flush();
 }
 
 QString SqlLogWriter::writerId() const
@@ -47,284 +33,140 @@ void SqlLogWriter::write(const LogEntry &f_entry)
     if (!ensureOpen()) {
         return;
     }
-    beginIfNeeded();
+    if (!m_in_transaction) {
+        m_in_transaction = m_database.begin();
+    }
 
+    const int l_identity_id = l_event.ipid.isEmpty() ? 0 : identityId(l_event.ipid, l_event.hwid);
     if (l_event.type == QStringLiteral("connect")) {
-        writeConnection(l_event);
+        m_database.change(QStringLiteral("INSERT INTO connections(timestamp, identity_id, ipid, hwid, client_id, target_ipid) VALUES(?, ?, ?, ?, ?, ?)"),
+                          {l_event.timestamp, idOrNull(l_identity_id), textOrNull(l_event.ipid), textOrNull(l_event.hwid),
+                           textOrNull(l_event.client_id), textOrNull(l_event.target_ipid)});
+        return;
     }
-    else {
-        writeEvent(l_event);
-    }
-}
-
-void SqlLogWriter::writeConnection(const LogEvent &f_event)
-{
-    int l_identity_id = 0;
-    if (!f_event.ipid.isEmpty()) {
-        l_identity_id = identityId(f_event.ipid, f_event.hwid);
-    }
-
-    m_insert_connection->bindValue(0, f_event.timestamp);
-    m_insert_connection->bindValue(1, l_identity_id > 0 ? QVariant(l_identity_id) : QVariant());
-    m_insert_connection->bindValue(2, f_event.ipid.isEmpty() ? QVariant() : f_event.ipid);
-    m_insert_connection->bindValue(3, f_event.hwid.isEmpty() ? QVariant() : f_event.hwid);
-    m_insert_connection->bindValue(4, f_event.client_id.isEmpty() ? QVariant() : f_event.client_id);
-    m_insert_connection->bindValue(5, f_event.target_ipid.isEmpty() ? QVariant() : f_event.target_ipid);
-    if (!m_insert_connection->exec()) {
-        qCWarning(akashiLog) << "SqlLogWriter: connection row dropped:" << m_insert_connection->lastError().text();
-    }
-}
-
-void SqlLogWriter::writeEvent(const LogEvent &f_event)
-{
-    int l_type_id = typeId(f_event.type);
-    int l_identity_id = 0;
-    if (!f_event.ipid.isEmpty()) {
-        l_identity_id = identityId(f_event.ipid, f_event.hwid);
-    }
-
-    m_insert_event->bindValue(0, f_event.timestamp);
-    m_insert_event->bindValue(1, l_type_id);
-    m_insert_event->bindValue(2, l_identity_id > 0 ? QVariant(l_identity_id) : QVariant());
-    m_insert_event->bindValue(3, f_event.area.isEmpty() ? QVariant() : f_event.area);
-    m_insert_event->bindValue(4, f_event.ipid.isEmpty() ? QVariant() : f_event.ipid);
-    m_insert_event->bindValue(5, f_event.hwid.isEmpty() ? QVariant() : f_event.hwid);
-    m_insert_event->bindValue(6, f_event.client_id.isEmpty() ? QVariant() : f_event.client_id);
-    m_insert_event->bindValue(7, f_event.char_name.isEmpty() ? QVariant() : f_event.char_name);
-    m_insert_event->bindValue(8, f_event.ooc_name.isEmpty() ? QVariant() : f_event.ooc_name);
-    m_insert_event->bindValue(9, f_event.message.isEmpty() ? QVariant() : f_event.message);
-    m_insert_event->bindValue(10, f_event.args.isEmpty() ? QVariant() : f_event.args);
-    m_insert_event->bindValue(11, f_event.moderator.isEmpty() ? QVariant() : f_event.moderator);
-    m_insert_event->bindValue(12, f_event.target_ipid.isEmpty() ? QVariant() : f_event.target_ipid);
-    m_insert_event->bindValue(13, f_event.duration.isEmpty() ? QVariant() : f_event.duration);
-    m_insert_event->bindValue(14, f_event.success ? 1 : 0);
-    if (!m_insert_event->exec()) {
-        qCWarning(akashiLog) << "SqlLogWriter: event row dropped:" << m_insert_event->lastError().text();
-    }
+    m_database.change(QStringLiteral("INSERT INTO events(timestamp, type_id, identity_id, area, ipid, hwid, client_id, "
+                                     "char_name, ooc_name, message, args, moderator, target_ipid, duration, success) "
+                                     "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+                      {l_event.timestamp, typeId(l_event.type), idOrNull(l_identity_id), textOrNull(l_event.area),
+                       textOrNull(l_event.ipid), textOrNull(l_event.hwid), textOrNull(l_event.client_id),
+                       textOrNull(l_event.char_name), textOrNull(l_event.ooc_name), textOrNull(l_event.message),
+                       textOrNull(l_event.args), textOrNull(l_event.moderator), textOrNull(l_event.target_ipid),
+                       textOrNull(l_event.duration), l_event.success ? 1 : 0});
 }
 
 void SqlLogWriter::flush()
 {
-    if (!m_in_transaction) {
-        return;
-    }
-    QSqlDatabase l_db = QSqlDatabase::database(m_connection_name);
-    l_db.commit();
-    m_in_transaction = false;
-}
-
-void SqlLogWriter::maintenance()
-{
-    if (!m_opened) {
-        return;
-    }
-    flush();
-
-    QSqlDatabase l_db = QSqlDatabase::database(m_connection_name);
-    QElapsedTimer l_stopwatch;
-    l_stopwatch.start();
-
-    QSqlQuery l_query(l_db);
-    l_query.exec(QStringLiteral("PRAGMA optimize"));
-    l_query.exec(QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)"));
-    l_query.exec(QStringLiteral("ANALYZE"));
-    qCInfo(akashiLog) << "SqlLogWriter: maintenance on" << m_db_path << "took" << l_stopwatch.elapsed() << "ms";
-}
-
-void SqlLogWriter::beginIfNeeded()
-{
-    if (!m_in_transaction) {
-        QSqlDatabase l_db = QSqlDatabase::database(m_connection_name);
-        l_db.transaction();
-        m_in_transaction = true;
+    if (m_in_transaction) {
+        m_database.commit();
+        m_in_transaction = false;
     }
 }
 
 bool SqlLogWriter::ensureOpen()
 {
-    if (m_opened) {
+    if (m_database.isOpen()) {
         return true;
     }
-
-    QDir().mkpath(QFileInfo(m_db_path).absolutePath());
-
-    QSqlDatabase l_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connection_name);
-    l_db.setDatabaseName(m_db_path);
-    if (!l_db.open()) {
-        qCCritical(akashiLog) << "SqlLogWriter: cannot open" << m_db_path << l_db.lastError().text();
+    m_database = m_open_database();
+    m_database.setWaitTime(WAIT_TIME);
+    if (!m_database.isOpen() || !makeTables()) {
+        qCCritical(akashiLog) << "SqlLogWriter: the database cannot be used:" << m_database.lastError();
+        m_database = Database();
         return false;
     }
-
-    QSqlQuery l_pragma(l_db);
-    l_pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL"));
-    l_pragma.exec(QStringLiteral("PRAGMA synchronous = NORMAL"));
-    l_pragma.exec(QStringLiteral("PRAGMA busy_timeout = 5000"));
-
-    migrate(l_db);
-    loadCaches(l_db);
-
-    m_insert_type = std::make_unique<QSqlQuery>(l_db);
-    m_insert_type->prepare(QStringLiteral("INSERT OR IGNORE INTO event_types(name) VALUES(?)"));
-
-    m_select_type = std::make_unique<QSqlQuery>(l_db);
-    m_select_type->prepare(QStringLiteral("SELECT id FROM event_types WHERE name = ?"));
-
-    m_insert_identity = std::make_unique<QSqlQuery>(l_db);
-    m_insert_identity->prepare(QStringLiteral("INSERT OR IGNORE INTO identities(ipid, hwid) VALUES(?, ?)"));
-
-    m_select_identity = std::make_unique<QSqlQuery>(l_db);
-    m_select_identity->prepare(QStringLiteral("SELECT id FROM identities WHERE ipid = ? AND hwid = ?"));
-
-    m_insert_connection = std::make_unique<QSqlQuery>(l_db);
-    m_insert_connection->prepare(QStringLiteral(
-        "INSERT INTO connections(timestamp, identity_id, ipid, hwid, client_id, target_ipid) "
-        "VALUES(?, ?, ?, ?, ?, ?)"));
-
-    m_insert_event = std::make_unique<QSqlQuery>(l_db);
-    m_insert_event->prepare(QStringLiteral(
-        "INSERT INTO events(timestamp, type_id, identity_id, area, ipid, hwid, client_id, "
-        "char_name, ooc_name, message, args, moderator, target_ipid, duration, success) "
-        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
-
-    m_opened = true;
+    loadCaches();
     return true;
 }
 
-void SqlLogWriter::migrate(QSqlDatabase &f_db)
+bool SqlLogWriter::makeTables()
 {
-    QSqlQuery l_query(f_db);
-    l_query.exec(QStringLiteral("PRAGMA user_version"));
-    int l_version = l_query.first() ? l_query.value(0).toInt() : 0;
-
-    if (l_version >= 1) {
-        return;
-    }
-
-    f_db.transaction();
-
-    l_query.exec(QStringLiteral(
-        "CREATE TABLE IF NOT EXISTS identities ("
-        "id INTEGER PRIMARY KEY, "
-        "ipid TEXT NOT NULL, "
-        "hwid TEXT NOT NULL DEFAULT '', "
-        "UNIQUE(ipid, hwid))"));
-
-    l_query.exec(QStringLiteral(
-        "CREATE TABLE IF NOT EXISTS connections ("
-        "id INTEGER PRIMARY KEY, "
-        "timestamp INTEGER NOT NULL, "
-        "identity_id INTEGER, "
-        "ipid TEXT, "
-        "hwid TEXT, "
-        "client_id TEXT, "
-        "target_ipid TEXT)"));
-
-    l_query.exec(QStringLiteral(
-        "CREATE TABLE IF NOT EXISTS event_types ("
-        "id INTEGER PRIMARY KEY, "
-        "name TEXT NOT NULL UNIQUE)"));
-
-    l_query.exec(QStringLiteral(
-        "CREATE TABLE IF NOT EXISTS events ("
-        "id INTEGER PRIMARY KEY, "
-        "timestamp INTEGER NOT NULL, "
-        "type_id INTEGER NOT NULL, "
-        "identity_id INTEGER, "
-        "area TEXT, "
-        "ipid TEXT, "
-        "hwid TEXT, "
-        "client_id TEXT, "
-        "char_name TEXT, "
-        "ooc_name TEXT, "
-        "message TEXT, "
-        "args TEXT, "
-        "moderator TEXT, "
-        "target_ipid TEXT, "
-        "duration TEXT, "
-        "success INTEGER NOT NULL DEFAULT 1)"));
-
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_connections_identity ON connections(identity_id, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_connections_ipid ON connections(ipid, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_connections_hwid ON connections(hwid, timestamp)"));
-
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_identity ON events(identity_id, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_ipid ON events(ipid, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_hwid ON events(hwid, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_area ON events(area, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_type ON events(type_id, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_moderator ON events(moderator, timestamp)"));
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_target ON events(target_ipid, timestamp)"));
-
-    l_query.exec(QStringLiteral("PRAGMA user_version = 1"));
-
-    f_db.commit();
+    static const QStringList s_version_1{
+        QStringLiteral("CREATE TABLE IF NOT EXISTS identities ("
+                       "id INTEGER PRIMARY KEY, "
+                       "ipid TEXT NOT NULL, "
+                       "hwid TEXT NOT NULL DEFAULT '', "
+                       "UNIQUE(ipid, hwid))"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS connections ("
+                       "id INTEGER PRIMARY KEY, "
+                       "timestamp INTEGER NOT NULL, "
+                       "identity_id INTEGER, "
+                       "ipid TEXT, "
+                       "hwid TEXT, "
+                       "client_id TEXT, "
+                       "target_ipid TEXT)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS event_types ("
+                       "id INTEGER PRIMARY KEY, "
+                       "name TEXT NOT NULL UNIQUE)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS events ("
+                       "id INTEGER PRIMARY KEY, "
+                       "timestamp INTEGER NOT NULL, "
+                       "type_id INTEGER NOT NULL, "
+                       "identity_id INTEGER, "
+                       "area TEXT, "
+                       "ipid TEXT, "
+                       "hwid TEXT, "
+                       "client_id TEXT, "
+                       "char_name TEXT, "
+                       "ooc_name TEXT, "
+                       "message TEXT, "
+                       "args TEXT, "
+                       "moderator TEXT, "
+                       "target_ipid TEXT, "
+                       "duration TEXT, "
+                       "success INTEGER NOT NULL DEFAULT 1)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_connections_identity ON connections(identity_id, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_connections_ipid ON connections(ipid, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_connections_hwid ON connections(hwid, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_identity ON events(identity_id, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_ipid ON events(ipid, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_hwid ON events(hwid, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_area ON events(area, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_type ON events(type_id, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_moderator ON events(moderator, timestamp)"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_events_target ON events(target_ipid, timestamp)"),
+    };
+    return m_database.update({{1, [](const Database &f_database) {
+                                   return std::all_of(s_version_1.begin(), s_version_1.end(), [&](const QString &f_sql) { return f_database.change(f_sql).has_value(); });
+                               }}});
 }
 
-void SqlLogWriter::loadCaches(QSqlDatabase &f_db)
+void SqlLogWriter::loadCaches()
 {
-    QSqlQuery l_query(f_db);
-
-    l_query.exec(QStringLiteral("SELECT id, name FROM event_types"));
-    while (l_query.next()) {
-        m_type_cache.insert(l_query.value(1).toString(), l_query.value(0).toInt());
-    }
-
-    l_query.exec(QStringLiteral("SELECT id, ipid, hwid FROM identities"));
-    while (l_query.next()) {
-        m_identity_cache.insert({l_query.value(1).toString(), l_query.value(2).toString()},
-                                l_query.value(0).toInt());
-    }
+    m_type_cache.clear();
+    m_identity_cache.clear();
+    m_database.readEach(QStringLiteral("SELECT id, name FROM event_types"), {}, [this](const DatabaseRow &f_row) {
+        m_type_cache.insert(f_row.value(1).toString(), f_row.value(0).toInt());
+    });
+    m_database.readEach(QStringLiteral("SELECT id, ipid, hwid FROM identities"), {}, [this](const DatabaseRow &f_row) {
+        m_identity_cache.insert({f_row.value(1).toString(), f_row.value(2).toString()}, f_row.value(0).toInt());
+    });
 }
 
 int SqlLogWriter::typeId(const QString &f_name)
 {
-    auto l_it = m_type_cache.constFind(f_name);
-    if (l_it != m_type_cache.constEnd()) {
-        return l_it.value();
+    if (const int l_known = m_type_cache.value(f_name)) {
+        return l_known;
     }
-
-    m_insert_type->bindValue(0, f_name);
-    m_insert_type->exec();
-
-    m_select_type->bindValue(0, f_name);
-    m_select_type->exec();
-    if (!m_select_type->first()) {
-        // Never cache a failed lookup; the next event tries again.
-        qCWarning(akashiLog) << "SqlLogWriter: could not resolve event type" << f_name;
+    const auto l_added = m_database.change(QStringLiteral("INSERT INTO event_types(name) VALUES(?)"), {f_name});
+    if (!l_added) {
         return 0;
     }
-    int l_id = m_select_type->value(0).toInt();
-    m_type_cache.insert(f_name, l_id);
-    return l_id;
+    return *m_type_cache.insert(f_name, static_cast<int>(l_added->new_id));
 }
 
 int SqlLogWriter::identityId(const QString &f_ipid, const QString &f_hwid)
 {
-    // Most events carry no hardware id. A null string would bind as SQL
-    // NULL: the NOT NULL column rejects it, OR IGNORE swallows the error,
-    // and the lookup below never matches - so store an empty one instead.
+    // Most events carry no hardware id. The column takes no NULL, which is
+    // what a null string is stored as.
     const QString l_hwid = f_hwid.isNull() ? QStringLiteral("") : f_hwid;
-    const auto l_key = std::make_pair(f_ipid, l_hwid);
-    auto l_it = m_identity_cache.constFind(l_key);
-    if (l_it != m_identity_cache.constEnd()) {
-        return l_it.value();
+    if (const int l_known = m_identity_cache.value({f_ipid, l_hwid})) {
+        return l_known;
     }
-
-    m_insert_identity->bindValue(0, f_ipid);
-    m_insert_identity->bindValue(1, l_hwid);
-    m_insert_identity->exec();
-
-    m_select_identity->bindValue(0, f_ipid);
-    m_select_identity->bindValue(1, l_hwid);
-    m_select_identity->exec();
-    if (!m_select_identity->first()) {
-        // Never cache a failed lookup; the next event tries again.
-        qCWarning(akashiLog) << "SqlLogWriter: could not resolve identity" << f_ipid;
+    const auto l_added = m_database.change(QStringLiteral("INSERT INTO identities(ipid, hwid) VALUES(?, ?)"), {f_ipid, l_hwid});
+    if (!l_added) {
         return 0;
     }
-    int l_id = m_select_identity->value(0).toInt();
-    m_identity_cache.insert(l_key, l_id);
-    return l_id;
+    return *m_identity_cache.insert({f_ipid, l_hwid}, static_cast<int>(l_added->new_id));
 }
 
 } // namespace akashi

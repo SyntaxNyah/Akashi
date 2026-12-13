@@ -4,76 +4,61 @@
 // includes it lists "internals" in its plugin.json and is rebuilt with every
 // server.
 
+#include "akashi/database.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
+#include "database/database_upkeep.h"
 
+#include <QFuture>
 #include <QObject>
-#include <QSqlDatabase>
-
-#include <functional>
+#include <QStringList>
 
 namespace akashi {
 
-// Owns the database connections. Plugins get their own file through pluginDatabase().
+// Knows where the databases are: akashi.db of the server and one for each
+// plugin, all in the data folder.
 class AKASHI_CORE_EXPORT DatabaseService : public QObject, public Service
 {
     Q_OBJECT
 
   public:
     explicit DatabaseService(const QString &f_data_root = QStringLiteral("data"), QObject *parent = nullptr);
-    ~DatabaseService();
 
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
 
     // Opens the server database, copying a database from the legacy location first if needed.
     bool open(const QString &f_legacy_path = QString());
+    const Database &database() const { return m_database; }
 
-    // The server database connection.
-    QSqlDatabase database() const;
+    // A new connection to the plugin's own database, plugins/<id>.db.
+    Database openPluginDatabase(const QString &f_plugin_id) const;
+    // A new read-only connection: "main" or nothing is the server's database,
+    // any other name the one of that plugin. Not open when there is none.
+    Database openReader(const QString &f_source) const;
 
-    // A plugin's own database, stored as plugins/<id>.db inside the data folder.
-    QSqlDatabase pluginDatabase(const QString &f_plugin_id);
+    // Where the copies go.
+    QString backupFolder() const;
 
-    // A read-only connection to an existing database for pure readers: an
-    // empty source or "main" is the server database, any other name is that
-    // plugin's database. Opened with SQLITE_OPEN_READONLY, so a write is
-    // refused by the engine itself. Invalid when the file does not exist.
-    QSqlDatabase reader(const QString &f_source);
+    // Both work on every database there is, also of plugins that do not run,
+    // on a thread of their own. Nobody waits for them.
+    QFuture<void> runMaintenance(bool f_vacuum);
+    // Keeps the newest f_keep copies each; the result is how many it wrote.
+    QFuture<int> runBackups(int f_keep);
 
-    // Runs a migration inside a transaction and bumps the schema version on success.
-    static bool applyMigration(QSqlDatabase f_database, int f_to_version, const std::function<bool(QSqlDatabase &)> &f_migration);
-
-    // The schema version of a database, stored in PRAGMA user_version.
-    static int schemaVersion(QSqlDatabase f_database);
-
-    // Refreshes planner statistics and trims the write-ahead logs of every
-    // open database, and compacts them too when vacuum is on. Timing lives
-    // in the Scheduler; the server wires the two together.
-    void runMaintenance(bool f_vacuum);
-
-    // Runs maintenance and fires maintenanceTriggered so log writers
-    // maintain too.
-    void runMaintenanceNow(bool f_vacuum);
-
-    // Copies every open database into backups/ inside the data folder,
-    // keeping the newest f_keep copies each; returns how many were written.
-    int runBackups(int f_keep);
-
-    // One line per open database: path, size, write-ahead log size, schema version.
+    // One line per database: path, size, write-ahead log size, version.
     QStringList overview() const;
 
   Q_SIGNALS:
+    // So the log writers tidy up too.
     void maintenanceTriggered();
 
   private:
-    static void applyPragmas(QSqlDatabase &f_database);
+    QStringList files() const;
 
     QString m_data_root;
-    QStringList m_connection_names;
-    // Read-only connections stay out of m_connection_names: they are never
-    // maintained or backed up (a read-only connection cannot be), only closed.
-    QStringList m_reader_names;
+    Database m_database;
+    DatabaseUpkeep m_upkeep;
 };
 
 } // namespace akashi

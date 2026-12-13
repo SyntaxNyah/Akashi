@@ -126,7 +126,7 @@ class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public Service, public Ow
 
     // The authentication view: user management under the username system,
     // the modpass under the password system. Every flow repackages the
-    // same DbManager and ConfigStore paths the client commands use.
+    // same accounts and ConfigStore paths the client commands use.
     void openAuthentication();
     void openListUsers();
     void openAddUserPrompt();

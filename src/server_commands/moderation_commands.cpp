@@ -7,12 +7,12 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
-#include "core/db_manager.h"
 #include "core/moderation_service.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
 #include "core/server_context.h"
+#include "core/server_database.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "core/text_data.h"
@@ -42,7 +42,7 @@ namespace akashi::commands {
 static std::optional<qint64> banDuration(CommandContext &f_context, const QString &f_text)
 {
     if (f_text == QStringLiteral("perma")) {
-        return DbManager::BanInfo::PERMANENT;
+        return BanInfo::PERMANENT;
     }
     const std::optional<qint64> l_seconds = parseDuration(f_text);
     if (!l_seconds) {
@@ -51,7 +51,7 @@ static std::optional<qint64> banDuration(CommandContext &f_context, const QStrin
     return l_seconds;
 }
 
-static void describeBan(QStringList &f_lines, const DbManager::BanInfo &f_ban)
+static void describeBan(QStringList &f_lines, const BanInfo &f_ban)
 {
     f_lines << "Ban ID: " + QString::number(f_ban.id);
     f_lines << "Affected IPID: " + f_ban.ipid;
@@ -458,8 +458,8 @@ void cmdBans(CommandContext &f_context)
     QStringList l_recent_bans;
     l_recent_bans << "Last 5 bans:";
     l_recent_bans << "-----";
-    const QList<DbManager::BanInfo> l_bans_list = f_context.parts().database->recentBans();
-    for (const DbManager::BanInfo &l_ban : l_bans_list) {
+    const QList<BanInfo> l_bans_list = f_context.parts().database->bans.recent();
+    for (const BanInfo &l_ban : l_bans_list) {
         describeBan(l_recent_bans, l_ban);
     }
     f_context.reply(l_recent_bans.join("\n"));
@@ -512,8 +512,8 @@ void cmdLeft(CommandContext &f_context)
 void cmdUnban(CommandContext &f_context)
 {
     const int l_ban_id = f_context.number("ban_id");
-    const QList<int> l_entries = f_context.parts().database->entriesOfBan(l_ban_id);
-    if (!f_context.parts().database->invalidateBan(l_ban_id)) {
+    const QList<int> l_entries = f_context.parts().database->bans.entriesOf(l_ban_id);
+    if (!f_context.parts().database->bans.end(l_ban_id)) {
         f_context.reply("Couldn't invalidate ban " + f_context.argument(0) + ", are you sure it exists?");
         return;
     }
@@ -528,8 +528,8 @@ void cmdLiftSanction(CommandContext &f_context)
 {
     const Person l_person = personArgument(f_context);
     const QString l_sanction = f_context.argument(1).toLower();
-    const QList<DbManager::SanctionInfo> l_rows = f_context.parts().database->sanctionsForIdentity(l_person.ipid, l_person.hwid, 0);
-    if (std::none_of(l_rows.begin(), l_rows.end(), [&](const DbManager::SanctionInfo &f_row) { return f_row.sanction == l_sanction; })) {
+    const QList<SanctionInfo> l_rows = f_context.parts().database->sanctions.activeFor(l_person.ipid, l_person.hwid, 0);
+    if (std::none_of(l_rows.begin(), l_rows.end(), [&](const SanctionInfo &f_row) { return f_row.sanction == l_sanction; })) {
         f_context.reply("No stored \"" + l_sanction + "\" sanction for " + describePerson(l_person) + ".");
         return;
     }
@@ -730,7 +730,7 @@ void cmdBanInfo(CommandContext &f_context)
         l_type = s_number.match(l_wanted).hasMatch() ? "banid" : "player";
     }
 
-    QList<DbManager::BanInfo> l_bans;
+    QList<BanInfo> l_bans;
     if (l_type == "player" || l_type == "ipid") {
         QString l_error;
         const std::optional<Person> l_person = f_context.parts().moderation->findPerson(l_wanted, l_error);
@@ -738,22 +738,25 @@ void cmdBanInfo(CommandContext &f_context)
             f_context.reply(l_error);
             return;
         }
-        l_bans = f_context.parts().database->banInfo("ipid", l_person->ipid);
+        l_bans = f_context.parts().database->bans.byIpid(l_person->ipid);
         if (!l_person->hwid.isEmpty()) {
-            const QList<DbManager::BanInfo> l_by_hwid = f_context.parts().database->banInfo("hdid", l_person->hwid);
-            for (const DbManager::BanInfo &l_ban : l_by_hwid) {
-                if (std::none_of(l_bans.begin(), l_bans.end(), [&](const DbManager::BanInfo &f_other) { return f_other.id == l_ban.id; })) {
+            const QList<BanInfo> l_by_hwid = f_context.parts().database->bans.byHwid(l_person->hwid);
+            for (const BanInfo &l_ban : l_by_hwid) {
+                if (std::none_of(l_bans.begin(), l_bans.end(), [&](const BanInfo &f_other) { return f_other.id == l_ban.id; })) {
                     l_bans.append(l_ban);
                 }
             }
         }
     }
-    else {
-        l_bans = f_context.parts().database->banInfo(l_type, l_wanted);
+    else if (l_type == "hdid") {
+        l_bans = f_context.parts().database->bans.byHwid(l_wanted);
+    }
+    else if (const std::optional<BanInfo> l_ban = f_context.parts().database->bans.byId(l_wanted.toInt())) {
+        l_bans.append(*l_ban);
     }
 
     QStringList l_ban_info{"Ban Info for " + l_wanted, "-----"};
-    for (const DbManager::BanInfo &l_ban : std::as_const(l_bans)) {
+    for (const BanInfo &l_ban : std::as_const(l_bans)) {
         describeBan(l_ban_info, l_ban);
     }
     if (l_bans.isEmpty()) {
@@ -807,18 +810,16 @@ void cmdUpdateBan(CommandContext &f_context)
 {
     const int l_ban_id = f_context.number("ban_id");
     const QString l_field = f_context.text("field");
-    QVariant l_updated_info = f_context.value("value");
+    bool l_is_done = false;
     if (l_field == "duration") {
         const std::optional<qint64> l_duration_seconds = banDuration(f_context, f_context.text("value"));
         if (!l_duration_seconds) {
             return;
         }
-        l_updated_info = QVariant(*l_duration_seconds);
+        l_is_done = f_context.parts().database->bans.setDuration(l_ban_id, *l_duration_seconds);
     }
-    const QList<int> l_entries = f_context.parts().database->entriesOfBan(l_ban_id);
-    bool l_is_done = !l_entries.isEmpty();
-    for (const int l_entry : l_entries) {
-        l_is_done = f_context.parts().database->updateBan(l_entry, l_field, l_updated_info) && l_is_done;
+    else if (l_field == "reason") {
+        l_is_done = f_context.parts().database->bans.setReason(l_ban_id, f_context.text("value"));
     }
     if (!l_is_done) {
         f_context.reply("There was an error updating the ban. Please confirm the ban ID is valid.");

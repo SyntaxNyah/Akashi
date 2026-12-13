@@ -2,9 +2,9 @@
 
 #include "core/client_session.h"
 #include "core/console_input.h"
-#include "core/db_manager.h"
 #include "core/permission_registry.h"
 #include "core/server_context.h"
+#include "core/server_database.h"
 #include "core/server_settings.h"
 #include "plugins/plugin_manager.h"
 #include "plugins/service_registry.h"
@@ -13,7 +13,6 @@
 #include "protocol/packet.h"
 #include "server_commands/authentication_commands.h"
 #include "settings/config_store.h"
-#include "shared/crypto_helper.h"
 #include "softwareinformation.h"
 
 #include <QCoreApplication>
@@ -646,17 +645,17 @@ void ConsoleMenu::openAuthentication()
     render();
 }
 
-// Repackages /listusers with the role column; DbManager is the same
-// source of truth the command reads.
+// Repackages /listusers with the role column; both read the same
+// accounts.
 void ConsoleMenu::openListUsers()
 {
-    DbManager *l_db = m_server->databaseManager();
-    const QStringList l_users = l_db->users();
+    const AccountStore &l_accounts = m_server->database()->accounts;
+    const QStringList l_users = l_accounts.names();
     if (l_users.isEmpty()) {
         printOut(QStringLiteral("No users are in the database."));
     }
     for (const QString &l_user : l_users) {
-        printOut(QStringLiteral("%1 - %2").arg(l_user, l_db->acl(l_user)));
+        printOut(QStringLiteral("%1 - %2").arg(l_user, l_accounts.role(l_user)));
     }
     openAuthentication();
 }
@@ -674,7 +673,7 @@ void ConsoleMenu::openAddUserPrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_server->databaseManager()->createUser(f_username, CryptoHelper::randbytes(16), f_password, AclRolesHandler::NONE_ID)
+            printOut(m_server->database()->accounts.create(f_username, f_password, AclRolesHandler::NONE_ID)
                          ? QStringLiteral("Created user %1. Assign a role to give them permissions.").arg(f_username)
                          : QStringLiteral("Unable to create user %1; does a user with that name already exist?").arg(f_username));
             openAuthentication();
@@ -691,7 +690,7 @@ void ConsoleMenu::openRemoveUserPrompt()
             openAuthentication();
             return;
         }
-        printOut(m_server->databaseManager()->deleteUser(f_username)
+        printOut(m_server->database()->accounts.remove(f_username)
                      ? QStringLiteral("Removed user %1.").arg(f_username)
                      : QStringLiteral("Unable to remove user %1; does it exist?").arg(f_username));
         openAuthentication();
@@ -717,7 +716,7 @@ void ConsoleMenu::openAssignRolePrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_server->databaseManager()->updateACL(f_username, f_role_id)
+            printOut(m_server->database()->accounts.setRole(f_username, f_role_id)
                          ? QStringLiteral("Assigned role %1 to user %2.").arg(f_role_id, f_username)
                          : QStringLiteral("%1 wasn't found!").arg(f_username));
             openAuthentication();
@@ -738,7 +737,7 @@ void ConsoleMenu::openChangePasswordPrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_server->databaseManager()->updatePassword(f_username, f_password)
+            printOut(m_server->database()->accounts.setPassword(f_username, f_password)
                          ? QStringLiteral("Changed the password of %1.").arg(f_username)
                          : QStringLiteral("There was an error changing the password; does %1 exist?").arg(f_username));
             openAuthentication();

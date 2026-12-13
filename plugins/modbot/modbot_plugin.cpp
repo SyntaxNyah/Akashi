@@ -99,8 +99,8 @@ bool ModbotPlugin::start(akashi::ServerPluginContext &f_context)
     f_context.addObserver(akashi::KickIssuedEvent::id, 0, std::bind_front(&ModbotPlugin::observeModeration, this, Event::Kind::KickIssued));
 
     // The incident store is the bot's own file; the worker opens its own
-    // connection to it, since a Qt SQL connection must stay on one thread.
-    m_worker = std::make_unique<akashi::modbot::Worker>(m_rules_config, f_context.database().databaseName());
+    // connection to it, since a connection stays on one thread.
+    m_worker = std::make_unique<akashi::modbot::Worker>(m_rules_config, f_context.database().opener());
     // Hops to the main thread inside a lambda, not as a queued signal: that
     // would register Verdict with Qt, which then points into this library
     // for good and keeps it from being unloaded.

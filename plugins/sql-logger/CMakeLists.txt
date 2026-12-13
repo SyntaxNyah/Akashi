@@ -18,5 +18,3 @@ akashi_add_plugin(akashi_sql_logger
         sql_log_writer.h
         sql_log_writer.cpp
 )
-
-target_link_libraries(akashi_sql_logger PRIVATE Qt6::Sql)

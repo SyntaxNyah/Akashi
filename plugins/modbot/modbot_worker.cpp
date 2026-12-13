@@ -1,10 +1,5 @@
 #include "modbot_worker.h"
 
-#include "akashi/logging_categories.h"
-
-#include <QSqlError>
-#include <QSqlQuery>
-
 namespace akashi::modbot {
 
 BoundedEventQueue::BoundedEventQueue(int f_capacity) :
@@ -52,72 +47,28 @@ int BoundedEventQueue::droppedCount() const
     return m_dropped;
 }
 
-IncidentStore::~IncidentStore()
+IncidentStore::IncidentStore(const Database &f_database) :
+    m_database(f_database)
 {
-    close();
-}
-
-bool IncidentStore::open(const QString &f_db_path, const QString &f_connection_name)
-{
-    m_connection_name = f_connection_name;
-    m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connection_name);
-    m_db.setDatabaseName(f_db_path);
-    if (!m_db.open()) {
-        qCWarning(akashiPlugins) << "modbot: cannot open the incident store:" << m_db.lastError().text();
-        return false;
-    }
-    QSqlQuery l_query(m_db);
-    if (!l_query.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS incidents ("
-            "id INTEGER PRIMARY KEY, "
-            "epoch INTEGER NOT NULL, "
-            "ipid TEXT NOT NULL, "
-            "kind TEXT NOT NULL, "
-            "reason TEXT)"))) {
-        qCWarning(akashiPlugins) << "modbot: cannot create the incident table:" << l_query.lastError().text();
-        return false;
-    }
-    l_query.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_incidents_ipid ON incidents(ipid, epoch)"));
-    return true;
-}
-
-void IncidentStore::close()
-{
-    if (m_db.isValid()) {
-        m_db.close();
-        m_db = QSqlDatabase();
-        QSqlDatabase::removeDatabase(m_connection_name);
-    }
+    m_database.change(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS incidents ("
+        "id INTEGER PRIMARY KEY, "
+        "epoch INTEGER NOT NULL, "
+        "ipid TEXT NOT NULL, "
+        "kind TEXT NOT NULL, "
+        "reason TEXT)"));
+    m_database.change(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_incidents_ipid ON incidents(ipid, epoch)"));
 }
 
 int IncidentStore::incidentCount(const QString &f_ipid) const
 {
-    if (!m_db.isOpen()) {
-        return 0;
-    }
-    QSqlQuery l_query(m_db);
-    l_query.prepare(QStringLiteral("SELECT COUNT(*) FROM incidents WHERE ipid = ?"));
-    l_query.addBindValue(f_ipid);
-    if (!l_query.exec() || !l_query.first()) {
-        return 0;
-    }
-    return l_query.value(0).toInt();
+    const auto l_rows = m_database.read(QStringLiteral("SELECT COUNT(*) FROM incidents WHERE ipid = ?"), {f_ipid});
+    return l_rows && !l_rows->isEmpty() ? l_rows->constFirst().value(0).toInt() : 0;
 }
 
 void IncidentStore::record(qint64 f_epoch, const QString &f_ipid, const QString &f_kind, const QString &f_reason)
 {
-    if (!m_db.isOpen()) {
-        return;
-    }
-    QSqlQuery l_query(m_db);
-    l_query.prepare(QStringLiteral("INSERT INTO incidents(epoch, ipid, kind, reason) VALUES(?, ?, ?, ?)"));
-    l_query.addBindValue(f_epoch);
-    l_query.addBindValue(f_ipid);
-    l_query.addBindValue(f_kind);
-    l_query.addBindValue(f_reason);
-    if (!l_query.exec()) {
-        qCWarning(akashiPlugins) << "modbot: incident not recorded:" << l_query.lastError().text();
-    }
+    m_database.change(QStringLiteral("INSERT INTO incidents(epoch, ipid, kind, reason) VALUES(?, ?, ?, ?)"), {f_epoch, f_ipid, f_kind, f_reason});
 }
 
 static QString verdictKindName(Verdict::Action f_action)
@@ -133,10 +84,10 @@ static QString verdictKindName(Verdict::Action f_action)
     return QStringLiteral("warn");
 }
 
-Worker::Worker(const Config &f_config, const QString &f_db_path, QObject *parent) :
+Worker::Worker(const Config &f_config, const std::function<Database()> &f_open_database, QObject *parent) :
     QThread(parent),
     m_config(f_config),
-    m_db_path(f_db_path),
+    m_open_database(f_open_database),
     m_queue(1024)
 {}
 
@@ -148,10 +99,8 @@ void Worker::stop()
 
 void Worker::run()
 {
-    // The store lives and dies on this thread; Qt SQL connections must
-    // never cross threads, so the main side only ever passed the path.
-    IncidentStore l_store;
-    l_store.open(m_db_path, QStringLiteral("akashi_modbot_worker"));
+    // A connection works only on the thread that opened it.
+    IncidentStore l_store(m_open_database());
     Rules l_rules(m_config);
 
     while (true) {
@@ -178,7 +127,6 @@ void Worker::run()
             }
         }
     }
-    l_store.close();
 }
 
 } // namespace akashi::modbot

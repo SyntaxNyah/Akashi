@@ -2,7 +2,6 @@
 #include "modbot_rules.h"
 #include "modbot_worker.h"
 
-#include <QTemporaryDir>
 #include <QTest>
 
 namespace tests {
@@ -195,9 +194,7 @@ void tst_ModbotRules::queueDropsOldestWhenFull()
 
 void tst_ModbotRules::incidentStoreCountsPerIpid()
 {
-    QTemporaryDir l_dir;
-    IncidentStore l_store;
-    QVERIFY(l_store.open(l_dir.filePath(QStringLiteral("incidents.db")), QStringLiteral("tst_modbot_store")));
+    IncidentStore l_store(akashi::Database::open(QStringLiteral(":memory:")));
 
     QCOMPARE(l_store.incidentCount(QStringLiteral("abcd1234")), 0);
     l_store.record(100, QStringLiteral("abcd1234"), QStringLiteral("warn"), QStringLiteral("flood"));
@@ -206,7 +203,6 @@ void tst_ModbotRules::incidentStoreCountsPerIpid()
 
     QCOMPARE(l_store.incidentCount(QStringLiteral("abcd1234")), 2);
     QCOMPARE(l_store.incidentCount(QStringLiteral("beef5678")), 1);
-    l_store.close();
 }
 
 } // namespace unittests

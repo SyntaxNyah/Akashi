@@ -4,15 +4,15 @@
 #include "akashi/sanctions.h"
 #include "core/character_list.h"
 #include "core/client_session.h"
-#include "core/db_manager.h"
+#include "core/ipid.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
+#include "core/server_database.h"
 #include "log/log.h"
 #include "testtools/fake_connection.h"
 #include "world/rule_registry.h"
 
-#include <QSqlDatabase>
 #include <QTest>
 
 #include <memory>
@@ -23,13 +23,9 @@ namespace unittests {
 // The moderation and what it works with, without a server.
 struct Rig
 {
-    explicit Rig(const QString &f_database)
+    Rig()
     {
-        database = QSqlDatabase::addDatabase("QSQLITE", f_database);
-        database.setDatabaseName(":memory:");
-        database.open();
-        db = std::make_unique<DbManager>(database);
-        service = std::make_unique<akashi::CoreModerationService>(*db, players, characters, scheduler, log, rules, nullptr);
+        service = std::make_unique<akashi::CoreModerationService>(db, players, characters, scheduler, log, rules, nullptr);
         players.setCapacity(5);
         for (const QString &l_event : {QString(akashi::KickIssuedEvent::id), QString(akashi::BanIssuedEvent::id)}) {
             rules.registerObserver(l_event, 0, [this, l_event](const akashi::RuleContext &) { events.append(l_event); });
@@ -43,15 +39,14 @@ struct Rig
         connections.append(new akashi::FakeConnection(true));
         connections.last()->setPeerAddress(QHostAddress(f_ip));
         auto *l_client = new akashi::ClientSession({.players = &players, .moderation = service.get()}, connections.last(), l_id);
-        l_client->session_full_ipid = db->fullIpidOf(QHostAddress(f_ip));
-        l_client->session_ipid = DbManager::shortIpid(l_client->fullIpid());
+        l_client->session_full_ipid = db.fullIpidOf(QHostAddress(f_ip));
+        l_client->session_ipid = akashi::shortIpid(l_client->fullIpid());
         players.addSession(l_client);
         l_client->setHwid(f_hwid);
         return l_client;
     }
 
-    QSqlDatabase database;
-    std::unique_ptr<DbManager> db;
+    const akashi::ServerDatabase db{akashi::Database::open(":memory:")};
     akashi::PlayerDirectory players;
     akashi::CharacterList characters{{"Phoenix", "Edgeworth", "Maya"}};
     akashi::Scheduler scheduler;
@@ -80,16 +75,16 @@ class tst_ModerationService : public QObject
 
 void tst_ModerationService::banHistoryReadsTheBanTable()
 {
-    Rig l_rig("test_moderation_bans");
+    Rig l_rig;
 
-    DbManager::BanInfo l_ban;
+    akashi::BanInfo l_ban;
     l_ban.ipid = "abcd1234";
     l_ban.hdid = "hw-001";
     l_ban.time = 1000;
     l_ban.duration = 60;
     l_ban.reason = "spamming";
     l_ban.moderator = "mod";
-    l_rig.db->addBan(l_ban);
+    l_rig.db.bans.add(l_ban);
 
     const auto l_by_ipid = l_rig.service->banHistory("abcd1234");
     QCOMPARE(l_by_ipid.size(), 1);
@@ -107,11 +102,11 @@ void tst_ModerationService::banHistoryReadsTheBanTable()
 
 void tst_ModerationService::activeSanctionsSkipExpiredRows()
 {
-    Rig l_rig("test_moderation_sanctions");
+    Rig l_rig;
 
     const qint64 l_now = QDateTime::currentSecsSinceEpoch();
-    l_rig.db->upsertSanction({"abcd1234", "muted", "modbot", l_now - 100, l_now + 600});
-    l_rig.db->upsertSanction({"abcd1234", "gimped", "mod", l_now - 600, l_now - 100});
+    l_rig.db.sanctions.set({"abcd1234", "muted", "modbot", l_now - 100, l_now + 600});
+    l_rig.db.sanctions.set({"abcd1234", "gimped", "mod", l_now - 600, l_now - 100});
 
     const auto l_active = l_rig.service->activeSanctions("abcd1234");
     QCOMPARE(l_active.size(), 1);
@@ -121,7 +116,7 @@ void tst_ModerationService::activeSanctionsSkipExpiredRows()
 
 void tst_ModerationService::sanctionsFollowThePerson()
 {
-    Rig l_rig("test_moderation_follow");
+    Rig l_rig;
     akashi::ClientSession *l_first = l_rig.join("10.0.0.1", "machine");
     akashi::ClientSession *l_other = l_rig.join("10.0.0.2", "other machine");
     l_rig.service->applySanction(l_first->ipid(), l_first->hwid(), "muted", "mod", std::nullopt);
@@ -140,7 +135,7 @@ void tst_ModerationService::sanctionsFollowThePerson()
 
 void tst_ModerationService::theIssuerIsLeftAlone()
 {
-    Rig l_rig("test_moderation_issuer");
+    Rig l_rig;
     akashi::ClientSession *l_target = l_rig.join("10.0.0.1", "one");
     akashi::ClientSession *l_issuer = l_rig.join("10.0.0.1", "two");
     const auto l_affected = l_rig.service->applySanction(l_target->ipid(), l_target->hwid(), "muted", "mod", std::nullopt, {}, l_issuer);
@@ -150,7 +145,7 @@ void tst_ModerationService::theIssuerIsLeftAlone()
 
 void tst_ModerationService::charcursesBringTheirCharacters()
 {
-    Rig l_rig("test_moderation_charcurse");
+    Rig l_rig;
     akashi::ClientSession *l_target = l_rig.join("10.0.0.1", "machine");
     l_rig.service->applySanction(l_target->ipid(), l_target->hwid(), akashi::sanction::charcurse, "mod", std::nullopt, "maya,Phoenix");
     QCOMPARE(l_target->charCurseList(), QList<int>({2, 0}));
@@ -160,7 +155,7 @@ void tst_ModerationService::charcursesBringTheirCharacters()
 
 void tst_ModerationService::kicksEveryoneBehindAnAddress()
 {
-    Rig l_rig("test_moderation_kick");
+    Rig l_rig;
     const QString l_ipid = l_rig.join("10.0.0.1", "one")->ipid();
     l_rig.join("10.0.0.1", "two");
     l_rig.join("10.0.0.2", "three");
@@ -173,7 +168,7 @@ void tst_ModerationService::kicksEveryoneBehindAnAddress()
 
 void tst_ModerationService::bansEveryMachineOnce()
 {
-    Rig l_rig("test_moderation_ban");
+    Rig l_rig;
     const QString l_ipid = l_rig.join("10.0.0.1", "one")->ipid();
     l_rig.join("10.0.0.1", "one");
     l_rig.join("10.0.0.1", "two");
@@ -188,7 +183,7 @@ void tst_ModerationService::bansEveryMachineOnce()
 
 void tst_ModerationService::whoLeftCanStillBeBanned()
 {
-    Rig l_rig("test_moderation_left");
+    Rig l_rig;
     akashi::ClientSession *l_client = l_rig.join("10.0.0.1", "one");
     l_client->setCharacter("Phoenix");
     const QString l_ipid = l_client->ipid();
@@ -204,17 +199,17 @@ void tst_ModerationService::whoLeftCanStillBeBanned()
     // Came back from another address with the same computer.
     l_rig.join("10.0.0.2", "one");
     QCOMPARE(l_rig.service->banPlayers(*l_person, 60, "spam", "mod", "forever").clients_kicked, 1);
-    const auto l_bans = l_rig.db->banInfo("ipid", l_ipid);
+    const auto l_bans = l_rig.db.bans.byIpid(l_ipid);
     QCOMPARE(l_bans.size(), 1);
     QCOMPARE(l_bans.first().hdid, QString("one"));
     QCOMPARE(l_bans.first().ip, QHostAddress("10.0.0.1"));
-    QCOMPARE(l_rig.db->banInfo("ipid", l_rig.db->fullIpidOf(QHostAddress("10.0.0.2"))).size(), 1);
-    QCOMPARE(l_rig.db->entriesOfBan(l_bans.first().id).size(), 2);
+    QCOMPARE(l_rig.db.bans.byIpid(l_rig.db.fullIpidOf(QHostAddress("10.0.0.2"))).size(), 1);
+    QCOMPARE(l_rig.db.bans.entriesOf(l_bans.first().id).size(), 2);
 }
 
 void tst_ModerationService::peopleAreNamedInEveryWay()
 {
-    Rig l_rig("test_moderation_names");
+    Rig l_rig;
     const akashi::ClientSession *l_client = l_rig.join("10.0.0.1", "one");
     QString l_error;
     const auto l_by_id = l_rig.service->findPerson("0", l_error);
@@ -245,14 +240,14 @@ void tst_ModerationService::peopleAreNamedInEveryWay()
         const auto l_result = l_rig.service->banPlayers(*l_person, 60, "spam", "mod", "forever");
         QVERIFY(l_result.saved);
         QCOMPARE(l_result.clients_kicked, 0);
-        QVERIFY(l_rig.db->isHDIDBanned(l_hwid).first);
-        QCOMPARE(l_rig.db->banInfo("hdid", l_hwid).size(), 1);
+        QVERIFY(l_rig.db.bans.activeByHwid(l_hwid));
+        QCOMPARE(l_rig.db.bans.byHwid(l_hwid).size(), 1);
     }
-    QVERIFY(l_rig.db->banInfo("ipid", "").isEmpty());
+    QVERIFY(l_rig.db.bans.byIpid("").isEmpty());
 
     // A short one counts when a ban has it.
     QVERIFY(!l_rig.service->findPerson("TROLL", l_error));
-    QVERIFY(l_rig.db->addBan({.ipid = "", .ip = {}, .hdid = "TROLL", .time = 1, .reason = "", .duration = 1, .id = 0, .moderator = "", .full_ipid = ""}));
+    QVERIFY(l_rig.db.bans.add({.ipid = "", .ip = {}, .hdid = "TROLL", .time = 1, .reason = "", .duration = 1, .id = 0, .moderator = "", .full_ipid = ""}));
     QVERIFY(l_rig.service->findPerson("TROLL", l_error));
 }
 

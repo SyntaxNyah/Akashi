@@ -12,8 +12,6 @@
 #include <functional>
 #include <optional>
 
-class DbManager;
-
 namespace akashi {
 
 class CharacterList;
@@ -22,6 +20,7 @@ class Log;
 class PlayerDirectory;
 class RuleRegistry;
 class Scheduler;
+class ServerDatabase;
 class ServiceRegistry;
 
 // Somebody a moderator means, who need not be here any more.
@@ -50,7 +49,7 @@ struct LeftPerson
 class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
 {
   public:
-    CoreModerationService(DbManager &f_db, PlayerDirectory &f_players, const CharacterList &f_characters, Scheduler &f_scheduler,
+    CoreModerationService(const ServerDatabase &f_database, PlayerDirectory &f_players, const CharacterList &f_characters, Scheduler &f_scheduler,
                           Log &f_log, RuleRegistry &f_rules, ServiceRegistry *f_services);
 
     QList<BanHistoryEntry> banHistory(const QString &f_ipid) const override;
@@ -114,7 +113,7 @@ class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
     QList<LeftPerson> m_left;
     int m_last_left_number = 0;
 
-    DbManager &m_db;
+    const ServerDatabase &m_database;
     PlayerDirectory &m_players;
     const CharacterList &m_characters;
     Scheduler &m_scheduler;

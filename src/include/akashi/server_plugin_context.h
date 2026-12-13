@@ -4,6 +4,7 @@
 #include "akashi/area_rule.h"
 #include "akashi/command_context.h"
 #include "akashi/command_shadow.h"
+#include "akashi/database.h"
 #include "akashi/discord_message.h"
 #include "akashi/grants.h"
 #include "akashi/log_event.h"
@@ -15,8 +16,8 @@
 #include "akashi_core_export.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QSet>
-#include <QSqlDatabase>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -50,12 +51,13 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
 
     // The plugin's own database, data/plugins/<id>.db. The server includes
     // it in maintenance and backups. For use on the main thread; a thread of
-    // the plugin opens its own connection to databaseName().
-    QSqlDatabase database();
-    // Runs f_migration in a transaction when the database is older than
-    // f_to_version, and stamps the new version on success. False when it
-    // could not be brought there.
-    bool migrateDatabase(int f_to_version, const std::function<bool(QSqlDatabase &)> &f_migration);
+    // the plugin gets its own connection from Database::opener().
+    Database database();
+    // Runs f_migration when the database is older than f_to_version, and
+    // stamps the new version on success. A database with tables is copied to
+    // data/backups first. False when it could not be brought there; nothing
+    // has changed then.
+    bool migrateDatabase(int f_to_version, const std::function<bool(const Database &)> &f_migration);
 
     // --- "commands" ---
 
@@ -176,8 +178,8 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     // --- "all-databases" ---
 
     // A read-only connection to the server's database ("main") or to the one
-    // of another plugin, by its id.
-    QSqlDatabase readDatabase(const QString &f_source);
+    // of another plugin, by its id. Not open when there is no such one.
+    Database readDatabase(const QString &f_source);
 
     // --- "internals" ---
 
@@ -192,6 +194,9 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     template <typename T>
     std::shared_ptr<T> server(const char *f_service_id) const;
     std::optional<Grant> makeGrant(const QString &f_permission, const Audience &f_audience) const;
+
+    Database m_database;
+    QHash<QString, Database> m_read_databases;
 };
 
 } // namespace akashi

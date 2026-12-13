@@ -44,6 +44,11 @@ In `plugin.json`, or for a script in the header at the top of the file:
 `server_plugin_context.h` and `plugin_context.h` show what belongs to each. Its own settings, files and
 database are always open to a plugin.
 
+`database()` gives a plugin its own SQLite database, `data/plugins/<id>.db`.
+`akashi/database.h` shows how to use it; Qt's SQL classes are not needed.
+Before `migrateDatabase()` changes existing tables the server copies the
+database to `data/backups`.
+
 These limits keep a plugin to what its author and the server owner agreed
 on. They do not stop a hostile native plugin, which runs in the same
 process as the server.

@@ -470,7 +470,7 @@ void tst_PluginManager::reloadRefusesFilesThatCannotRun_data()
     QTest::newRow("another plugin") << QStringLiteral(FIXTURE_FILE_child) << QStringLiteral("now holds the plugin test.child");
     QTest::newRow("need not running") << QStringLiteral(FIXTURE_FILE_base_needy) << QStringLiteral("needs test.missing, which is not running");
     QTest::newRow("needs its dependent") << QStringLiteral(FIXTURE_FILE_base_circular) << QStringLiteral("needs test.child, which needs it in turn");
-    QTest::newRow("old SDK") << QStringLiteral(FIXTURE_FILE_base_old_sdk) << QStringLiteral("built for plugin SDK 1 and this program has 3");
+    QTest::newRow("old SDK") << QStringLiteral(FIXTURE_FILE_base_old_sdk) << QStringLiteral("built for plugin SDK 1 and this program has 4");
     QTest::newRow("other server's internals") << QStringLiteral(FIXTURE_FILE_base_other_headers) << QStringLiteral("internals");
     QTest::newRow("unknown feature") << QStringLiteral(FIXTURE_FILE_base_unknown_feature) << QStringLiteral("telepathy");
 }

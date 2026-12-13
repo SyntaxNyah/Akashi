@@ -70,20 +70,19 @@ std::shared_ptr<T> ServerPluginContext::server(const char *f_service_id) const
     return serviceRegistry()->resolve<T>(QString::fromLatin1(f_service_id));
 }
 
-QSqlDatabase ServerPluginContext::database()
+Database ServerPluginContext::database()
 {
     const auto l_databases = server<DatabaseService>("akashi.database");
-    return l_databases ? l_databases->pluginDatabase(pluginId()) : QSqlDatabase();
+    if (!m_database.isOpen() && l_databases) {
+        m_database = l_databases->openPluginDatabase(pluginId());
+    }
+    return m_database;
 }
 
-bool ServerPluginContext::migrateDatabase(int f_to_version, const std::function<bool(QSqlDatabase &)> &f_migration)
+bool ServerPluginContext::migrateDatabase(int f_to_version, const std::function<bool(const Database &)> &f_migration)
 {
-    const QSqlDatabase l_database = database();
-    if (!l_database.isOpen() || !f_migration) {
-        return false;
-    }
-    return DatabaseService::schemaVersion(l_database) >= f_to_version ||
-           DatabaseService::applyMigration(l_database, f_to_version, f_migration);
+    const auto l_databases = server<DatabaseService>("akashi.database");
+    return l_databases && f_migration && database().update({{f_to_version, f_migration}}, l_databases->backupFolder());
 }
 
 bool ServerPluginContext::addCommandShadow(const QString &f_command, int f_priority, CommandShadowFn f_shadow)
@@ -532,13 +531,20 @@ QNetworkAccessManager *ServerPluginContext::networkManager() const
     return l_network ? l_network->networkManager() : nullptr;
 }
 
-QSqlDatabase ServerPluginContext::readDatabase(const QString &f_source)
+Database ServerPluginContext::readDatabase(const QString &f_source)
 {
     if (!allows(QStringLiteral("all-databases"), QStringLiteral("read the database ") + f_source)) {
         return {};
     }
     const auto l_databases = server<DatabaseService>("akashi.database");
-    return l_databases ? l_databases->reader(f_source) : QSqlDatabase();
+    if (!l_databases) {
+        return {};
+    }
+    Database &l_database = m_read_databases[f_source];
+    if (!l_database.isOpen()) {
+        l_database = l_databases->openReader(f_source);
+    }
+    return l_database;
 }
 
 ServiceRegistry *ServerPluginContext::internals() const

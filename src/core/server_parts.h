@@ -2,7 +2,6 @@
 
 #include <memory>
 
-class DbManager;
 class PlayerList;
 class ServerSettings;
 
@@ -35,6 +34,7 @@ class PacketService;
 class PermissionRegistry;
 class PlayerDirectory;
 class RuleRegistry;
+class ServerDatabase;
 class ServiceRegistry;
 class TextFilterRegistry;
 class TextLogWriter;
@@ -70,7 +70,7 @@ struct ServerParts
     CommandService *commands = nullptr;
     CommandListSender *command_lists = nullptr;
     CoreModerationService *moderation = nullptr;
-    DbManager *database = nullptr;
+    ServerDatabase *database = nullptr;
 
     AuthenticatorRegistry *authenticators = nullptr;
     AuthThrottle *auth_throttle = nullptr;
