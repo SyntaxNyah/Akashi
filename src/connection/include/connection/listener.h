@@ -21,7 +21,8 @@ class CONNECTION_EXPORT Listener : public QObject
   public:
     explicit Listener(QObject *parent = nullptr);
 
-    void setTrustedProxies(const TrustedProxyList &f_proxies);
+    // f_header is the one that they write, see realAddress().
+    void setTrustedProxies(const TrustedProxyList &f_proxies, const QByteArray &f_header = {});
 
     // See Connection::setMaxTextSize(); applies to connections that come after.
     void setMaxTextSize(quint64 f_bytes);
@@ -34,12 +35,17 @@ class CONNECTION_EXPORT Listener : public QObject
   Q_SIGNALS:
     // The connection has no parent: whoever takes the signal owns it.
     void connected(akashi::Connection *f_connection);
+    // Once, when a proxy only sends x-real-ip and nobody said that this is its
+    // header: then a client can write x-forwarded-for and is believed.
+    void proxyHeaderUnsure();
 
   private:
     void onNewConnection();
 
     QWebSocketServer *m_server;
     TrustedProxyList m_trusted_proxies;
+    QByteArray m_proxy_header;
+    bool m_has_warned = false;
     quint64 m_max_text_size = 0;
 };
 

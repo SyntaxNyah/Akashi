@@ -228,8 +228,27 @@ void tst_Connection::onlyTrustedProxiesAreBelieved()
     // The first one was written by the client, the last by the proxy.
     QCOMPARE(realAddress(l_proxy, l_request, {}), QHostAddress("198.51.100.7"));
 
+    // One that the proxy does not write could come from the client.
     l_request.setRawHeader("x-real-ip", "198.51.100.8");
-    QCOMPARE(realAddress(l_proxy, l_request, {}), QHostAddress("198.51.100.8"));
+    QCOMPARE(realAddress(l_proxy, l_request, {}), QHostAddress("198.51.100.7"));
+    QCOMPARE(realAddress(l_proxy, l_request, {}, "x-real-ip"), QHostAddress("198.51.100.8"));
+    QVERIFY(!isProxyHeaderUnsure(l_proxy, l_request, {}, {}));
+    QNetworkRequest l_only_real_ip;
+    l_only_real_ip.setRawHeader("x-real-ip", "198.51.100.8");
+    QCOMPARE(realAddress(l_proxy, l_only_real_ip, {}), QHostAddress("198.51.100.8"));
+    QVERIFY(isProxyHeaderUnsure(l_proxy, l_only_real_ip, {}, {}));
+    QVERIFY(!isProxyHeaderUnsure(l_proxy, l_only_real_ip, {}, "x-real-ip"));
+    QCOMPARE(realAddress(l_proxy, l_only_real_ip, {}, "x-forwarded-for"), l_proxy);
+
+    // Two proxies in a row, the first of them in an IPv4 network that the
+    // socket writes as IPv6.
+    const TrustedProxyList l_networks = parseTrustedProxies("10.0.0.0/8");
+    QNetworkRequest l_twice;
+    l_twice.setRawHeader("x-forwarded-for", "1.2.3.4, 198.51.100.7, 10.0.0.2");
+    QCOMPARE(realAddress(QHostAddress("::ffff:10.0.0.1"), l_twice, l_networks), QHostAddress("198.51.100.7"));
+    // Nobody but a proxy: written like any other IPv4 address.
+    QCOMPARE(realAddress(QHostAddress("::ffff:203.0.113.9"), l_twice, l_networks).toString(), QString("203.0.113.9"));
+
     QCOMPARE(realAddress(l_stranger, l_request, {}), l_stranger);
 
     l_request.setRawHeader("x-real-ip", "garbage");

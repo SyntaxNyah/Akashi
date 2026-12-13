@@ -669,7 +669,10 @@ ExitCode ServerContext::startListening()
 
         QStringList l_invalid_proxies;
         m_listener = new akashi::Listener(this);
-        m_listener->setTrustedProxies(akashi::parseTrustedProxies(m_server_settings->trusted_proxies(), &l_invalid_proxies));
+        m_listener->setTrustedProxies(akashi::parseTrustedProxies(m_server_settings->trusted_proxies(), &l_invalid_proxies), m_server_settings->proxy_header().trimmed().toLatin1());
+        connect(m_listener, &akashi::Listener::proxyHeaderUnsure, this, [] {
+            qCWarning(akashiServer) << "Your proxy sends x-real-ip but not x-forwarded-for, so a client could make up its address. Set proxy_header to x-real-ip in config.json and restart.";
+        });
         m_listener->setMaxTextSize(MAX_TEXT_BYTES);
         for (const QString &l_proxy : std::as_const(l_invalid_proxies)) {
             qCWarning(akashiServer) << "Ignoring invalid trusted proxy entry:" << l_proxy;
