@@ -1,6 +1,7 @@
 #pragma once
 
 #include "akashi_core_export.h"
+#include "core/client_versions.h"
 #include "settings/settings.h"
 
 #include <QTime>
@@ -37,7 +38,7 @@ class AKASHI_CORE_EXPORT ServerSettings : public akashi::Settings
     akashi::Setting<QString> server_nickname{this, "Options/server_nickname", "", "The name used in messages sent by the server. Falls back to the server name."};
     akashi::Setting<QString> server_description{this, "Options/server_description", "This is a placeholder server description. Tell the world of AO who you are here!", "The server description shown on the master server."};
     akashi::Setting<QString> motd{this, "Options/motd", "MOTD is not set.", "The message of the day sent to joining users."};
-    akashi::Setting<bool> webao_enable{this, "Options/webao_enable", true, "Whether WebAO connections are accepted."};
+    akashi::Setting<QVariantList> client_versions{this, "Options/client_versions", {}, "Which clients may join. An empty list accepts every client, otherwise only those in it may join. Each entry has client, the name of the client like AO2 or webAO, and can have minimum, the oldest version that may join, in quotes. message is what the player reads when they are refused, and {software}, {version}, {minimum} and {clients}, the ones that may join, are filled in. allowed set to false refuses a client too, but with its own message. An entry for the client * holds the message for all clients without an entry; with allowed set to true it lets them join instead.", akashi::areClientVersions};
     akashi::Setting<QString> auth{this, "Options/auth", "simple", "The authentication system: simple (one shared modpass), advanced (user accounts), or the id of a plugin-provided system. Chosen at launch; changes take effect on restart."};
     akashi::Setting<QString> modpass{this, "Options/modpass", "changeme", "The moderator password used with simple authorization."};
     akashi::Setting<int> logbuffer{this, "Options/logbuffer", 500, "The number of log messages an area stores.", akashi::atLeast(0)};

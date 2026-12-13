@@ -60,7 +60,10 @@ class AKASHI_CORE_EXPORT PacketContext
 
     // Handshake steps, in the order a client performs them.
     virtual void setHwid(const QString &f_hwid) = 0;
-    virtual void identify() = 0;
+    virtual void identify(const QString &f_software, const QString &f_version) = 0;
+    // Why a client with this program may not join, for the player to read.
+    // f_software is empty when it did not say. Nothing when it may.
+    virtual std::optional<QString> refuseClient(const QString &f_software, const QString &f_version) const = 0;
     virtual void markJoined() = 0;
     virtual void finishJoin() = 0;
 
@@ -145,7 +148,6 @@ class AKASHI_CORE_EXPORT PacketContext
     // Configuration values proto handlers need.
     virtual QString serverNickname() const = 0;
     virtual int maxMessageLength() const = 0;
-    virtual bool webaoEnabled() const = 0;
     virtual int maxPlayerCount() const = 0;
     virtual QString serverDescription() const = 0;
     virtual QUrl assetUrl() const = 0;

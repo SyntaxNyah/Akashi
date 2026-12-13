@@ -13,6 +13,8 @@
         "afk_timeout": 300,
         "asset_url": "http://attorneyoffline.de/base/",
         "auth": "simple",
+        "client_versions": [
+        ],
         "global_message_floodguard": 0,
         "logbuffer": 500,
         "logging": "modcall",
@@ -29,8 +31,7 @@
         "secure_port": -1,
         "server_description": "This is a placeholder server description. Tell the world of AO who you are here!",
         "server_name": "An Unnamed Server",
-        "server_nickname": "",
-        "webao_enable": true
+        "server_nickname": ""
     },
     "Password": {
         "pass_can_contain_username": false,

@@ -63,13 +63,13 @@ class IdentifyHandler : public PacketHandler
             return;
         }
 
-        if (!f_context.webaoEnabled() && l_identify->name == "webAO") {
-            f_context.sendPacket(ao2::DisconnectToClient{.reason = "WebAO is disabled on this server."}.write());
+        // Before the version is checked, so an old one gets the right message.
+        if (const auto l_refusal = f_context.refuseClient(l_identify->name, l_identify->version)) {
+            f_context.sendPacket(ao2::DisconnectToClient{.reason = *l_refusal}.write());
             f_context.closeConnection();
             return;
         }
 
-        // The version itself decides nothing; a client only has to send one.
         static const QRegularExpression l_version("\\b\\d+\\.\\d+\\.\\d+\\b");
         if (!l_version.match(l_identify->version).hasMatch()) {
             f_context.sendPacket(ao2::DisconnectToClient{.reason = "A protocol error has been encountered. Packet : ID\nVersion not recognised."}.write());
@@ -77,7 +77,7 @@ class IdentifyHandler : public PacketHandler
             return;
         }
 
-        f_context.identify();
+        f_context.identify(l_identify->name, l_identify->version);
 
         f_context.sendPacket(ao2::PlayerCountToClient{.players = f_context.playerCount(), .max_players = f_context.maxPlayerCount(), .description = f_context.serverDescription()}.write());
 
@@ -143,6 +143,13 @@ class JoinHandler : public PacketHandler
         }
 
         if (f_context.isJoined()) {
+            return;
+        }
+
+        // Leaving out the version is no way around the minimum.
+        if (const auto l_refusal = f_context.isIdentified() ? std::nullopt : f_context.refuseClient({}, {})) {
+            f_context.sendPacket(ao2::DisconnectToClient{.reason = *l_refusal}.write());
+            f_context.closeConnection();
             return;
         }
 

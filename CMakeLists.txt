@@ -135,7 +135,9 @@ set(AKASHI_SOURCES
   src/core/permission_registry.cpp
   src/core/include/core/permission_registry.h
   src/core/auth_throttle.cpp
+  src/core/client_versions.cpp
   src/core/auth_throttle.h
+  src/core/client_versions.h
   src/core/authenticator_registry.cpp
   src/core/include/core/authenticator_registry.h
   src/core/core_authenticators.cpp

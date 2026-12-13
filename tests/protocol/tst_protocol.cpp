@@ -21,6 +21,9 @@
 // Set AKASHI_RECORD_PACKETS=1 to print received packets when the recordings need updating.
 
 #include <QDirIterator>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QSettings>
 #include <QTcpServer>
@@ -198,6 +201,7 @@ class ProtocolTest : public QObject
     void liftingASanctionHoldsFromEveryAddress();
     void commandsDoNotClaimWhatTheyDidNotDo();
     void whoLeftIsBannedOnEveryRoute();
+    void oldClientsAreRefused();
     void everyWayToNameSomebodyWorks();
     void comingBackTakesTheOldPlace();
     void shuttingDownTellsThePlayers();
@@ -1522,6 +1526,62 @@ void ProtocolTest::everyWayToNameSomebodyWorks()
     const QString l_ban = answerTo(mod, QStringLiteral("/ban %1 1d known").arg(l_hwid));
     QVERIFY2(l_ban.contains(QStringLiteral("Banned the hardware ID ") + l_hwid), qPrintable(l_ban));
     QVERIFY(answerTo(mod, QStringLiteral("/ban Phoenix 1d known")).contains(QStringLiteral("is nobody")));
+}
+
+void ProtocolTest::oldClientsAreRefused()
+{
+    TestClient mod;
+    joinServer(mod);
+    // Only moderators see what somebody plays with.
+    QVERIFY(!answerTo(mod, QStringLiteral("/getarea")).contains(QStringLiteral("AO2 2.10.0")));
+    loginAsModerator(mod);
+    const QString l_area = answerTo(mod, QStringLiteral("/getarea"));
+    QVERIFY2(l_area.contains(QRegularExpression(QStringLiteral("[(][0-9a-f]{8}, AO2 2[.]10[.]0[)]"))), qPrintable(l_area));
+
+    const auto l_join = [&](const QStringList &f_packets) {
+        TestClient l_client;
+        l_client.hardware_id = QStringLiteral("SOMEBODY");
+        QString l_heard;
+        if (!l_client.connectTo(m_port)) {
+            return l_heard;
+        }
+        l_client.send(QStringLiteral("HI#SOMEBODY#%"));
+        for (const QString &l_packet : f_packets) {
+            l_client.send(l_packet);
+        }
+        l_client.waitForIdle();
+        while (l_client.pendingCount() > 0) {
+            l_heard += l_client.takeNext();
+        }
+        return l_heard;
+    };
+    QVERIFY(l_join({QStringLiteral("ID#AO2#2.9.1#%")}).contains(QStringLiteral("PN#")));
+
+    const QString l_path = m_workdir->path() + QStringLiteral("/config/config.json");
+    QFile l_file(l_path);
+    QVERIFY(l_file.open(QIODevice::ReadOnly));
+    QJsonObject l_config = QJsonDocument::fromJson(l_file.readAll()).object();
+    l_file.close();
+    QJsonObject l_options = l_config.value(QStringLiteral("Options")).toObject();
+    const QString l_text = QStringLiteral("{software} {version} is old, get {minimum}");
+    l_options.insert(QStringLiteral("client_versions"), QJsonArray{
+                                                            QJsonObject{{QStringLiteral("client"), QStringLiteral("AO2")}, {QStringLiteral("minimum"), QStringLiteral("2.10")}, {QStringLiteral("message"), l_text}},
+                                                            QJsonObject{{QStringLiteral("client"), QStringLiteral("webAO")}, {QStringLiteral("allowed"), false}, {QStringLiteral("message"), QStringLiteral("No browsers.")}}});
+    l_config.insert(QStringLiteral("Options"), l_options);
+    QVERIFY(l_file.open(QIODevice::WriteOnly));
+    l_file.write(QJsonDocument(l_config).toJson());
+    l_file.close();
+    answerTo(mod, QStringLiteral("/reload"));
+
+    const QString l_old = l_join({QStringLiteral("ID#AO2#2.9.1#%")});
+    QVERIFY2(l_old.contains(QStringLiteral("BD#AO2 2.9.1 is old, get 2.10#%")) && !l_old.contains(QStringLiteral("PN#")), qPrintable(l_old));
+    QVERIFY(l_join({QStringLiteral("ID#AO2#2.10.0#%")}).contains(QStringLiteral("PN#")));
+    QVERIFY(l_join({QStringLiteral("ID#webAO#2.12.0#%")}).contains(QStringLiteral("BD#No browsers.#%")));
+    const QString l_other = l_join({QStringLiteral("ID#Other#9.0.0#%")});
+    QVERIFY2(l_other.contains(QStringLiteral("These clients can: AO2.")) && !l_other.contains(QStringLiteral("PN#")), qPrintable(l_other));
+    // Nor without saying it.
+    const QString l_silent = l_join({QStringLiteral("RD##%")});
+    QVERIFY2(l_silent.contains(QStringLiteral("BD#An unknown client cannot")) && !l_silent.contains(QStringLiteral("DONE")), qPrintable(l_silent));
 }
 
 void ProtocolTest::whoLeftIsBannedOnEveryRoute()

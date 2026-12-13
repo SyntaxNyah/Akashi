@@ -25,6 +25,10 @@ std::optional<QVariant> convertValue(const QVariant &f_value, int f_type_id)
     case QMetaType::Double:
         l_result = f_value.toDouble(&l_fits);
         break;
+    case QMetaType::QVariantList:
+        l_fits = f_value.typeId() == QMetaType::QVariantList || f_value.typeId() == QMetaType::QStringList;
+        l_result = f_value.toList();
+        break;
     case QMetaType::QStringList:
         l_result = f_value.toStringList();
         break;

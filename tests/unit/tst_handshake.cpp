@@ -1,8 +1,14 @@
 // AI-generated: written by Claude.
+#include "core/client_versions.h"
+#include "core/server_settings.h"
 #include "packets/handshake.h"
 #include "packets/packet_registry.h"
 #include "testtools/fake_packet_context.h"
 
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QTemporaryDir>
 #include <QTest>
 
 namespace tests {
@@ -22,7 +28,9 @@ class tst_Handshake : public QObject
     void helloTurnsAwayBannedHardware();
     void identifyAcceptsAo2AndDescribesServer();
     void identifyRefusesDoubleAndUnparseableVersions();
-    void identifyRefusesWebaoWhenDisabled();
+    void refusedClientsReadTheMessage();
+    void clientVersions();
+    void webaoEnableIsReplaced();
     void resourceCountsMatchTheLists();
     void characterAndMusicListsAreSent();
     void joinRunsJoinRulesBeforeDone();
@@ -138,22 +146,95 @@ void tst_Handshake::identifyRefusesDoubleAndUnparseableVersions()
     QCOMPARE(l_garbage.sent.at(0).field(0), QString("A protocol error has been encountered. Packet : ID\nVersion not recognised."));
 }
 
-void tst_Handshake::identifyRefusesWebaoWhenDisabled()
+void tst_Handshake::refusedClientsReadTheMessage()
 {
-    FakeContext l_webao;
-    l_webao.webao_enabled = false;
-    run(Packet("ID", {"webAO", "2.10.1"}), l_webao);
-    QVERIFY(l_webao.closed);
-    QVERIFY(!l_webao.identified);
-    QCOMPARE(l_webao.sent.at(0).header(), QString("BD"));
-    QCOMPARE(l_webao.sent.at(0).field(0), QString("WebAO is disabled on this server."));
+    FakeContext l_old;
+    l_old.refusal = "Please update.";
+    run(Packet("ID", {"AO2", "2.1.0"}), l_old);
+    QVERIFY(l_old.closed && !l_old.identified);
+    QCOMPARE(l_old.sent, QList<Packet>{Packet("BD", {"Please update."})});
 
-    // The switch only turns away the webAO arch; desktop clients pass.
-    FakeContext l_desktop;
-    l_desktop.webao_enabled = false;
-    run(Packet("ID", {"AO2", "2.10.1"}), l_desktop);
-    QVERIFY(!l_desktop.closed);
-    QVERIFY(l_desktop.identified);
+    // Also with a version that makes no sense otherwise.
+    FakeContext l_strange;
+    l_strange.refusal = "Please update.";
+    run(Packet("ID", {"AO2", "old"}), l_strange);
+    QCOMPARE(l_strange.sent, QList<Packet>{Packet("BD", {"Please update."})});
+}
+
+void tst_Handshake::clientVersions()
+{
+    using akashi::refuseClient;
+    const auto l_read = [](const char *f_json, QString &f_error) {
+        return akashi::readClientVersions(QJsonDocument::fromJson(f_json).array().toVariantList(), f_error);
+    };
+    QString l_error;
+    QVERIFY(l_read("[]", l_error)->isEmpty());
+    for (const char *l_wrong : {R"(["AO2 2.10"])", R"([{"minimum": "2.10"}])", R"([{"client": "AO2", "allowed": false}])", R"([{"client": "*", "message": "No."}])", R"([{"client": "AO2", "minimum": 2.10}])", R"([{"client": "AO2", "minimum": "new"}])",
+                                R"([{"client": "AO2", "minimun": "2.10"}])", R"([{"client": "AO2", "allowed": "no"}])", R"([{"client": "AO2", "minimum": "2.1"}, {"client": "ao2", "minimum": "2.2"}])"}) {
+        l_error.clear();
+        QVERIFY2(!l_read(l_wrong, l_error) && l_error.contains("client_versions"), l_wrong);
+    }
+
+    const auto l_rules = l_read(R"([{"client": "AO2", "minimum": "2.10", "message": "{software} {version} < {minimum}"},
+                                    {"client": "webAO", "allowed": false, "message": "No browsers."},
+                                    {"client": "Attorney Online", "minimum": "3.0.1"},
+                                    {"client": "Any"}])",
+                                l_error);
+    QVERIFY2(l_rules, qPrintable(l_error));
+    QCOMPARE(refuseClient(*l_rules, "AO2", "2.9.9"), QString("AO2 2.9.9 < 2.10"));
+    QCOMPARE(refuseClient(*l_rules, "ao2", "2.10.0"), std::nullopt);
+    QCOMPARE(refuseClient(*l_rules, "AO2", "2.10.1-beta"), std::nullopt);
+    QCOMPARE(refuseClient(*l_rules, "AO2", "10.0.0"), std::nullopt);
+    QCOMPARE(refuseClient(*l_rules, "AO2", "{software} 1.0.0"), QString("AO2 {software} 1.0.0 < 2.10"));
+    QCOMPARE(refuseClient(*l_rules, "webAO", "99.0.0"), QString("No browsers."));
+    QVERIFY(refuseClient(*l_rules, "Attorney Online", "3.0.0")->contains("3.0.1 or newer"));
+    QCOMPARE(refuseClient(*l_rules, "Any", "new"), std::nullopt);
+    QCOMPARE(refuseClient(*l_rules, "Other", "9.0.0"), QString("Other cannot be used on this server. These clients can: AO2, Attorney Online, Any."));
+    QVERIFY(refuseClient(*l_rules, "", "")->startsWith("An unknown client cannot"));
+    QCOMPARE(refuseClient({}, "", ""), std::nullopt);
+
+    // The message for everybody else.
+    const auto l_message = l_read(R"([{"client": "AO2"}, {"client": "*", "message": "Not with {software}, sorry. Try {clients}."}])", l_error);
+    QVERIFY2(l_message, qPrintable(l_error));
+    QCOMPARE(refuseClient(*l_message, "Other", "1.0.0"), QString("Not with Other, sorry. Try AO2."));
+    QCOMPARE(refuseClient(*l_message, "", ""), QString("Not with An unknown client, sorry. Try AO2."));
+    QCOMPARE(refuseClient(*l_message, "AO2", "1.0.0"), std::nullopt);
+    const auto l_open = l_read(R"([{"client": "webAO", "allowed": false}, {"client": "*", "allowed": true}])", l_error);
+    QVERIFY2(l_open, qPrintable(l_error));
+    QVERIFY(refuseClient(*l_open, "webAO", "1.0.0"));
+    QCOMPARE(refuseClient(*l_open, "Other", "1.0.0"), std::nullopt);
+    QCOMPARE(refuseClient(*l_open, "", ""), std::nullopt);
+}
+
+void tst_Handshake::webaoEnableIsReplaced()
+{
+    // What is in the file, and which clients may join after it.
+    const QList<std::pair<QByteArray, QStringList>> l_files{
+        {R"({"Options": {"webao_enable": true}})", {"AO2", "webAO", "Other"}},
+        {R"({"Options": {"webao_enable": false}})", {"AO2", "Other"}},
+        {R"({"Options": {"webao_enable": false, "client_versions": [{"client": "Other"}]}})", {"Other"}},
+        {R"({"Options": {"webao_enable": false, "client_versions": [{"client": "webao", "minimum": "2.5"}]}})", {"webAO"}}};
+    for (const auto &[l_text, l_allowed] : l_files) {
+        QTemporaryDir l_dir;
+        QFile l_file(l_dir.filePath("config.json"));
+        QVERIFY(l_file.open(QIODevice::WriteOnly));
+        l_file.write(l_text);
+        l_file.close();
+        // The second time from the changed file.
+        for (int i = 0; i < 2; ++i) {
+            akashi::ConfigStore l_store(l_dir.path());
+            ServerSettings l_settings(&l_store);
+            QVERIFY(l_settings.declare());
+            akashi::convertWebaoEnable(l_store);
+            QVERIFY(!l_store.settings("config")->contains("Options/webao_enable"));
+            QString l_error;
+            const auto l_rules = akashi::readClientVersions(l_settings.client_versions(), l_error);
+            QVERIFY2(l_rules, qPrintable(l_error));
+            for (const QString &l_client : {"AO2", "webAO", "Other"}) {
+                QCOMPARE(!akashi::refuseClient(*l_rules, l_client, "2.5.0"), l_allowed.contains(l_client));
+            }
+        }
+    }
 }
 
 void tst_Handshake::resourceCountsMatchTheLists()

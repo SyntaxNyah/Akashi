@@ -52,7 +52,7 @@ static QStringList buildAreaList(CommandContext &f_context, int f_area_index)
                 l_char_entry.insert(0, "[CM] ");
             }
             if (f_context.canPerform(akashi::permission::see_ipids)) {
-                l_char_entry += " (" + l_identity->session()->ipid() + "): " + l_identity->oocName();
+                l_char_entry += " (" + l_identity->session()->ipid() + ", " + (l_identity->session()->software().isEmpty() ? QString("unknown client") : l_identity->session()->software()) + "): " + l_identity->oocName();
             }
             l_entries.append(l_char_entry);
         }

@@ -18,6 +18,7 @@
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
+#include "core/client_versions.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
 #include "core/log_service.h"
@@ -411,8 +412,18 @@ void ClientSession::setHwid(const QString &f_hwid)
     }
 }
 
-void ClientSession::identify()
+std::optional<QString> ClientSession::refuseClient(const QString &f_software, const QString &f_version) const
 {
+    // The setting is checked when it is read, so it always makes sense.
+    QString l_error;
+    return akashi::refuseClient(readClientVersions(m_parts.settings->client_versions(), l_error).value_or(QList<ClientVersionRule>()), f_software, f_version);
+}
+
+void ClientSession::identify(const QString &f_software, const QString &f_version)
+{
+    // Clients can write anything here, and moderators get to see it.
+    static const int s_longest = 24;
+    m_software = f_software.simplified().left(s_longest) + QLatin1Char(' ') + f_version.simplified().left(s_longest);
     advanceStage(SessionStage::Identified);
 }
 
@@ -457,7 +468,6 @@ std::optional<akashi::BanRecord> ClientSession::hardwareBan() const
 
 QString ClientSession::serverNickname() const { return m_parts.settings->nickname(); }
 int ClientSession::maxMessageLength() const { return m_parts.settings->maximum_characters(); }
-bool ClientSession::webaoEnabled() const { return m_parts.settings->webao_enable(); }
 int ClientSession::maxPlayerCount() const { return m_parts.settings->max_players(); }
 QString ClientSession::serverDescription() const { return m_parts.settings->server_description(); }
 QUrl ClientSession::assetUrl() const { return m_parts.settings->assetUrl(); }

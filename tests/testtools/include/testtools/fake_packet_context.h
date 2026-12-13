@@ -72,8 +72,16 @@ class FakeContext : public akashi::PacketContext
         calls.append("setHwid");
     }
 
-    void identify() override
+    QString software;
+    QString refusal; // empty accepts every client
+    std::optional<QString> refuseClient(const QString &, const QString &) const override
     {
+        return refusal.isEmpty() ? std::nullopt : std::optional(refusal);
+    }
+
+    void identify(const QString &f_software, const QString &f_version) override
+    {
+        software = f_software + " " + f_version;
         identified = true;
         calls.append("identify");
     }
@@ -289,14 +297,12 @@ class FakeContext : public akashi::PacketContext
 
     QString server_nickname = "Server";
     int max_message_length = 256;
-    bool webao_enabled = true;
     int max_player_count = 100;
     QString server_description = "A test server.";
     QUrl asset_url = QUrl("http://attorneyoffline.de/base/");
     QString server_motd = "MOTD is not set.";
     QString serverNickname() const override { return server_nickname; }
     int maxMessageLength() const override { return max_message_length; }
-    bool webaoEnabled() const override { return webao_enabled; }
     int maxPlayerCount() const override { return max_player_count; }
     QString serverDescription() const override { return server_description; }
     QUrl assetUrl() const override { return asset_url; }

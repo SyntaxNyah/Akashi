@@ -102,7 +102,7 @@ void tst_SessionStage::identifyAdvancesToIdentified()
 {
     akashi::ClientSession l_session({}, new FakeConnection(true), 1);
 
-    l_session.identify();
+    l_session.identify("AO2", "2.10.0");
     QCOMPARE(l_session.stage(), SessionStage::Identified);
     QVERIFY(l_session.isIdentified());
     QVERIFY(!l_session.isJoined());
@@ -111,7 +111,7 @@ void tst_SessionStage::identifyAdvancesToIdentified()
 void tst_SessionStage::markJoinedAdvancesToJoined()
 {
     akashi::ClientSession l_session({}, new FakeConnection(true), 1);
-    l_session.identify();
+    l_session.identify("AO2", "2.10.0");
 
     l_session.markJoined();
     QCOMPARE(l_session.stage(), SessionStage::Joined);
@@ -131,12 +131,12 @@ void tst_SessionStage::doubleMarkJoinedIsANoOp()
 void tst_SessionStage::identifyAfterJoinedKeepsTheStage()
 {
     akashi::ClientSession l_session({}, new FakeConnection(true), 1);
-    l_session.identify();
+    l_session.identify("AO2", "2.10.0");
     l_session.markJoined();
 
     // A second ID packet after the join must not drag the session back
     // to Identified.
-    l_session.identify();
+    l_session.identify("AO2", "2.10.0");
 
     QCOMPARE(l_session.stage(), SessionStage::Joined);
     QVERIFY(l_session.isJoined());

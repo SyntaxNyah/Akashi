@@ -189,14 +189,17 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QString hwid() const override;
     bool isIdentified() const override;
     void setHwid(const QString &f_hwid) override;
-    void identify() override;
+    void identify(const QString &f_software, const QString &f_version) override;
+    std::optional<QString> refuseClient(const QString &f_software, const QString &f_version) const override;
+    // The program of the client and its version, like "AO2 2.10.0", as it says
+    // itself. Empty before the client said it.
+    QString software() const { return m_software; }
     void markJoined() override;
     void finishJoin() override;
     void logConnectionAttempt() override;
     std::optional<BanRecord> hardwareBan() const override;
     QString serverNickname() const override;
     int maxMessageLength() const override;
-    bool webaoEnabled() const override;
     int maxPlayerCount() const override;
     QString serverDescription() const override;
     QUrl assetUrl() const override;
@@ -303,6 +306,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
   private:
     // Where the connection stands in its lifecycle; advanceStage moves it.
     SessionStage m_stage = SessionStage::Connected;
+    QString m_software;
 
     // Tells the player why something was not done, or the answer.
     void tellOutcome(const Outcome &f_outcome);

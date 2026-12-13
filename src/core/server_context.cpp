@@ -194,6 +194,9 @@ ExitCode ServerContext::start()
 
     auto l_server_settings = new ServerSettings(m_config_store);
     const bool l_valid = l_server_settings->declare();
+    if (l_valid) {
+        akashi::convertWebaoEnable(*m_config_store);
+    }
 
     // The roles file lives at permissions.json now; a leftover acl_roles
     // file (INI or JSON) migrates itself once and stays behind as a backup.
