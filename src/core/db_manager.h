@@ -1,6 +1,6 @@
 #pragma once
 
-#define DB_VERSION 5
+#define DB_VERSION 6
 
 #include "akashi_core_export.h"
 #include "shared/crypto_helper.h"
@@ -56,6 +56,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
         long long duration; //!< The duration of the ban, in seconds.
         int id;             //!< The unique ID of the ban.
         QString moderator;  //!< The moderator who issued the ban.
+        QString full_ipid;  //!< The whole IPID, empty when nobody knows it.
 
         static constexpr long long PERMANENT = -2; //!< The duration of a ban without an end.
 
@@ -83,6 +84,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
         qint64 expires;    //!< When the sanction lifts, in epoch seconds; -1 holds until lifted by hand.
         QString hwid;      //!< The sanctioned user's HWID, so a new IP does not shake the sanction off. May be empty.
         QString data;      //!< Sanction-specific payload, for example the charcurse character list.
+        QString full_ipid; //!< The whole IPID, empty when nobody knows it.
     };
 
     /**
@@ -146,20 +148,13 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      */
     std::pair<bool, BanInfo> isHDIDBanned(QString hdid);
 
-    /**
-     * @brief Gets the ID number of a given ban.
-     *
-     * @param ip The IP address whose associated ban's ID we need.
-     *
-     * @return The ID of the ban if the IP address is actually banned,
-     * or `-1` if the IP address is not actually banned.
-     */
-    int banId(QHostAddress ip);
-
-    /**
-     * @overload
-     */
-    int banId(QString hdid);
+    // The IPID of the person at this address, made from addressOwner(), so it is
+    // the same through a tunnel. The database keeps all of it, but people only
+    // see and type the end. It is made with a random key in the database:
+    // without that nobody can try which address an IPID belongs to.
+    QString fullIpidOf(const QHostAddress &f_address) const;
+    static QString shortIpid(const QString &f_ipid) { return f_ipid.right(IPID_LENGTH); }
+    static constexpr int IPID_LENGTH = 8;
 
     /**
      * @brief Gets the last five bans made on the server.
@@ -302,7 +297,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      * @param f_value The value to match against that column.
      * @param f_what The lowercase label for the fail-closed warning (ipid/hdid).
      */
-    std::pair<bool, BanInfo> queryBan(const QString &f_column, const QString &f_value, const char *f_what);
+    std::pair<bool, BanInfo> queryBan(const QString &f_condition, const QStringList &f_values, const char *f_what);
 
     /**
      * @brief The stand-in ban returned when a ban lookup itself fails, so the
@@ -321,6 +316,14 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
     int db_version;
 
     bool m_ready = true;
+
+    QByteArray m_ipid_key;
+    // Reads the key. When there is none this makes one, and gives every ban
+    // with a stored address its new IPID.
+    bool loadIpidKey();
+    bool convertBans(QSqlDatabase &f_db) const;
+    // Copies the database before it changes for good.
+    bool copyBeforeUpdate() const;
 
     /**
      * @brief checkVersion Checks the current server DB version.

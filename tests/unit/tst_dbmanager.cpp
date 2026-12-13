@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QTemporaryDir>
 #include <QTest>
 
 namespace tests {
@@ -25,6 +26,10 @@ class tst_DbManager : public QObject
     void oldSanctionTablesGainTheNewColumns();
     void changesSayWhetherAnythingChanged();
     void aFailedUpdateStopsThere();
+    void oldBansGetTheNewIpids();
+    void aNewerDatabaseIsLeftAlone();
+    void ipidsAreTheSameOnEveryRoute();
+    void theWholeIpidDecides();
 };
 
 void tst_DbManager::olderActiveBanStillCounts()
@@ -286,6 +291,151 @@ void tst_DbManager::aFailedUpdateStopsThere()
     QVERIFY(!l_manager.isReady());
     // The steps that worked stay, so the next start goes on from there.
     QCOMPARE(akashi::DatabaseService::schemaVersion(l_database), 2);
+}
+
+// A database file as version 5 left it.
+static QSqlDatabase oldDatabase(const QString &f_path, const QString &f_name)
+{
+    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", f_name);
+    l_database.setDatabaseName(f_path);
+    l_database.open();
+    QSqlQuery l_query(l_database);
+    l_query.exec("CREATE TABLE bans ('ID' INTEGER, 'IPID' TEXT, 'HDID' TEXT, 'IP' TEXT, 'TIME' INTEGER, 'REASON' TEXT, 'DURATION' INTEGER, 'MODERATOR' TEXT, PRIMARY KEY('ID' AUTOINCREMENT))");
+    l_query.exec("CREATE TABLE sanctions ('ID' INTEGER, 'IPID' TEXT NOT NULL, 'SANCTION' TEXT NOT NULL, 'MODERATOR' TEXT, 'ISSUED' INTEGER, 'EXPIRES' INTEGER NOT NULL, 'HWID' TEXT NOT NULL DEFAULT '', 'DATA' TEXT NOT NULL DEFAULT '', PRIMARY KEY('ID' AUTOINCREMENT), UNIQUE('IPID', 'SANCTION'))");
+    l_query.exec("PRAGMA user_version = 5");
+    return l_database;
+}
+
+void tst_DbManager::oldBansGetTheNewIpids()
+{
+    QTemporaryDir l_dir;
+    QSqlDatabase l_database = oldDatabase(l_dir.filePath("akashi.db"), "test_db_old_bans");
+    QSqlQuery l_query(l_database);
+    const auto l_ban = [&](const QString &f_ipid, const QString &f_hwid, const QString &f_address) {
+        l_query.prepare("INSERT INTO bans(IPID, HDID, IP, TIME, REASON, DURATION, MODERATOR) VALUES(?, ?, ?, 1000, 'spam', -2, 'mod')");
+        l_query.addBindValue(f_ipid);
+        l_query.addBindValue(f_hwid);
+        l_query.addBindValue(f_address);
+        QVERIFY(l_query.exec());
+    };
+    l_ban("a4885e0c", "one", "203.0.113.7");
+    l_ban("eccfecc6", "two", "::ffff:203.0.113.7"); // the same person through another door
+    l_ban("a4885e0c", "", "");                      // banned after they left
+    l_ban("11111111", "", "");                      // nobody knows the address
+    l_ban("22222222", "three", "");
+    QVERIFY(l_query.exec("INSERT INTO sanctions(IPID, SANCTION, EXPIRES, HWID) VALUES('a4885e0c', 'muted', -1, 'one')"));
+
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("stop nobody any more: 4 "));
+    DbManager l_manager(l_database);
+    QVERIFY(l_manager.isReady());
+    const QString l_ipid = l_manager.fullIpidOf(QHostAddress("203.0.113.7"));
+    // Also the one that was given after they left, by the end of the IPID.
+    QCOMPARE(l_manager.banInfo("ipid", l_ipid).size(), 3);
+    const QString l_short = DbManager::shortIpid(l_ipid);
+    QCOMPARE(l_manager.banInfo("ipid", l_short).size(), 3);
+    QCOMPARE(l_manager.banInfo("ipid", l_short).first().ipid, l_short);
+    QVERIFY(l_manager.banInfo("ipid", "a4885e0c").isEmpty());
+    // However they come now, they are the same person.
+    for (const QString &l_address : {"::ffff:203.0.113.7", "2002:cb00:7107::5", "64:ff9b::203.0.113.7"}) {
+        QVERIFY(l_manager.isIPBanned(l_manager.fullIpidOf(QHostAddress(l_address))).first);
+    }
+    QVERIFY(!l_manager.isIPBanned(l_manager.fullIpidOf(QHostAddress("203.0.113.8"))).first);
+    QCOMPARE(l_manager.banInfo("ipid", "11111111").size(), 1);
+    QVERIFY(l_manager.isHDIDBanned("three").first);
+    // Punishments follow the computer.
+    QCOMPARE(l_manager.sanctionsForIdentity(l_ipid, "new", 2000).size(), 0);
+    QCOMPARE(l_manager.sanctionsForIdentity("ffffffffffffffffffffffffffffffff", "one", 2000).size(), 1);
+    QCOMPARE(l_manager.sanctionsForIdentity("ffffffffffffffffffffffffffffffff", "new", 2000).size(), 0);
+
+    // The copy is as it was before.
+    QSqlDatabase l_copy = QSqlDatabase::addDatabase("QSQLITE", "test_db_copy");
+    l_copy.setDatabaseName(l_dir.filePath("backups/before-version-6-akashi.db"));
+    QVERIFY(QFile::exists(l_copy.databaseName()));
+    QVERIFY(l_copy.open());
+    QCOMPARE(akashi::DatabaseService::schemaVersion(l_copy), 5);
+    QSqlQuery l_old("SELECT COUNT(*) FROM bans WHERE IPID = 'a4885e0c'", l_copy);
+    QVERIFY(l_old.first());
+    QCOMPARE(l_old.value(0).toInt(), 2);
+    l_old.clear();
+    l_copy.close();
+}
+
+void tst_DbManager::aNewerDatabaseIsLeftAlone()
+{
+    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_newer");
+    l_database.setDatabaseName(":memory:");
+    QVERIFY(l_database.open());
+    QVERIFY(QSqlQuery(l_database).exec("PRAGMA user_version = 99"));
+    QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("used by a newer one"));
+    DbManager l_manager(l_database);
+    QVERIFY(!l_manager.isReady());
+    QVERIFY(l_database.tables().isEmpty());
+}
+
+void tst_DbManager::ipidsAreTheSameOnEveryRoute()
+{
+    QTemporaryDir l_dir;
+    const auto l_open = [&](const QString &f_file, const QString &f_name) {
+        QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", f_name);
+        l_database.setDatabaseName(l_dir.filePath(f_file));
+        l_database.open();
+        return l_database;
+    };
+    const QHostAddress l_address("203.0.113.7");
+    QString l_ipid;
+    {
+        DbManager l_manager(l_open("one.db", "test_db_key_1"));
+        QVERIFY(l_manager.isReady());
+        l_ipid = l_manager.fullIpidOf(l_address);
+        QCOMPARE(l_ipid.size(), 32);
+        for (const char *l_same : {"::ffff:203.0.113.7", "2002:cb00:7107::5", "64:ff9b::203.0.113.7", "2001:0:4136:e378:8000:63bf:34ff:8ef8"}) {
+            QCOMPARE(l_manager.fullIpidOf(QHostAddress(QString(l_same))), l_ipid);
+        }
+        DbManager::BanInfo l_ban{.ipid = DbManager::shortIpid(l_ipid), .ip = l_address, .hdid = "", .time = 1000, .reason = "", .duration = -2, .id = 0, .moderator = "", .full_ipid = l_ipid};
+        QVERIFY(l_manager.addBan(l_ban));
+    }
+    // Not the plain hash that anybody can make, the same after a restart, and
+    // another one on another server.
+    QVERIFY(!l_ipid.endsWith("a4885e0c"));
+    QCOMPARE(DbManager(l_open("one.db", "test_db_key_2")).fullIpidOf(l_address), l_ipid);
+    QVERIFY(DbManager(l_open("two.db", "test_db_key_3")).fullIpidOf(l_address) != l_ipid);
+
+    // With a new key the bans still hold.
+    QSqlDatabase l_database = l_open("one.db", "test_db_key_4");
+    QVERIFY(QSqlQuery(l_database).exec("DELETE FROM ipid_key"));
+    DbManager l_manager(l_database);
+    QVERIFY(l_manager.fullIpidOf(l_address) != l_ipid);
+    QVERIFY(l_manager.isIPBanned(l_manager.fullIpidOf(l_address)).first);
+}
+
+void tst_DbManager::theWholeIpidDecides()
+{
+    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_whole_ipid");
+    l_database.setDatabaseName(":memory:");
+    QVERIFY(l_database.open());
+    DbManager l_manager(l_database);
+    const QString l_banned = "68fecd3b63b272e813f600f1a4885e0c";
+    const QString l_stranger = "000000000000000000000000a4885e0c";
+    DbManager::BanInfo l_ban{.ipid = "a4885e0c", .ip = {}, .hdid = "", .time = 1000, .reason = "", .duration = -2, .id = 0, .moderator = "", .full_ipid = l_banned};
+    const int l_id = *l_manager.addBan(l_ban);
+    QVERIFY(l_manager.isIPBanned(l_banned).first);
+    QVERIFY(!l_manager.isIPBanned(l_stranger).first);
+    QCOMPARE(l_manager.banInfo("ipid", "a4885e0c").size(), 1);
+    QVERIFY(l_manager.invalidateBan(l_id));
+
+    // Only the end was typed, for somebody who is not here.
+    l_ban.full_ipid.clear();
+    QVERIFY(l_manager.addBan(l_ban));
+    QVERIFY(l_manager.isIPBanned(l_banned).first);
+
+    // A mute that was stored with the end is replaced, not doubled.
+    l_manager.upsertSanction({"a4885e0c", "muted", "mod", 1000, -1, "", "", ""});
+    l_manager.upsertSanction({"a4885e0c", "muted", "mod", 1000, 5000, "", "", l_banned});
+    QCOMPARE(l_manager.allSanctions().size(), 1);
+    QCOMPARE(l_manager.sanctionsFor(l_banned, 2000).size(), 1);
+    QCOMPARE(l_manager.sanctionsFor(l_stranger, 2000).size(), 0);
+    l_manager.removeSanction("a4885e0c", "muted");
+    QVERIFY(l_manager.allSanctions().isEmpty());
 }
 
 }

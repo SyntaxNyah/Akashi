@@ -263,21 +263,6 @@ void ClientSession::sendPacket(QString header)
     sendPacket(akashi::Packet(header));
 }
 
-void ClientSession::calculateIpid()
-{
-    // TODO: add support for longer ipids?
-    // This reduces the (fairly high) chance of
-    // birthday paradox issues arising. However,
-    // typing more than 8 characters might be a
-    // bit cumbersome.
-
-    QCryptographicHash hash(QCryptographicHash::Md5); // Don't need security, just hashing for uniqueness
-
-    hash.addData(remote_ip.toString().toUtf8());
-
-    session_ipid = hash.result().toHex().right(8); // Use the last 8 characters (4 bytes)
-}
-
 void ClientSession::sendServerMessage(const QString &message)
 {
     sendPacket(ao2::ChatToClient{.name = m_parts.settings->nickname(), .message = message, .from_server = true}.write());

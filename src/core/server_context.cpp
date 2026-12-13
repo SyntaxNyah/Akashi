@@ -1123,8 +1123,9 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
     akashi::ClientSession *client = new akashi::ClientSession(parts(), f_connection, user_id);
 
     bool is_at_multiclient_limit = false;
-    client->calculateIpid();
-    auto ban = db_manager->isIPBanned(client->ipid());
+    client->session_full_ipid = db_manager->fullIpidOf(client->remoteIp());
+    client->session_ipid = DbManager::shortIpid(client->fullIpid());
+    auto ban = db_manager->isIPBanned(client->fullIpid());
     bool is_banned = ban.first;
     // O(1) same-origin tally from the directory: the new client is not
     // filed yet, so +1 counts its own arrival. This replaces an O(N) scan

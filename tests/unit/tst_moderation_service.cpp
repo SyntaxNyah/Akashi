@@ -43,7 +43,8 @@ struct Rig
         connections.append(new akashi::FakeConnection(true));
         connections.last()->setPeerAddress(QHostAddress(f_ip));
         auto *l_client = new akashi::ClientSession({.players = &players, .moderation = service.get()}, connections.last(), l_id);
-        l_client->calculateIpid();
+        l_client->session_full_ipid = db->fullIpidOf(QHostAddress(f_ip));
+        l_client->session_ipid = DbManager::shortIpid(l_client->fullIpid());
         players.addSession(l_client);
         l_client->setHwid(f_hwid);
         return l_client;

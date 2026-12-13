@@ -74,7 +74,7 @@ struct Rig
             connections.last()->setPeerAddress(QHostAddress(QStringLiteral("10.0.0.%1").arg(connections.size())));
             const int l_id = players.takeId();
             auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
-            l_client->calculateIpid();
+            l_client->session_ipid = "ipid of " + l_client->remoteIp().toString();
             l_client->setName(l_name);
             l_client->setAreaId(l_id == 2 ? 1 : 0);
             l_client->active_identity->char_id = l_id;

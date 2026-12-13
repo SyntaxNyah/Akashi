@@ -136,7 +136,10 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const QString
 
     BanResult l_result;
     const QList<ClientSession *> l_targets = m_players.sessionsByIpid(f_ipid);
-    if (l_targets.isEmpty()) {
+    if (!l_targets.isEmpty()) {
+        l_ban.full_ipid = l_targets.first()->fullIpid();
+    }
+    else {
         const std::optional<int> l_id = m_db.addBan(l_ban);
         l_result.ban_id = l_id.value_or(-1);
         l_result.saved = l_id.has_value();
@@ -189,8 +192,9 @@ QList<ClientSession *> CoreModerationService::applySanction(const QString &f_ipi
     // An untimed sanction holds until lifted by hand: the row stores -1
     // and any older scheduled lift must not cut it short.
     const qint64 l_expires = f_until.has_value() ? f_until->toSecsSinceEpoch() : -1;
+    const QList<ClientSession *> l_online = m_players.sessionsByIpid(f_ipid);
     m_db.upsertSanction({f_ipid, f_sanction, f_moderator,
-                         QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data});
+                         QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data, l_online.isEmpty() ? QString() : l_online.first()->fullIpid()});
     if (f_until.has_value()) {
         scheduleSanctionLift(f_ipid, f_sanction, *f_until);
     }
@@ -266,7 +270,7 @@ void CoreModerationService::armStoredSanctions()
 
 void CoreModerationService::applyStoredSanctions(ClientSession *f_client)
 {
-    const QList<DbManager::SanctionInfo> l_active = m_db.sanctionsForIdentity(f_client->ipid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
+    const QList<DbManager::SanctionInfo> l_active = m_db.sanctionsForIdentity(f_client->fullIpid().isEmpty() ? f_client->ipid() : f_client->fullIpid(), f_client->hwid(), QDateTime::currentSecsSinceEpoch());
     for (const DbManager::SanctionInfo &l_sanction : l_active) {
         applySanctionToSession(f_client, l_sanction.sanction, l_sanction.data);
     }

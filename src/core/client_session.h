@@ -97,6 +97,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QHostAddress remote_ip;
     QString session_hwid;
     QString session_ipid;
+    QString session_full_ipid;
 
     // The server's packet pipeline.
 
@@ -145,13 +146,14 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     const int SPECTATOR_ID = -1;
 
     QString ipid() const;
+    // Only for storing and checking. People and plugins get ipid().
+    const QString &fullIpid() const { return session_full_ipid; }
     SessionStage stage() const;
 
     // Moves the lifecycle forward; a lower or equal stage is a no-op.
     void advanceStage(SessionStage f_stage);
     bool isJoined() const override;
     bool isAuthenticated() const override;
-    void calculateIpid();
     int sessionId() const override;
 
     // These are about the active identity.
