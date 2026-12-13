@@ -792,7 +792,8 @@ void ClientSession::recordModcall(const QString &f_reason)
                       .char_name = character() + " " + characterName(),
                       .ooc_name = name(),
                       .ipid = session_ipid,
-                      .client_id = QString::number(sessionId())});
+                      .client_id = QString::number(sessionId()),
+                      .message = f_reason});
     if (m_parts.settings->loggingMode() == QStringLiteral("modcall")) {
         m_parts.text_log->writeReport(QStringLiteral("modcall"), l_area_name, m_parts.log->recent(l_area_name));
     }

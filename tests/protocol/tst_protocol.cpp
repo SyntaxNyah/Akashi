@@ -1301,7 +1301,7 @@ void ProtocolTest::moderatorsAreCalledAndKick()
         QVERIFY(l_file.open(QIODevice::ReadOnly));
         l_report += QString::fromUtf8(l_file.readAll());
     }
-    QVERIFY2(l_report.contains(QStringLiteral("words before the call")) && l_report.contains(QStringLiteral("[MODCALL]")), qPrintable(l_report));
+    QVERIFY2(l_report.contains(QStringLiteral("words before the call")) && l_report.contains(QStringLiteral("[MODCALL]")) && l_report.contains(QStringLiteral(": They are rude")), qPrintable(l_report));
 
     // Both come from the same address, so both go.
     mod.send(QStringLiteral("MA#%1#0#Enough#%").arg(player.player_id));

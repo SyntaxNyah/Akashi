@@ -6,7 +6,7 @@
         "ic": "[{timestamp}][{char_name}][IC][{area}({ipid})][{client_id}]{message}",
         "kick": "[{timestamp}][{moderator}][KICK][{target_ipid}]: {message}",
         "login": "[{timestamp}][LOGIN][{success}][{ipid}][{char_name}({ooc_name})]",
-        "modcall": "[{timestamp}][{area}][MODCALL][{ipid}][{client_id}][{char_name}({ooc_name})]",
+        "modcall": "[{timestamp}][{area}][MODCALL][{ipid}][{client_id}][{char_name}({ooc_name})]: {message}",
         "music": "[{timestamp}][{char_name}][MUSIC][{ooc_name}({ipid})][{area}]{message}",
         "ooc": "[{timestamp}][{char_name}][OOC][{area}({ipid})][{client_id}]{message}"
     }

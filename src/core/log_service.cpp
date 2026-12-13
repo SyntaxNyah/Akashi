@@ -22,7 +22,7 @@ static const QHash<QString, QString> &defaultTemplates()
         {"cmd", QStringLiteral("[{timestamp}][{area}][CMD][{ipid}][{char_name}({ooc_name})]/{message} {args}")},
         {"kick", QStringLiteral("[{timestamp}][{moderator}][KICK][{target_ipid}]: {message}")},
         {"ban", QStringLiteral("[{timestamp}][{moderator}][BAN][{target_ipid}][{duration}]: {message}")},
-        {"modcall", QStringLiteral("[{timestamp}][{area}][MODCALL][{ipid}][{client_id}][{char_name}({ooc_name})]")},
+        {"modcall", QStringLiteral("[{timestamp}][{area}][MODCALL][{ipid}][{client_id}][{char_name}({ooc_name})]: {message}")},
         {"connect", QStringLiteral("[{timestamp}][CONNECT][{ipid}][{target_ipid}][{hwid}]")},
     };
     return s_templates;
@@ -231,7 +231,16 @@ QStringList LogService::removePlugin(const QString &f_plugin_id)
 
 void LogService::setTemplate(const QString &f_type, const QString &f_template, const QString &f_owner_id)
 {
-    const QString l_template = isPositionalTemplate(f_template) ? migratePositionalTemplate(f_type, f_template) : f_template;
+    QString l_template = isPositionalTemplate(f_template) ? migratePositionalTemplate(f_type, f_template) : f_template;
+    // Earlier samples, which nobody changed, are without the reason of a
+    // modcall.
+    static const QStringList s_without_reason = {
+        QStringLiteral("[{timestamp}][{area}][MODCALL][{ipid}][{client_id}][{char_name}({ooc_name})]"),
+        QStringLiteral("[{timestamp}][{area}][MODCALL][{ipid}][{char_name}({ooc_name})]"),
+    };
+    if (f_type == log_type::Modcall && s_without_reason.contains(l_template)) {
+        l_template += QStringLiteral(": {message}");
+    }
     warnUnknownPlaceholders(f_type, l_template);
     Log::setTemplate(f_type, l_template, f_owner_id);
 }
