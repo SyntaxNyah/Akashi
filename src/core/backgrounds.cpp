@@ -1,7 +1,7 @@
 #include "core/backgrounds.h"
 
 #include "akashi/area_rule.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/music/music.h"
 #include "core/ooc_chat.h"
 #include "protocol/ao2/chat.h"
@@ -24,9 +24,9 @@ static const ActionKind &changeSideKind()
     return s_kind;
 }
 
-static Refusal mayChangeBackground(const ClientSession &f_client)
+static Refusal mayChangeBackground(const ClientIdentity &f_identity)
 {
-    return f_client.canActInArea() ? std::nullopt : Refusal("Spectators are blocked from changing the background.");
+    return f_identity.canActInArea() ? std::nullopt : Refusal("Spectators are blocked from changing the background.");
 }
 
 Backgrounds::Backgrounds(Actions &f_actions, Music &f_music, ConfigStore &f_config, const ServerSettings &f_settings) :
@@ -56,7 +56,7 @@ Outcome Backgrounds::change(const Actor &f_actor, int f_area_id, Background f_ne
         f_action.answer(m_music.playAmbience(f_actor, f_area_id, l_sound).text);
         return std::nullopt;
     };
-    const auto l_packets = [&](const Background &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const Background &f_seen, const ClientIdentity &) -> QList<Packet> {
         return {ao2::BackgroundToClient{.background = f_seen.background, .position = l_side}.write(),
                 serverMessage(m_settings, f_actor.characterOrName() + " changed the background to " + f_seen.background)};
     };
@@ -71,7 +71,7 @@ Outcome Backgrounds::changeSide(const Actor &f_actor, int f_area_id, BackgroundS
         l_background = f_action.area().background();
         return std::nullopt;
     };
-    const auto l_packets = [&](const BackgroundSide &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const BackgroundSide &f_seen, const ClientIdentity &) -> QList<Packet> {
         const QString l_what = f_seen.side.isEmpty() ? QStringLiteral(" unlocked the background side") : " locked the background side to " + f_seen.side;
         return {ao2::BackgroundToClient{.background = l_background, .position = f_seen.side}.write(), serverMessage(m_settings, f_actor.characterOrName() + l_what)};
     };

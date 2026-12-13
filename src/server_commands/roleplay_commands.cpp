@@ -253,11 +253,7 @@ void cmd8Ball(CommandContext &f_context)
 void cmdSubtheme(CommandContext &f_context)
 {
     QString l_subtheme = f_context.arguments().join(" ");
-    const QVector<akashi::ClientSession *> l_clients = f_context.server()->clients();
-    for (akashi::ClientSession *l_client : l_clients) {
-        if (l_client->areaId() == f_context.areaId())
-            l_client->sendPacket(ao2::SubthemeToClient{.name = l_subtheme, .reload = true}.write());
-    }
+    f_context.server()->broadcast(ao2::SubthemeToClient{.name = l_subtheme, .reload = true}.write(), f_context.areaId());
     f_context.replyToArea("Subtheme was set to " + l_subtheme);
 }
 

@@ -44,7 +44,7 @@ struct Rig
         connections.last()->setPeerAddress(QHostAddress(f_ip));
         auto *l_client = new akashi::ClientSession({.players = &players, .moderation = service.get()}, connections.last(), l_id);
         l_client->calculateIpid();
-        players.addClient(l_id, l_client);
+        players.addClient(l_client);
         l_client->setHwid(f_hwid);
         return l_client;
     }

@@ -81,13 +81,13 @@ class AKASHI_CORE_EXPORT IcChat
         void tellArea(const Packet &f_packet) { notices.append({f_packet, false}); }
     };
 
-    Refusal maySpeak(const ClientSession &f_client, const QString &f_text) const;
-    const ClientSession *partnerOf(const ClientSession &f_client, const Area &f_area) const;
+    Refusal maySpeak(const ClientIdentity &f_identity, const QString &f_text) const;
+    const ClientIdentity *partnerOf(const ClientIdentity &f_identity, const Area &f_area) const;
     Outcome presentEvidence(const Actor &f_actor, int f_area_id, int &f_index, int &f_revealed);
-    void testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, const IcLine &f_line, Shown &f_shown) const;
-    void replay(Area &f_area, const Actor &f_actor, PlayerState *f_player, const QString &f_text, Shown &f_shown) const;
+    void testify(Area &f_area, const Actor &f_actor, ClientIdentity *f_player, const IcLine &f_line, Shown &f_shown) const;
+    void replay(Area &f_area, const Actor &f_actor, ClientIdentity *f_player, const QString &f_text, Shown &f_shown) const;
     // Moves the speaker, who then sees other evidence.
-    void move(const Area &f_area, PlayerState *f_player, const QString &f_position, Shown &f_shown) const;
+    void move(const Area &f_area, ClientIdentity *f_player, const QString &f_position, Shown &f_shown) const;
 
     Actions &m_actions;
     const PlayerDirectory &m_players;

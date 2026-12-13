@@ -1,8 +1,8 @@
 // AI-generated: written by Claude.
 #include "akashi/command_context.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/player_directory.h"
-#include "core/player_state.h"
 #include "plugins/service_registry.h"
 #include "testtools/fake_connection.h"
 
@@ -31,6 +31,7 @@ class tst_PlayerDirectory : public QObject
     void resolvesAsAServiceFromTheRegistry();
     void ipKeyGroupsIpv4AndMappedIpv6();
     void countsConnectionsPerIp();
+    void everyIdentityHasItsOwnId();
 
   private:
     akashi::ClientSession *makeClient(int f_id);
@@ -105,7 +106,7 @@ void tst_PlayerDirectory::aFreedIdRestsForAWhile()
     l_directory.setCapacity(3);
     l_directory.setIdRest(200);
     akashi::ClientSession *l_first = makeClient(l_directory.takeId());
-    l_directory.addClient(0, l_first);
+    l_directory.addClient(l_first);
 
     l_directory.removeClient(0);
     QCOMPARE(l_directory.takeId(), 1);
@@ -114,9 +115,9 @@ void tst_PlayerDirectory::aFreedIdRestsForAWhile()
     QCOMPARE(l_directory.takeId(), 0);
 
     // With nothing else left it goes out early.
-    akashi::ClientSession *l_second = makeClient(2);
     l_directory.setCapacity(1);
-    l_directory.addClient(l_directory.takeId(), l_second);
+    akashi::ClientSession *l_second = makeClient(l_directory.takeId());
+    l_directory.addClient(l_second);
     l_directory.removeClient(0);
     QVERIFY(!l_directory.isFull());
     QCOMPARE(l_directory.takeId(), 0);
@@ -124,6 +125,32 @@ void tst_PlayerDirectory::aFreedIdRestsForAWhile()
 
     delete l_first;
     delete l_second;
+}
+
+void tst_PlayerDirectory::everyIdentityHasItsOwnId()
+{
+    PlayerDirectory l_directory;
+    l_directory.setCapacity(2);
+    akashi::ClientSession *l_client = makeClient(l_directory.takeId());
+    l_directory.addClient(l_client);
+    akashi::ClientIdentity *l_second = l_client->addIdentity(l_directory.takeId());
+    l_directory.addIdentity(l_second);
+
+    QVERIFY(l_directory.isFull());
+    QCOMPARE(l_directory.clientCount(), 1);
+    QCOMPARE(l_directory.identities(), l_client->identities);
+    QCOMPARE(l_directory.identityById(1), l_second);
+    QCOMPARE(l_directory.clientById(1), l_client);
+
+    // The person leaves with all of them, whichever number was used.
+    l_directory.removeClient(1);
+    QVERIFY(!l_directory.clientById(0));
+    QVERIFY(!l_directory.identityById(1));
+    QVERIFY(l_directory.identities().isEmpty());
+    l_directory.takeId();
+    l_directory.takeId();
+    QVERIFY(l_directory.isFull());
+    delete l_client;
 }
 
 void tst_PlayerDirectory::refusesWhenFull()
@@ -143,7 +170,7 @@ void tst_PlayerDirectory::looksUpClientsNullSafely()
     l_directory.setCapacity(3);
     const int l_id = l_directory.takeId();
     akashi::ClientSession *l_client = makeClient(l_id);
-    l_directory.addClient(l_id, l_client);
+    l_directory.addClient(l_client);
 
     QCOMPARE(l_directory.clientById(l_id), l_client);
     // A taken-but-unbound ID, a free ID, and an ID that never existed all
@@ -162,7 +189,7 @@ void tst_PlayerDirectory::removingAClientFreesItsId()
     l_directory.setCapacity(1);
     const int l_id = l_directory.takeId();
     akashi::ClientSession *l_client = makeClient(l_id);
-    l_directory.addClient(l_id, l_client);
+    l_directory.addClient(l_client);
     QVERIFY(l_directory.isFull());
 
     l_directory.removeClient(l_id);
@@ -182,8 +209,8 @@ void tst_PlayerDirectory::listsClientsOldestFirst()
     l_directory.setCapacity(3);
     akashi::ClientSession *l_first = makeClient(l_directory.takeId());
     akashi::ClientSession *l_second = makeClient(l_directory.takeId());
-    l_directory.addClient(0, l_first);
-    l_directory.addClient(1, l_second);
+    l_directory.addClient(l_first);
+    l_directory.addClient(l_second);
 
     QCOMPARE(l_directory.clients(), QVector<akashi::ClientSession *>({l_first, l_second}));
     QCOMPARE(l_directory.clientCount(), 2);
@@ -202,7 +229,7 @@ void tst_PlayerDirectory::resolvesAsAServiceFromTheRegistry()
     PlayerDirectory l_directory;
     l_directory.setCapacity(2);
     akashi::ClientSession *l_client = makeClient(l_directory.takeId());
-    l_directory.addClient(0, l_client);
+    l_directory.addClient(l_client);
 
     akashi::ServiceRegistry l_registry;
     QVERIFY(l_registry.registerService(std::shared_ptr<PlayerDirectory>(&l_directory, [](auto *) {})));
@@ -213,12 +240,10 @@ void tst_PlayerDirectory::resolvesAsAServiceFromTheRegistry()
     QCOMPARE(l_resolved->clients(), QVector<akashi::ClientSession *>({l_client}));
     QVERIFY(l_resolved->serviceVersion().satisfies(QStringLiteral("^1.0.0")));
 
-    // The plugin-side walk: wrap the opaque session in a TargetPlayer and
-    // read names through its characters.
+    // What plugins do with a client that they get from here.
+    l_client->setName(QStringLiteral("Phoenix"));
     akashi::TargetPlayer l_player(l_resolved->clients().constFirst());
-    QCOMPARE(l_player.players().size(), 1);
-    l_player.players().constFirst()->setOocName(QStringLiteral("Phoenix"));
-    QCOMPARE(l_player.players().constFirst()->oocName(), QStringLiteral("Phoenix"));
+    QCOMPARE(l_player.name(), QStringLiteral("Phoenix"));
 
     delete l_client;
 }
@@ -243,9 +268,9 @@ void tst_PlayerDirectory::countsConnectionsPerIp()
     akashi::ClientSession *l_a1 = makeClientWithIp(l_directory.takeId(), QStringLiteral("1.2.3.4"));
     akashi::ClientSession *l_a2 = makeClientWithIp(l_directory.takeId(), QStringLiteral("1.2.3.4"));
     akashi::ClientSession *l_b1 = makeClientWithIp(l_directory.takeId(), QStringLiteral("5.6.7.8"));
-    l_directory.addClient(0, l_a1);
-    l_directory.addClient(1, l_a2);
-    l_directory.addClient(2, l_b1);
+    l_directory.addClient(l_a1);
+    l_directory.addClient(l_a2);
+    l_directory.addClient(l_b1);
 
     const QHostAddress l_a(QStringLiteral("1.2.3.4"));
     const QHostAddress l_b(QStringLiteral("5.6.7.8"));

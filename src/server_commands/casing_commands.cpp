@@ -5,7 +5,7 @@
 #include "akashi/permissions.h"
 #include "core/area_controls.h"
 #include "core/area_evidence.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/command_service.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
@@ -29,23 +29,23 @@ void cmdDoc(CommandContext &f_context)
         f_context.reply("Document: " + f_context.server()->areaById(f_context.areaId())->document());
         return;
     }
-    replyWith(f_context, f_context.server()->areaControls()->changeDocument(actorOf(f_context), f_context.areaId(), {f_context.arguments().join(" ")}));
+    replyWith(f_context, f_context.server()->areaControls()->changeDocument(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" ")}));
 }
 
 void cmdClearDoc(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaControls()->changeDocument(actorOf(f_context), f_context.areaId(), {}));
+    replyWith(f_context, f_context.server()->areaControls()->changeDocument(f_context.identity().actor(), f_context.areaId(), {}));
 }
 
 void cmdEvidenceMod(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->areaEvidence()->changeAccess(actorOf(f_context), f_context.areaId(), {f_context.text("mod")}));
+    replyWith(f_context, f_context.server()->areaEvidence()->changeAccess(f_context.identity().actor(), f_context.areaId(), {f_context.text("mod")}));
 }
 
 void cmdEvidenceSwap(CommandContext &f_context)
 {
     const akashi::EvidenceSwap l_swap{{f_context.number("id1"), f_context.number("id2")}};
-    replyWith(f_context, f_context.server()->areaEvidence()->swap(actorOf(f_context), f_context.areaId(), l_swap));
+    replyWith(f_context, f_context.server()->areaEvidence()->swap(f_context.identity().actor(), f_context.areaId(), l_swap));
 }
 
 void cmdTestify(CommandContext &f_context)

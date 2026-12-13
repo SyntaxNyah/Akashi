@@ -5,7 +5,6 @@
 #include "connection/connection.h"
 #include "core/command_service.h"
 #include "core/permission_registry.h"
-#include "core/player_state.h"
 #include "core/server_parts.h"
 #include "packets/packet_context.h"
 #include "packets/packet_service.h"
@@ -26,23 +25,15 @@
 
 namespace akashi {
 
+class ClientIdentity;
 class TextFilterRegistry;
 struct Outcome;
 struct AuthOutcome;
 struct PacketSpec;
 
-// Stamps the acting identity onto a placed event payload. Site-provided
-// keys win: a key already in the payload is never overwritten (the IC
-// payload's wire-derived char_name must survive).
-AKASHI_CORE_EXPORT void stampActorIdentity(QVariantMap &f_payload, int f_client_session_id, int f_player_state_id,
-                                           const QString &f_char_name, const QString &f_ooc_name);
-
-// One connection - the person behind it. A session owns 1..N PlayerStates
-// (user slots) and everything per-person: the connection, identity, auth,
-// the rate limiter, receive-preferences, and the moderation sanctions. It
-// is also the PacketContext the packet handlers talk to, and it carries
-// the game verbs a person performs: joining areas, chatting, presenting
-// evidence, logging in.
+// One connection and the person behind it: the login, mutes and other
+// punishments, what they want to receive, and the packet limit. What they play
+// is in their ClientIdentity. Packet handlers use this through PacketContext.
 class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 {
     Q_OBJECT
@@ -85,15 +76,15 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     bool isWaitingForReconnect() const { return waiting_for_reconnect; }
 
-    // Adds another playable character, refusing beyond f_limit per session.
-    PlayerState *addPlayer(int f_id, int f_limit);
+    // Adds an identity. PlayerDirectory has the numbers and has to know it.
+    ClientIdentity *addIdentity(int f_id);
 
-    // The characters this person plays. The constructor adds the first one
-    // (reusing the session id); only a richer protocol will ever add more.
-    QList<PlayerState *> players;
+    // The first one is there from the start, with the number of the session.
+    // No client can ask for another one yet.
+    QList<ClientIdentity *> identities;
 
-    // The character the classic protocol addresses.
-    PlayerState *active_player = nullptr;
+    // The one that AO2 packets are about.
+    ClientIdentity *active_identity = nullptr;
 
     Connection *connection = nullptr;
 
@@ -150,13 +141,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     bool global_enabled = true;
     QList<bool> casing_preferences = {false, false, false, false, false};
 
-    // Misc person-level state.
-    qint64 last_splash_time = 0;
-
     // The character id AO uses for "no character": a spectator.
     const int SPECTATOR_ID = -1;
-
-    // --- Person-level accessors ---
 
     QString ipid() const;
     SessionStage stage() const;
@@ -168,6 +154,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void calculateIpid();
     int clientId() const override;
 
+    // These are about the active identity.
     QString name() const;
     void setName(const QString &f_name);
     QString character() const override;
@@ -177,26 +164,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     int areaId() const;
     void setAreaId(const int f_area_id);
 
-    bool isSpectator() const;
-    void setSpectator(bool f_spectator);
-
-    // --- Game verbs ---
-
     void sendServerMessage(const QString &message) override;
-    void sendServerMessageArea(QString message);
-    void sendServerBroadcast(QString message);
-    void sendEvidenceList(Area *area) const;
-    void updateEvidenceList(Area *area);
-    bool canModifyEvidence(Area *area) const;
-    bool canModifyEvidence() const;
-    void sendFullArup();
-    // The one door every character change goes through: person checks, the
-    // character_changed before-rules, the area's uniqueness mechanism, the
-    // PV/CharsCheck sends and the after-rule dispatch. Returns the refusal
-    // reason on failure - empty for the silent refusals the mechanism has
-    // always given. f_announce_done sends the DONE that pushes the client
-    // back to the character select screen on a switch to spectator.
-    std::optional<QString> takeCharacter(int f_char_id, bool f_announce_done = false);
 
     // The OOC login prompt: a parser over the authenticate verb, keeping
     // the historic prompt dance byte for byte.
@@ -205,7 +173,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // Applies an authentication outcome to this session: the AUTH verdict
     // packet, the messages, the throttle record and the login log.
     void onAuthOutcome(const akashi::AuthOutcome &f_outcome);
-    void changeArea(int new_area) override;
+    void changeArea(int f_area_id) override;
     int floorCount() const override;
     int floorAreaId(int f_floor_id, int f_x) const override;
     QStringList floorAreaNames() const override;
@@ -253,18 +221,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void sayIc(const ao2::IcToServer &f_message) override;
     void sayOoc(const QString &f_message) override;
     void setCasingPreferences(const QList<bool> &f_preferences) override;
-    bool canUseIcChat() const;
     int characterId() const override;
-    bool isFirstPerson() const;
-    QString iniswap() const;
-    QString emote() const;
-    QString offset() const;
-    QString flipping() const;
-    QString pos() const;
-    int pairingWith() const;
-    void setPairingWith(int f_char_id);
-    QString lastIcMessage() const;
-    void updatePosition(const QString &f_position);
     std::optional<QString> applyTextFilters(const QString &f_text, akashi::TextChannel f_channel) const override;
 
     bool isAfk() const;
@@ -284,41 +241,25 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void setAuthenticated(bool f_state);
 
     void setInLoginPrompt(bool f_in_login_prompt);
-    void setFirstPerson(bool f_first_person);
     bool isGlobalEnabled() const;
     void setGlobalEnabled(bool f_global_enabled);
     QList<bool> casingPreferences() const;
     QList<int> charCurseList() const;
     void addCharCurse(int f_char_id);
     void clearCharCurse();
-    void changePosition(QString f_new_pos);
     void closeSocket();
-    bool isIcMessageAllowed() const;
-    bool canActInArea() const;
-    // Has a character and may do more here than look on.
-    bool canTakePart() const;
     bool hasSong(const QString &f_name) const override;
     void pickSong(const QString &f_entry, int f_effects) override;
-    // Who this is, for an action.
-    Actor actor() const;
 
     void addEvidence(const ao2::Evidence &f_evidence) override;
     void editEvidence(int f_index, const ao2::Evidence &f_evidence) override;
     void removeEvidence(int f_index) override;
     void showSplash(const QString &f_splash, const QString &f_variant) override;
     void changePenalty(int f_bar, int f_value) override;
-    // Five seconds have to pass between two large texts.
-    bool isSplashReady() const;
-    void startSplashCooldown();
 
     void broadcastCaseAlert(const QList<bool> &f_needs, const Packet &f_packet) override;
     void setCharacterPassword(const QString &f_password) override;
     bool canPerform(const QString &f_permission) const override;
-    // The same question about another area - "would this resolve there?".
-    bool canPerformIn(const QString &f_permission, int f_area_id) const;
-    // The full resolution taken apart, for /why: which grants matched,
-    // which sanction masked, in fixed presentation order.
-    akashi::Resolution explainPermission(const QString &f_permission) const;
     QString areaName() const override;
     std::optional<QString> playerName(int f_client_id) const override;
     void broadcastModerators(const Packet &f_packet) override;
@@ -357,9 +298,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void reconnectTimedOut();
 
   private:
-    // The one place a resolution query is assembled from session state.
-    akashi::PermissionQuery buildPermissionQuery(const QString &f_permission, int f_area_id) const;
-
     // Where the connection stands in its lifecycle; advanceStage moves it.
     SessionStage m_stage = SessionStage::Connected;
 
@@ -369,14 +307,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     // Set once leave() has run, making it idempotent.
     bool m_left = false;
-
-    // The session's active character - the one the classic protocol
-    // addresses.
-    PlayerState *player() const { return active_player; }
-
-    // The actor stamp every placed payload gets: this session and its
-    // acting slot, character folder and OOC name. Site keys win.
-    QVariantMap withActorIdentity(QVariantMap f_payload) const;
 
     ServerParts m_parts;
 

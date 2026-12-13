@@ -3,7 +3,7 @@
 #include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "protocol/ao2/chat.h"
@@ -61,14 +61,14 @@ OocChat::OocChat(Actions &f_actions, const World &f_world, const PlayerDirectory
     m_actions.add<OocMessage>(sayInAreaKind(), std::bind_front(&OocChat::say, this));
 }
 
-Refusal OocChat::mayTalk(const ClientSession &f_client, int f_area_id, Channel f_channel) const
+Refusal OocChat::mayTalk(const ClientIdentity &f_identity, int f_area_id, Channel f_channel) const
 {
     // A muted moderator keeps the commands.
-    const bool l_is_staff = f_channel != Channel::Area && f_client.isAuthenticated();
-    if (!l_is_staff && !f_client.canUseOocChat()) {
+    const bool l_is_staff = f_channel != Channel::Area && f_identity.isAuthenticated();
+    if (!l_is_staff && !f_identity.canPerform(permission::ooc_chat)) {
         return "You are OOC muted, and cannot speak.";
     }
-    if (f_channel == Channel::Cm && !m_world.areaById(f_area_id)->owners().contains(f_client.clientId())) {
+    if (f_channel == Channel::Cm && !m_world.areaById(f_area_id)->owners().contains(f_identity.id())) {
         return "You are not CM in that area.";
     }
     return std::nullopt;
@@ -80,25 +80,25 @@ ActionReceivers OocChat::receivers(const Actor &f_actor, const OocMessage &f_mes
 {
     switch (f_message.channel) {
     case Channel::Global:
-        return [](const ClientSession &f_client) { return f_client.isGlobalEnabled(); };
+        return [](const ClientIdentity &f_identity) { return f_identity.isGlobalEnabled(); };
     case Channel::Advert:
-        return [](const ClientSession &f_client) { return f_client.isAdvertEnabled(); };
+        return [](const ClientIdentity &f_identity) { return f_identity.isAdvertEnabled(); };
     case Channel::Pm:
-        return [&f_message](const ClientSession &f_client) { return f_client.clientId() == f_message.to; };
+        return [&f_message](const ClientIdentity &f_identity) { return f_identity.id() == f_message.to; };
     case Channel::Moderators:
     case Channel::GlobalModerator:
-        return [](const ClientSession &f_client) { return f_client.canPerform(permission::chat_moderator); };
+        return [](const ClientIdentity &f_identity) { return f_identity.canPerform(permission::chat_moderator); };
     case Channel::OwnedAreas:
-        return [this, l_owner = f_actor.client_id](const ClientSession &f_client) {
-            const Area *l_area = m_world.areaById(f_client.areaId());
-            return l_area && l_area->players().contains(f_client.clientId()) && l_area->owners().contains(l_owner);
+        return [this, l_owner = f_actor.player_id](const ClientIdentity &f_identity) {
+            const Area *l_area = m_world.areaById(f_identity.areaId());
+            return l_area && l_area->players().contains(f_identity.id()) && l_area->owners().contains(l_owner);
         };
     default:
         return {};
     }
 }
 
-QList<Packet> OocChat::packets(const Actor &f_actor, const QString &f_area, const OocMessage &f_seen, const ClientSession &f_receiver) const
+QList<Packet> OocChat::packets(const Actor &f_actor, const QString &f_area, const OocMessage &f_seen, const ClientIdentity &f_receiver) const
 {
     const QString &l_name = f_seen.name;
     const QString l_area = "[" + f_area + "]";
@@ -119,7 +119,7 @@ QList<Packet> OocChat::packets(const Actor &f_actor, const QString &f_area, cons
         l_chat.message = "=== Advert ===\n" + l_area + " needs " + f_seen.message + ".";
         break;
     case Channel::Pm:
-        l_chat = {.name = m_settings.nickname(), .message = "Message from " + l_name + " (" + QString::number(f_actor.client_id) + "): " + f_seen.message, .from_server = true};
+        l_chat = {.name = m_settings.nickname(), .message = "Message from " + l_name + " (" + QString::number(f_actor.player_id) + "): " + f_seen.message, .from_server = true};
         break;
     case Channel::Moderators:
         l_chat.name = "[M]" + l_name;
@@ -139,14 +139,14 @@ Outcome OocChat::say(const Actor &f_actor, int f_area_id, OocMessage f_message)
     if (f_message.name.isEmpty()) {
         f_message.name = f_actor.isPlayer() ? f_actor.ooc_name : f_actor.showname;
     }
-    const auto l_permission = [&](const ClientSession &f_client) -> Refusal {
-        if (const Refusal l_refusal = mayTalk(f_client, f_area_id, f_message.channel)) {
+    const auto l_permission = [&](const ClientIdentity &f_identity) -> Refusal {
+        if (const Refusal l_refusal = mayTalk(f_identity, f_area_id, f_message.channel)) {
             return l_refusal;
         }
         // The other channels are commands, and their text went through the
         // filters when it was typed.
         if (f_message.channel == Channel::Area) {
-            f_message.message = f_client.applyTextFilters(f_message.message, TextChannel::Ooc).value_or(QString());
+            f_message.message = f_identity.applyTextFilters(f_message.message, TextChannel::Ooc).value_or(QString());
         }
         return f_message.message.isEmpty() ? Refusal(QString()) : std::nullopt; // what a filter took is not talked about
     };
@@ -164,7 +164,7 @@ Outcome OocChat::say(const Actor &f_actor, int f_area_id, OocMessage f_message)
             f_action.log(log_type::OOC, f_message.message);
         }
         if (f_message.channel == Channel::Pm) {
-            const ClientSession *l_to = m_players.clientById(f_message.to);
+            const ClientIdentity *l_to = m_players.identityById(f_message.to);
             if (!l_to) {
                 return "Target ID not found!";
             }
@@ -175,7 +175,7 @@ Outcome OocChat::say(const Actor &f_actor, int f_area_id, OocMessage f_message)
         }
         return std::nullopt;
     };
-    const auto l_packets = [&](const OocMessage &f_seen, const ClientSession &f_receiver) { return packets(f_actor, l_area, f_seen, f_receiver); };
+    const auto l_packets = [&](const OocMessage &f_seen, const ClientIdentity &f_receiver) { return packets(f_actor, l_area, f_seen, f_receiver); };
     return m_actions.run(kindOf(f_message.channel), f_actor, f_area_id, f_message, l_permission, l_change, l_packets, receivers(f_actor, f_message));
 }
 

@@ -24,8 +24,8 @@ struct Event
 // wrappers, never as typed structs; the markers below survive as the id
 // constants, with each event's real observer payload documented. Every
 // player-driven placed payload additionally carries the stamped actor
-// keys - client_session_id (the session), player_state_id (the acting
-// user slot), char_name (the character folder), ooc_name - unless the
+// keys - client_session_id (the session), player_state_id (which of
+// their characters), char_name (the character folder), ooc_name - unless the
 // firing site provided the key itself. Events fired before a character
 // exists (like server_joined) stamp empty names.
 
@@ -97,7 +97,7 @@ struct GlobalMessageEvent : Event
     static inline const QString id = QStringLiteral("global_message_sent");
 
     int client_session_id = -1;
-    // The user slot that spoke; -1 when the firing site has no slot handle.
+    // Which of their characters spoke, or -1.
     int player_state_id = -1;
     QString ipid;
     QString char_name;
@@ -123,8 +123,7 @@ struct ModcallEvent : Event
     static inline const QString id = QStringLiteral("modcall");
 
     int client_session_id = -1;
-    // The user slot that filed the call; equals client_session_id while a
-    // session holds one slot.
+    // Which of their characters called.
     int player_state_id = -1;
     int area_id = -1;
     QString area_name;
@@ -185,7 +184,7 @@ struct PlayerDisconnectedEvent : Event
     static inline const QString id = QStringLiteral("player_disconnected");
 
     int client_session_id = -1;
-    // The session's active user slot at removal time.
+    // Their first character.
     int player_state_id = -1;
     bool was_joined = false;
     QString ipid;

@@ -2,7 +2,7 @@
 
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/player_directory.h"
 #include "protocol/ao2/judge.h"
 #include "world/area.h"
@@ -24,24 +24,24 @@ static const ActionKind &changePenaltyKind()
     return s_kind;
 }
 
-static Refusal mayUseJudgeControls(const ClientSession &f_client)
+static Refusal mayUseJudgeControls(const ClientIdentity &f_identity)
 {
-    if (!f_client.canTakePart()) {
+    if (!f_identity.canTakePart()) {
         return "Spectators are blocked from using the judge controls.";
     }
-    return f_client.canPerform(permission::use_wtce) ? std::nullopt : Refusal("You are blocked from using the judge controls.");
+    return f_identity.canPerform(permission::use_wtce) ? std::nullopt : Refusal("You are blocked from using the judge controls.");
 }
 
-static Refusal mayShowSplash(const ClientSession &f_client)
+static Refusal mayShowSplash(const ClientIdentity &f_identity)
 {
-    const Refusal l_refusal = mayUseJudgeControls(f_client);
+    const Refusal l_refusal = mayUseJudgeControls(f_identity);
     // Too soon after the last one, which nobody is told.
-    return !l_refusal && !f_client.isSplashReady() ? Refusal(QString()) : l_refusal;
+    return !l_refusal && !f_identity.isSplashReady() ? Refusal(QString()) : l_refusal;
 }
 
 static void writeJudgeLog(Area &f_area, const Actor &f_actor, const QString &f_text)
 {
-    const QString l_by = f_actor.isPlayer() ? QStringLiteral("[%1] %2 (%3)").arg(QString::number(f_actor.client_id), f_actor.character, f_actor.ipid) : f_actor.showname;
+    const QString l_by = f_actor.isPlayer() ? QStringLiteral("[%1] %2 (%3)").arg(QString::number(f_actor.player_id), f_actor.character, f_actor.ipid) : f_actor.showname;
     f_area.appendJudgelog(QStringLiteral("[%1]: %2 %3").arg(QTime::currentTime().toString(QStringLiteral("hh:mm:ss")), l_by, f_text));
 }
 
@@ -57,12 +57,12 @@ Outcome JudgeControls::showSplash(const Actor &f_actor, int f_area_id, Splash f_
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
         writeJudgeLog(f_action.area(), f_actor, "WT/CE");
-        if (ClientSession *l_client = m_players.clientById(f_actor.client_id)) {
-            l_client->startSplashCooldown();
+        if (ClientIdentity *l_identity = m_players.identityById(f_actor.player_id)) {
+            l_identity->startSplashCooldown();
         }
         return std::nullopt;
     };
-    const auto l_packets = [](const Splash &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [](const Splash &f_seen, const ClientIdentity &) -> QList<Packet> {
         return {ao2::SplashToClient{.splash = f_seen.splash, .variant = f_seen.variant.isEmpty() ? std::nullopt : std::optional(f_seen.variant)}.write()};
     };
     return m_actions.run(showSplashKind(), f_actor, f_area_id, f_splash, mayShowSplash, l_change, l_packets);
@@ -83,7 +83,7 @@ Outcome JudgeControls::changePenalty(const Actor &f_actor, int f_area_id, Penalt
         writeJudgeLog(l_area, f_actor, "updated the penalties");
         return std::nullopt;
     };
-    const auto l_packets = [&](const Penalty &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const Penalty &f_seen, const ClientIdentity &) -> QList<Packet> {
         const bool l_is_defence = f_penalty.bar == 1;
         return {ao2::PenaltyToClient{.bar = 1, .value = l_is_defence ? f_seen.value : l_other_value}.write(),
                 ao2::PenaltyToClient{.bar = 2, .value = l_is_defence ? l_other_value : f_seen.value}.write()};

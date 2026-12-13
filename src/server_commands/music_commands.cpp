@@ -3,6 +3,7 @@
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/music/music.h"
@@ -16,17 +17,16 @@ namespace akashi::commands {
 void cmdPlay(CommandContext &f_context)
 {
     QString l_song = f_context.arguments().join(" ");
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    if (l_song == "sin.mp3" && l_self->canPerform(akashi::permission::change_music)) {
-        l_self->closeSocket();
+    if (l_song == "sin.mp3" && f_context.canPerform(akashi::permission::change_music)) {
+        f_context.identity().session()->closeSocket();
         return;
     }
-    replyWith(f_context, f_context.server()->music()->play(l_self->actor(), f_context.areaId(), {l_song, music::Source::Play}));
+    replyWith(f_context, f_context.server()->music()->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
 }
 
 void cmdPlayAmbience(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.server()->music()->playAmbience(actorOf(f_context), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
+    replyWith(f_context, f_context.server()->music()->playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
 }
 
 void cmdCurrentMusic(CommandContext &f_context)

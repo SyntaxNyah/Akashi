@@ -12,7 +12,7 @@ namespace akashi {
 class PlayerDirectory;
 
 // All the evidence of an area that this client may see.
-Packet evidenceList(const Area &f_area, const ClientSession &f_client);
+Packet evidenceList(const Area &f_area, const ClientIdentity &f_identity);
 
 struct AKASHI_CORE_EXPORT NewEvidence
 {

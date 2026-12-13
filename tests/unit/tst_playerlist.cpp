@@ -1,7 +1,7 @@
 // AI-generated: written by Claude.
+#include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/player_state.h"
-#include "core/player_state_observer.h"
+#include "core/player_list.h"
 #include "protocol/ao2_format.h"
 #include "testtools/fake_connection.h"
 
@@ -12,7 +12,7 @@ using akashi::FakeConnection;
 namespace tests {
 namespace unittests {
 
-class tst_PlayerStateObserver : public QObject
+class tst_PlayerList : public QObject
 {
     Q_OBJECT
 
@@ -37,7 +37,7 @@ struct Person
         session = new akashi::ClientSession({}, transport, id);
     }
     ~Person() { delete session; }
-    akashi::PlayerState *player() const { return session->active_player; }
+    akashi::ClientIdentity *player() const { return session->active_identity; }
     QStringList received() const
     {
         QStringList l_lines;
@@ -48,9 +48,9 @@ struct Person
     }
 };
 
-void tst_PlayerStateObserver::unregisterUnknownPlayer()
+void tst_PlayerList::unregisterUnknownPlayer()
 {
-    PlayerStateObserver observer;
+    PlayerList observer;
     Person alice(0);
 
     // A player that never registered must be ignored, repeatedly.
@@ -60,9 +60,9 @@ void tst_PlayerStateObserver::unregisterUnknownPlayer()
     QVERIFY(alice.transport->written.isEmpty());
 }
 
-void tst_PlayerStateObserver::registerSendsRosterAndAnnouncement()
+void tst_PlayerList::registerSendsRosterAndAnnouncement()
 {
-    PlayerStateObserver observer;
+    PlayerList observer;
     Person alice(0);
     Person bob(1);
     alice.player()->setOocName("alice");
@@ -94,9 +94,9 @@ void tst_PlayerStateObserver::registerSendsRosterAndAnnouncement()
                                           "PU#1#3#0#%"}));
 }
 
-void tst_PlayerStateObserver::changesReachEveryone()
+void tst_PlayerList::changesReachEveryone()
 {
-    PlayerStateObserver observer;
+    PlayerList observer;
     Person alice(0);
     Person bob(1);
     observer.registerPlayer(alice.player());
@@ -113,9 +113,9 @@ void tst_PlayerStateObserver::changesReachEveryone()
     QCOMPARE(bob.received(), l_expected);
 }
 
-void tst_PlayerStateObserver::unregisterAnnouncesRemovalOnce()
+void tst_PlayerList::unregisterAnnouncesRemovalOnce()
 {
-    PlayerStateObserver observer;
+    PlayerList observer;
     Person alice(0);
     Person bob(1);
     observer.registerPlayer(alice.player());
@@ -133,12 +133,11 @@ void tst_PlayerStateObserver::unregisterAnnouncesRemovalOnce()
     QCOMPARE(bob.received(), QStringList({"PR#0#1#%"}));
 }
 
-void tst_PlayerStateObserver::multiCharacterSessionHearsBroadcastsOnce()
+void tst_PlayerList::multiCharacterSessionHearsBroadcastsOnce()
 {
-    PlayerStateObserver observer;
+    PlayerList observer;
     Person alice(0);
-    akashi::PlayerState *l_second = alice.session->addPlayer(7, 2);
-    QVERIFY(l_second);
+    akashi::ClientIdentity *l_second = alice.session->addIdentity(7);
 
     observer.registerPlayer(alice.player());
     observer.registerPlayer(l_second);
@@ -154,11 +153,11 @@ void tst_PlayerStateObserver::multiCharacterSessionHearsBroadcastsOnce()
 // clear() is the shutdown path: it must drop every tracked player without a
 // PR-remove broadcast (the sessions are being deleted, not leaving), and it
 // must actually let go of the pointers. If it did not, deleting the sessions
-// would leave the observer holding dangling PlayerState pointers that the next
+// would leave the observer holding dangling ClientIdentity pointers that the next
 // registerPlayer roster loop would walk into.
-void tst_PlayerStateObserver::clearDropsEveryPlayerSilentlyAndLeavesNoDanglingRefs()
+void tst_PlayerList::clearDropsEveryPlayerSilentlyAndLeavesNoDanglingRefs()
 {
-    PlayerStateObserver observer;
+    PlayerList observer;
     auto *alice = new Person(0);
     auto *bob = new Person(1);
     observer.registerPlayer(alice->player());
@@ -171,7 +170,7 @@ void tst_PlayerStateObserver::clearDropsEveryPlayerSilentlyAndLeavesNoDanglingRe
     QVERIFY(alice->transport->written.isEmpty());
     QVERIFY(bob->transport->written.isEmpty());
 
-    // Free the sessions (and their PlayerState children). With the pointers
+    // Free the sessions (and their ClientIdentity children). With the pointers
     // still tracked this would strand freed memory in the observer.
     delete alice;
     delete bob;
@@ -190,6 +189,6 @@ void tst_PlayerStateObserver::clearDropsEveryPlayerSilentlyAndLeavesNoDanglingRe
 }
 }
 
-QTEST_GUILESS_MAIN(tests::unittests::tst_PlayerStateObserver)
+QTEST_GUILESS_MAIN(tests::unittests::tst_PlayerList)
 
-#include "tst_playerstateobserver.moc"
+#include "tst_playerlist.moc"

@@ -15,6 +15,7 @@
 
 namespace akashi {
 
+class ClientIdentity;
 class ClientSession;
 
 // The one place that knows who is connected under which ID. It owns the ID
@@ -24,10 +25,12 @@ class ClientSession;
 // construction: a free or unknown ID gives nullptr, never a stale pointer,
 // and the client list never contains nulls.
 //
+// An ID belongs to a ClientIdentity. The first one of a client has the ID of
+// the client, and a client is found by the ID of any of its identities.
+//
 // Registered as the "akashi.players" service. ClientSession itself is not
 // part of the plugin API; a plugin wraps each pointer in a TargetPlayer
-// (core/command_context.h) to read names or send messages, and walks a
-// session's characters through TargetPlayer::players(). The directory
+// (core/command_context.h) to read names or send messages. The directory
 // lives on the main thread and the sessions in it die on disconnect, so:
 // query on the main thread, use the result right away, never store it.
 class AKASHI_CORE_EXPORT PlayerDirectory : public Service
@@ -66,15 +69,20 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     // Gives an unused ID back, for a connection rejected before it was added.
     void returnId(int f_id);
 
-    // Files an accepted client under the ID it was given.
-    void addClient(int f_id, akashi::ClientSession *f_client);
+    // Files an accepted client with all of its identities.
+    void addClient(akashi::ClientSession *f_client);
+    // Files one more identity of a client that is already here.
+    void addIdentity(akashi::ClientIdentity *f_identity);
 
-    // Drops the client filed under the ID and returns the ID to the pool.
-    // Unknown IDs are ignored.
+    // Drops the client with the ID and gives all of its IDs back. Unknown IDs
+    // are ignored.
     void removeClient(int f_id);
 
     // The client with the given ID, or nullptr when that ID is free.
     akashi::ClientSession *clientById(int f_id) const;
+    akashi::ClientIdentity *identityById(int f_id) const;
+    // All of them, those of the oldest connection first.
+    QList<akashi::ClientIdentity *> identities() const;
 
     // Every connected client, oldest connection first.
     QVector<akashi::ClientSession *> clients() const;
@@ -108,7 +116,7 @@ class AKASHI_CORE_EXPORT PlayerDirectory : public Service
     int takeLowestId();
 
     QVector<akashi::ClientSession *> m_clients;
-    QHash<int, akashi::ClientSession *> m_clients_by_id;
+    QHash<int, akashi::ClientIdentity *> m_identities;
     QVector<int> m_free_ids; // most recently freed at the back
     struct RestingId
     {

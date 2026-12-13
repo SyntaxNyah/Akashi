@@ -51,14 +51,12 @@ enum class RulePhase
 // of silently shifting. Compiled plugins rebuild against this.
 struct RuleContext
 {
-    // The user slot that acted, -1 when nothing acted. One client may
-    // hold several slots - extra windows of the same person - and a
-    // session's first slot reuses the session id, so today this equals
+    // Who did it: the number that players see, or -1 when it was nobody.
+    // Areas, owners and invitations use it. Somebody who plays several
+    // characters at once has several of them. The first one equals
     // client_session_id.
     int player_state_id = -1;
-    // The client session behind the acting slot, -1 when nothing acted.
-    // Rules about the person - permissions, owners, invites, sanctions -
-    // read this one; player_state_id names the slot.
+    // Their connection, for what is about the person, like punishments.
     int client_session_id = -1;
     int area_id = -1;
     int floor_id = -1;

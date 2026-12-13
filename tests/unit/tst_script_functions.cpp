@@ -107,7 +107,7 @@ ClientSession *tst_ScriptFunctions::join()
     const int l_id = l_players->takeId();
     auto *l_client = new ClientSession(m_server->parts(), new FakeConnection, l_id);
     l_client->calculateIpid();
-    l_players->addClient(l_id, l_client);
+    l_players->addClient(l_client);
     return l_client;
 }
 

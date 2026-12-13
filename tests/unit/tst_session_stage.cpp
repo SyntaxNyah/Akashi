@@ -175,7 +175,7 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .rules = &l_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
     auto *l_connection = new FakeConnection(true);
     akashi::ClientSession l_session(l_parts, l_connection, l_players.takeId());
-    l_players.addClient(0, &l_session);
+    l_players.addClient(&l_session);
     l_session.setAreaId(0);
     l_world.areaById(0)->addClient(-1, 0);
     l_session.advanceStage(SessionStage::Joined);

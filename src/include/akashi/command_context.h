@@ -11,8 +11,8 @@
 #include <optional>
 
 namespace akashi {
+class ClientIdentity;
 class ClientSession;
-class PlayerState;
 }
 class ServerContext;
 
@@ -23,10 +23,14 @@ class ServiceRegistry;
 
 namespace akashi {
 
+// Somebody in the game. Login, punishments and address are those of the person,
+// so they are the same for every character that the person plays.
 class AKASHI_CORE_EXPORT TargetPlayer
 {
   public:
-    explicit TargetPlayer(akashi::ClientSession *f_client);
+    explicit TargetPlayer(ClientIdentity *f_identity);
+    // The identity that the packets of the client are about.
+    explicit TargetPlayer(ClientSession *f_client);
 
     int clientId() const;
     QString name() const;
@@ -51,23 +55,24 @@ class AKASHI_CORE_EXPORT TargetPlayer
     QString characterName() const;
     bool isPmMuted() const;
 
-    // The characters this person plays (core/player_state.h), oldest first.
-    // A session has exactly one today; a richer protocol may
-    // voice several. There is deliberately no active-character accessor:
-    // plugins iterate the list or pick a PlayerState by its id. The states
-    // live and die with the session: read them right away, never store them.
-    QList<PlayerState *> players() const;
+    // For the server itself. It is gone when the player leaves.
+    ClientIdentity &identity() const { return *m_identity; }
 
   private:
-    akashi::ClientSession *m_client;
+    ClientIdentity *m_identity;
 };
 
 // Somebody in the chat using a command.
 class AKASHI_CORE_EXPORT CommandContext : public CommandCall
 {
   public:
-    CommandContext(akashi::ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+    CommandContext(ClientIdentity *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
                    const QString &f_command_name = {});
+    CommandContext(ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+                   const QString &f_command_name = {});
+
+    // For the server itself. It is gone when the player leaves.
+    ClientIdentity &identity() const { return *m_invoker; }
 
     int clientId() const;
     QString name() const;
@@ -119,7 +124,7 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
     ServerContext *server() const;
 
   private:
-    akashi::ClientSession *m_invoker;
+    ClientIdentity *m_invoker;
     ServerContext *m_server;
 };
 

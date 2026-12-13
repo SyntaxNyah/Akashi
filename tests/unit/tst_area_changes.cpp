@@ -4,6 +4,9 @@
 #include "core/area_controls.h"
 #include "core/area_evidence.h"
 #include "core/authenticator_registry.h"
+#include "core/broadcaster.h"
+#include "core/character_list.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/judge_controls.h"
 #include "core/music/music.h"
@@ -45,6 +48,8 @@ struct Rig
     QSettings areas_ini{QStringLiteral("tst_area_changes_blank_areas.ini"), QSettings::IniFormat};
     akashi::World world{&rules, &services, &areas_ini};
     akashi::PlayerDirectory players;
+    akashi::CharacterList characters{{}};
+    akashi::Broadcaster broadcaster{world, players, characters};
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::Log log;
@@ -66,24 +71,36 @@ struct Rig
             permissions.registerPermission({.id = l_permission});
         }
         const auto l_grants = [this](const akashi::PermissionQuery &f_query) {
-            return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.client_id) : !blocked.contains(f_query.client_id);
+            return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.player_id) : !blocked.contains(f_query.player_id);
         };
         permissions.registerGrantSource("test", "test", l_grants, "test", {akashi::permission::area_cm, akashi::permission::use_wtce, akashi::permission::change_music});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = nullptr, .settings = &settings, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();
             auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
             l_client->setName(l_name);
             l_client->setAreaId(l_id == 2 ? 1 : 0);
-            l_client->active_player->setCharacter(l_name + "'s character");
-            l_client->active_player->spectator = false;
+            l_client->active_identity->setCharacter(l_name + "'s character");
+            l_client->active_identity->spectator = false;
             world.areaById(l_client->areaId())->addClient(-1, l_id);
-            players.addClient(l_id, l_client);
+            players.addClient(l_client);
             clients.append(l_client);
         }
     }
     ~Rig() { qDeleteAll(clients); }
+
+    // A second character for somebody, with the next number.
+    akashi::ClientIdentity &addIdentity(int f_client, int f_area)
+    {
+        akashi::ClientIdentity *l_identity = clients[f_client]->addIdentity(players.takeId());
+        l_identity->setOocName("Second");
+        l_identity->setAreaId(f_area);
+        l_identity->spectator = false;
+        players.addIdentity(l_identity);
+        world.areaById(f_area)->addClient(-1, l_identity->id());
+        return *l_identity;
+    }
 
     QList<int> blocked;
 
@@ -156,7 +173,65 @@ class tst_AreaChanges : public QObject
     void penaltiesHaveTwoBars();
     void lookersOnPlayNoMusic();
     void pluginsCanDoAllOfIt();
+    void everyIdentityStandsForItself();
+    void leavingTakesAllIdentitiesAlong();
+    void eventsSayWhoItWas();
 };
+
+void tst_AreaChanges::everyIdentityStandsForItself()
+{
+    Rig l_rig;
+    akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 0);
+    const akashi::Actor l_actor{.client_id = 0, .player_id = l_second.id(), .character = "Other"};
+    l_rig.area().setEvidenceAccess(Access::HiddenCm);
+    l_rig.area().appendEvidence({"Secret", "<owner=pro>", ""});
+    l_rig.area().appendEvidence({"Knife", "<owner=all>", ""});
+
+    // Only one of the two is CM, and sees what is hidden.
+    QVERIFY(l_rig.controls.changeOwner(l_actor, 0, {l_second.id(), true}).is_done);
+    QCOMPARE(l_rig.area().owners(), QList<int>({3}));
+    QVERIFY(l_second.canPerform(akashi::permission::area_cm));
+    QVERIFY(!l_rig.clients[0]->canPerform(akashi::permission::area_cm));
+    QVERIFY(l_rig.evidence.edit(l_actor, 0, {1, "Letter", "<owner=pro>", ""}).is_done);
+    QCOMPARE(l_rig.area().evidence().at(0).name, QString("Letter"));
+    QVERIFY(l_rig.evidence.edit(l_rig.actor(), 0, {1, "Spoon", "<owner=all>", ""}).is_done);
+    QCOMPARE(l_rig.area().evidence().at(1).name, QString("Spoon"));
+
+    // Each has its own break between two large texts, and its own place.
+    QVERIFY(l_rig.judge.showSplash(l_actor, 0, {"testimony1"}).is_done);
+    QVERIFY(!l_rig.judge.showSplash(l_actor, 0, {"testimony1"}).is_done);
+    QVERIFY(l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).is_done);
+    QVERIFY(l_rig.area().judgelog().first().contains("[3] Other"));
+    l_second.pos = "jud";
+    QVERIFY(l_rig.clients[0]->active_identity->pos.isEmpty());
+}
+
+void tst_AreaChanges::leavingTakesAllIdentitiesAlong()
+{
+    Rig l_rig;
+    const akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
+    Area &l_other = *l_rig.world.areaById(1);
+    l_other.addOwner(l_second.id());
+    l_rig.area().addOwner(0);
+    l_rig.clients[0]->advanceStage(akashi::ClientSession::SessionStage::Joined);
+    l_rig.clients[0]->leave();
+    QCOMPARE(l_rig.area().players(), QVector<int>({1}));
+    QCOMPARE(l_other.players(), QVector<int>({2}));
+    QVERIFY(l_other.owners().isEmpty() && l_other.invited().isEmpty() && l_rig.area().owners().isEmpty());
+}
+
+void tst_AreaChanges::eventsSayWhoItWas()
+{
+    Rig l_rig;
+    const akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
+    l_rig.watch("test", {"client_session_id", "player_state_id", "char_name", "ooc_name"});
+    l_second.runAfterRule("test");
+    QCOMPARE(l_rig.events, QStringList({"0", "3", "", "Second"}));
+    // What the event itself says wins, like the character of an IC message.
+    l_rig.events.clear();
+    l_rig.clients[0]->runAfterRule("test", {{"char_name", "Shown"}});
+    QCOMPARE(l_rig.events, QStringList({"0", "0", "Shown", "Anna"}));
+}
 
 void tst_AreaChanges::evidenceComesAndGoes()
 {
@@ -180,7 +255,7 @@ void tst_AreaChanges::everybodyCountsTheirOwnList()
     l_rig.area().setEvidenceAccess(Access::HiddenCm);
     l_rig.area().appendEvidence({"Secret", "<owner=pro>", ""});
     l_rig.area().appendEvidence({"Knife", "<owner=all>", ""});
-    l_rig.clients[0]->active_player->pos = "def";
+    l_rig.clients[0]->active_identity->pos = "def";
     QVERIFY(l_rig.evidence.edit(l_rig.actor(), 0, {1, "Spoon", "blunt", ""}).is_done);
     QCOMPARE(l_rig.area().evidence().at(1).name, QString("Spoon"));
     QCOMPARE(l_rig.area().evidence().at(1).description, QString("<owner=all>\nblunt"));
@@ -305,9 +380,9 @@ void tst_AreaChanges::theJudgeNeedsPermission()
     Rig l_rig;
     const auto l_texts = [&] { return QStringList({l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).text, l_rig.judge.changePenalty(l_rig.actor(), 0, {1, 5}).text}); };
     const QString l_looking = "Spectators are blocked from using the judge controls.";
-    l_rig.clients[0]->setSpectator(true);
+    l_rig.clients[0]->active_identity->spectator = true;
     QCOMPARE(l_texts(), QStringList({l_looking, l_looking}));
-    l_rig.clients[0]->setSpectator(false);
+    l_rig.clients[0]->active_identity->spectator = false;
     l_rig.area().spectatable();
     QCOMPARE(l_texts(), QStringList({l_looking, l_looking}));
     l_rig.area().invite(0);

@@ -18,7 +18,7 @@ class ServerContext;
 
 namespace akashi {
 
-class ClientSession;
+class ClientIdentity;
 
 // The server's commands, as a service. Plugins can also put functions in front
 // of a command here.
@@ -31,7 +31,7 @@ class AKASHI_CORE_EXPORT CommandService : public CommandRegistry, public Service
 
     // Runs a command somebody typed, with the functions that plugins put in
     // front of it.
-    void runFor(ClientSession &f_caller, const QString &f_command, const QStringList &f_arguments) const;
+    void runFor(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments) const;
 
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
@@ -51,7 +51,7 @@ class AKASHI_CORE_EXPORT CommandService : public CommandRegistry, public Service
     void unregisterAll(const QString &f_owner_id) override;
 
   private:
-    void runFrom(ClientSession &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const;
+    void runFrom(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const;
 
     ServerContext *m_server;
     QHash<QString, QList<CommandShadow>> m_shadows;

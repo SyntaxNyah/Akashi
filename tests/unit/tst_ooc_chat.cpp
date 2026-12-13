@@ -3,6 +3,7 @@
 #include "akashi/permissions.h"
 #include "core/authenticator_registry.h"
 #include "core/character_list.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/ooc_chat.h"
 #include "core/permission_registry.h"
@@ -62,7 +63,7 @@ struct Rig
             permissions.registerPermission({.id = l_permission});
         }
         // Who is muted says the test.
-        permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.client_id); }, "test", {akashi::permission::ooc_chat});
+        permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.player_id); }, "test", {akashi::permission::ooc_chat});
         const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
@@ -73,7 +74,7 @@ struct Rig
             l_client->setName(l_name);
             l_client->setAreaId(l_id == 2 ? 1 : 0);
             world.areaById(l_client->areaId())->addClient(-1, l_id);
-            players.addClient(l_id, l_client);
+            players.addClient(l_client);
             clients.append(l_client);
         }
     }
@@ -85,7 +86,7 @@ struct Rig
     {
         permissions.addGrant({f_permission, akashi::Audience::person(clients[f_client]->ipid()), akashi::GrantScope::Server, -1, "core"});
     }
-    akashi::Outcome say(int f_client, const OocMessage &f_message, int f_area = 0) { return chat.say(clients[f_client]->actor(), f_area, f_message); }
+    akashi::Outcome say(int f_client, const OocMessage &f_message, int f_area = 0) { return chat.say(clients[f_client]->active_identity->actor(), f_area, f_message); }
     // Everything a player got since the last time.
     QStringList heard(int f_client)
     {
@@ -112,6 +113,7 @@ class tst_OocChat : public QObject
     void moderatorsTalkAmongThemselves();
     void pluginsSeeThePlainName();
     void aMessageStaysInItsChannel();
+    void severalIdentitiesHearItOnce();
 };
 
 void tst_OocChat::theAreaHearsPlainChat()
@@ -125,6 +127,29 @@ void tst_OocChat::theAreaHearsPlainChat()
     QVERIFY(l_rig.heard(2).isEmpty());
     QCOMPARE(l_events, QStringList("hello"));
     QCOMPARE(l_rig.log.recent(l_rig.world.areaById(0)->name()).size(), 1);
+}
+
+void tst_OocChat::severalIdentitiesHearItOnce()
+{
+    Rig l_rig;
+    akashi::ClientIdentity *l_second = l_rig.clients[0]->addIdentity(l_rig.players.takeId());
+    l_second->setAreaId(1);
+    l_rig.players.addIdentity(l_second);
+    l_rig.world.areaById(1)->addClient(-1, l_second->id());
+
+    // They hear both areas, but global chat and private messages once.
+    QVERIFY(l_rig.say(1, {.message = "one"}).is_done);
+    QVERIFY(l_rig.say(2, {.message = "two"}, 1).is_done);
+    QCOMPARE(l_rig.heard(0), QStringList({"Bob|one|0", "Cleo|two|0"}));
+    QVERIFY(l_rig.say(1, {.message = "all", .channel = Channel::Global}).is_done);
+    QCOMPARE(l_rig.heard(0).size(), 1);
+    l_rig.heard(1);
+    QVERIFY(l_rig.say(1, {.message = "psst", .channel = Channel::Pm, .to = l_second->id()}).is_done);
+    QCOMPARE(l_rig.heard(0).size(), 1);
+
+    // What the person wants counts for all of them.
+    l_rig.clients[0]->setPmMuted(true);
+    QCOMPARE(l_rig.say(1, {.message = "psst", .channel = Channel::Pm, .to = l_second->id()}).text, QString("That user is not receiving PMs."));
 }
 
 void tst_OocChat::filtersAndRulesComeFirst()

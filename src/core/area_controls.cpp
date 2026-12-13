@@ -2,7 +2,7 @@
 
 #include "akashi/area_rule.h"
 #include "core/area_evidence.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/ooc_chat.h"
 #include "core/player_directory.h"
 #include "world/area.h"
@@ -79,13 +79,13 @@ Outcome AreaControls::changeLock(const Actor &f_actor, int f_area_id, LockChange
         l_area.setLockState(f_lock.state);
         if (f_lock.state != Area::LockState::Free) {
             const QVector<int> l_inside = l_area.players();
-            for (const int l_client_id : l_inside) {
-                l_area.invite(l_client_id);
+            for (const int l_player_id : l_inside) {
+                l_area.invite(l_player_id);
             }
         }
         return std::nullopt;
     };
-    const auto l_packets = [&](const LockChange &f_seen, const ClientSession &) -> QList<Packet> { return {serverMessage(m_settings, lockNotice(f_seen.state))}; };
+    const auto l_packets = [&](const LockChange &f_seen, const ClientIdentity &) -> QList<Packet> { return {serverMessage(m_settings, lockNotice(f_seen.state))}; };
     return m_actions.run(changeLockKind(), f_actor, f_area_id, f_lock, noPermissionNeeded, l_change, l_packets);
 }
 
@@ -95,7 +95,7 @@ Outcome AreaControls::changeOwner(const Actor &f_actor, int f_area_id, OwnerChan
     const auto l_change = [&](Action &f_action) -> Refusal {
         Area &l_area = f_action.area();
         l_owned = &l_area;
-        if (!m_players.clientById(f_owner.owner)) {
+        if (!m_players.identityById(f_owner.owner)) {
             return "Unable to find client with ID " + QString::number(f_owner.owner) + ".";
         }
         if (l_area.owners().contains(f_owner.owner) == f_owner.added) {
@@ -109,15 +109,15 @@ Outcome AreaControls::changeOwner(const Actor &f_actor, int f_area_id, OwnerChan
         }
         return std::nullopt;
     };
-    const auto l_packets = [&](const OwnerChange &f_seen, const ClientSession &f_receiver) -> QList<Packet> {
+    const auto l_packets = [&](const OwnerChange &f_seen, const ClientIdentity &f_receiver) -> QList<Packet> {
         QList<Packet> l_list;
         if (f_seen.added) {
-            const ClientSession *l_owner = m_players.clientById(f_seen.owner);
-            l_list.append(serverMessage(m_settings, (l_owner ? l_owner->name() : QString()) + " is now CM in this area."));
+            const ClientIdentity *l_owner = m_players.identityById(f_seen.owner);
+            l_list.append(serverMessage(m_settings, (l_owner ? l_owner->oocName() : QString()) + " is now CM in this area."));
         }
         // A CM also sees what is hidden. Numbers in an old list would mean
         // other evidence.
-        if (f_receiver.clientId() == f_owner.owner && l_owned->evidenceAccess() == EvidenceStore::Access::HiddenCm) {
+        if (f_receiver.id() == f_owner.owner && l_owned->evidenceAccess() == EvidenceStore::Access::HiddenCm) {
             l_list.append(evidenceList(*l_owned, f_receiver));
         }
         return l_list;
@@ -134,7 +134,7 @@ Outcome AreaControls::changeStatus(const Actor &f_actor, int f_area_id, StatusCh
         }
         return std::nullopt;
     };
-    const auto l_packets = [&](const StatusChange &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const StatusChange &f_seen, const ClientIdentity &) -> QList<Packet> {
         return {serverMessage(m_settings, f_actor.characterOrName() + " changed status to " + f_seen.status.toUpper())};
     };
     return m_actions.run(changeStatusKind(), f_actor, f_area_id, f_status, noPermissionNeeded, l_change, l_packets);
@@ -147,7 +147,7 @@ Outcome AreaControls::changeDocument(const Actor &f_actor, int f_area_id, Docume
         f_action.area().changeDoc(f_document.document.isEmpty() ? QStringLiteral("No document.") : f_document.document);
         return std::nullopt;
     };
-    const auto l_packets = [&](const DocumentChange &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const DocumentChange &f_seen, const ClientIdentity &) -> QList<Packet> {
         const QString l_by = f_actor.isPlayer() ? f_actor.ooc_name : f_actor.showname;
         return {serverMessage(m_settings, l_by + (f_seen.document.isEmpty() ? " cleared the document." : " changed the document."))};
     };

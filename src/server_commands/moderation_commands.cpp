@@ -3,6 +3,7 @@
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "core/actions.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/db_manager.h"
@@ -325,7 +326,7 @@ static QString describeContribution(CommandContext &f_context, const akashi::Con
 
 // The verdict line for one permission: the decisive fact first - a mask
 // outranks any grant - and, when refused here, where it does resolve.
-static QString whyLine(CommandContext &f_context, akashi::ClientSession *f_subject, const QString &f_permission)
+static QString whyLine(CommandContext &f_context, const ClientIdentity *f_subject, const QString &f_permission)
 {
     const akashi::Resolution l_resolution = f_subject->explainPermission(f_permission);
     if (!l_resolution.masked_by.isEmpty()) {
@@ -359,20 +360,17 @@ static QString whyLine(CommandContext &f_context, akashi::ClientSession *f_subje
 void cmdWhy(CommandContext &f_context)
 {
     // The two-argument form asks about another player.
-    akashi::ClientSession *l_subject = f_context.server()->clientById(f_context.clientId());
+    const ClientIdentity *l_subject = &f_context.identity();
     QString l_query = f_context.argument(0);
     if (f_context.argc() == 2) {
         const auto l_target_id = f_context.argumentAsInt(0);
-        akashi::ClientSession *l_target = l_target_id ? f_context.server()->clientById(*l_target_id) : nullptr;
+        const ClientIdentity *l_target = l_target_id ? f_context.server()->identityById(*l_target_id) : nullptr;
         if (!l_target) {
             f_context.reply("No client with that ID found.");
             return;
         }
         l_subject = l_target;
         l_query = f_context.argument(1);
-    }
-    if (!l_subject) {
-        return;
     }
     l_query = l_query.toLower();
     if (l_query.startsWith(QLatin1Char('/')))
@@ -523,7 +521,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
     // with the target; targeting their own id on purpose still works.
     akashi::ClientSession *l_exempt = nullptr;
     if (f_target.clientId() != f_context.clientId()) {
-        l_exempt = f_context.server()->clientById(f_context.clientId());
+        l_exempt = f_context.identity().session();
     }
     f_context.server()->moderation()->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
     if (l_until.has_value()) {
@@ -540,13 +538,7 @@ void liftSanction(CommandContext &f_context, TargetPlayer &f_target, const QStri
 akashi::ClientSession *targetClient(CommandContext &f_context, int f_argument_index)
 {
     const auto l_target = f_context.resolveTarget(f_argument_index);
-    return l_target ? f_context.server()->clientById(l_target->clientId()) : nullptr;
-}
-
-Actor actorOf(CommandContext &f_context)
-{
-    const ClientSession *l_client = f_context.server()->clientById(f_context.clientId());
-    return l_client ? l_client->actor() : Actor{.client_id = f_context.clientId()};
+    return l_target ? l_target->identity().session() : nullptr;
 }
 
 void replyWith(CommandContext &f_context, const Outcome &f_outcome)
@@ -690,7 +682,7 @@ void cmdKickUid(CommandContext &f_context)
         const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
                                         ? f_context.moderatorName()
                                         : QStringLiteral("Moderator");
-        f_context.server()->moderation()->kickClients({f_context.server()->clientById(l_target->clientId())}, l_target->ipid(), l_reason, l_moderator);
+        f_context.server()->moderation()->kickClients({l_target->identity().session()}, l_target->ipid(), l_reason, l_moderator);
         f_context.reply("Kicked client with UID " + f_context.argument(0) + " for reason: " + l_reason);
     }
 }

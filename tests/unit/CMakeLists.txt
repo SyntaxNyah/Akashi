@@ -29,7 +29,7 @@ set(UNIT_TESTS
     testimony
     world
     arup_broadcaster
-    playerstateobserver
+    playerlist
     log_service
     moderation_service
     medieval_parser

@@ -28,7 +28,7 @@ struct AKASHI_CORE_EXPORT OwnerChange
     Q_PROPERTY(bool added MEMBER added)
 
   public:
-    int owner = -1; // the client id
+    int owner = -1; // the player id
     bool added = true;
 };
 

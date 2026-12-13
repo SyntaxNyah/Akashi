@@ -4,7 +4,7 @@
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
 #include "core/area_evidence.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/ooc_chat.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
@@ -137,28 +137,27 @@ IcChat::IcChat(Actions &f_actions, const PlayerDirectory &f_players, const Serve
     m_actions.add<IcLine>(sayKind(), std::bind_front(&IcChat::say, this));
 }
 
-Refusal IcChat::maySpeak(const ClientSession &f_client, const QString &f_text) const
+Refusal IcChat::maySpeak(const ClientIdentity &f_identity, const QString &f_text) const
 {
-    if (!f_client.canUseIcChat()) {
+    if (!f_identity.canPerform(permission::ic_chat)) {
         return "You cannot speak while muted.";
     }
     // The client keeps the text when nothing comes back.
-    if (!f_client.isIcMessageAllowed() || f_client.character().isEmpty() || !f_client.canTakePart()) {
+    if (!f_identity.area()->isMessageAllowed() || !m_floodguard.isMessageAllowed() || f_identity.character().isEmpty() || !f_identity.canTakePart()) {
         return QString();
     }
     // Nobody says the same twice, but may go on to the next statement twice.
     const bool l_is_command = jumpCommand(Ao2Format::unescape(f_text)).hasMatch() || f_text == ">" || f_text == "<";
-    return !f_text.isEmpty() && f_text == f_client.lastIcMessage() && !l_is_command ? Refusal(QString()) : std::nullopt;
+    return !f_text.isEmpty() && f_text == f_identity.last_message && !l_is_command ? Refusal(QString()) : std::nullopt;
 }
 
 // Both chose each other, and stand at the same place.
-const ClientSession *IcChat::partnerOf(const ClientSession &f_client, const Area &f_area) const
+const ClientIdentity *IcChat::partnerOf(const ClientIdentity &f_identity, const Area &f_area) const
 {
-    const int l_wanted = f_client.pairingWith();
     const QList<int> l_ids = f_area.players();
     for (const int l_id : l_ids) {
-        const ClientSession *l_other = m_players.clientById(l_id);
-        if (l_other && l_other != &f_client && l_other->characterId() == l_wanted && l_other->pairingWith() == f_client.characterId() && l_other->pos() == f_client.pos()) {
+        const ClientIdentity *l_other = m_players.identityById(l_id);
+        if (l_other && l_other != &f_identity && l_other->char_id == f_identity.pairing_with && l_other->pairing_with == f_identity.char_id && l_other->pos == f_identity.pos) {
             return l_other;
         }
     }
@@ -167,8 +166,7 @@ const ClientSession *IcChat::partnerOf(const ClientSession &f_client, const Area
 
 Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
 {
-    ClientSession *l_client = m_players.clientById(f_actor.client_id);
-    PlayerState *l_player = l_client ? l_client->active_player : nullptr;
+    ClientIdentity *l_player = m_players.identityById(f_actor.player_id);
     f_line.char_id = f_actor.character_id;
     // A plugin that names no character means the player as they look now.
     if (l_player && f_line.char_name.isEmpty()) {
@@ -191,17 +189,17 @@ Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         l_actor.showname = f_line.showname;
     }
 
-    const auto l_permission = [&](const ClientSession &f_client) -> Refusal {
-        if (f_client.areaId() != f_area_id) {
+    const auto l_permission = [&](const ClientIdentity &f_identity) -> Refusal {
+        if (f_identity.areaId() != f_area_id) {
             return "You can only speak in the area that you are in.";
         }
-        if (const Refusal l_refusal = maySpeak(f_client, l_text)) {
+        if (const Refusal l_refusal = maySpeak(f_identity, l_text)) {
             return l_refusal;
         }
         if (l_untidy || l_is_too_long) {
             return l_untidy.value_or(QString());
         }
-        const std::optional<QString> l_filtered = f_client.applyTextFilters(l_text, TextChannel::Ic);
+        const std::optional<QString> l_filtered = f_identity.applyTextFilters(l_text, TextChannel::Ic);
         f_line.message_text = l_filtered.value_or(QString());
         return l_filtered ? std::nullopt : Refusal(QString()); // what a filter took is not talked about
     };
@@ -258,16 +256,16 @@ Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             }
         }
         if (l_has_moved) {
-            l_shown.tellSpeaker(evidenceList(l_area, *l_client));
+            l_shown.tellSpeaker(evidenceList(l_area, *l_player));
         }
 
         if (f_line.has_pair_data) {
-            const ClientSession *l_partner = l_client ? partnerOf(*l_client, l_area) : nullptr;
+            const ClientIdentity *l_partner = l_player ? partnerOf(*l_player, l_area) : nullptr;
             l_shown.partner.other_char_id = l_partner ? f_line.pair_requested : -1;
-            l_shown.partner.other_name = l_partner ? l_partner->iniswap() : QStringLiteral("0");
-            l_shown.partner.other_emote = l_partner ? l_partner->emote() : QStringLiteral("0");
-            l_shown.partner.other_offset = l_partner ? l_partner->offset() : QStringLiteral("0");
-            l_shown.partner.other_flip = l_partner ? l_partner->flipping() : QStringLiteral("0");
+            l_shown.partner.other_name = l_partner ? l_partner->iniswap : QStringLiteral("0");
+            l_shown.partner.other_emote = l_partner ? l_partner->emote : QStringLiteral("0");
+            l_shown.partner.other_offset = l_partner ? l_partner->offset : QStringLiteral("0");
+            l_shown.partner.other_flip = l_partner ? l_partner->flipping : QStringLiteral("0");
         }
 
         testify(l_area, l_actor, l_player, f_line, l_shown);
@@ -285,17 +283,17 @@ Outcome IcChat::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         return std::nullopt;
     };
 
-    const auto l_packets = [&](const IcLine &f_seen, const ClientSession &f_receiver) {
+    const auto l_packets = [&](const IcLine &f_seen, const ClientIdentity &f_receiver) {
         QList<Packet> l_list;
         for (const Notice &l_notice : std::as_const(l_shown.notices)) {
-            if (!l_notice.only_speaker || f_receiver.clientId() == l_actor.client_id) {
+            if (!l_notice.only_speaker || f_receiver.id() == l_actor.player_id) {
                 l_list.append(l_notice.packet ? *l_notice.packet : evidenceList(*l_spoken_in, f_receiver));
             }
         }
         ao2::IcToClient l_message = l_shown.of(f_seen);
         // Everybody finds the evidence at another place in their own list.
         if (l_shown.revealed_evidence >= 0 && !l_shown.statement) {
-            l_message.evidence = l_spoken_in->visibleIndexByEvidenceIndex(l_shown.revealed_evidence, f_receiver.pos(), f_receiver.canPerform(permission::area_cm));
+            l_message.evidence = l_spoken_in->visibleIndexByEvidenceIndex(l_shown.revealed_evidence, f_receiver.pos, f_receiver.canPerform(permission::area_cm));
         }
         return l_list << l_message.write();
     };
@@ -312,9 +310,9 @@ Outcome IcChat::presentEvidence(const Actor &f_actor, int f_area_id, int &f_inde
             return "There is no such evidence.";
         }
         f_index = l_evidence.index;
-        const ClientSession *l_client = m_players.clientById(f_actor.client_id);
-        if (l_client && l_area.evidenceAccess() == EvidenceStore::Access::HiddenCm) {
-            f_revealed = l_area.evidenceIndexByVisibleIndex(f_index, l_client->pos(), l_client->canPerform(permission::area_cm));
+        const ClientIdentity *l_player = m_players.identityById(f_actor.player_id);
+        if (l_player && l_area.evidenceAccess() == EvidenceStore::Access::HiddenCm) {
+            f_revealed = l_area.evidenceIndexByVisibleIndex(f_index, l_player->pos, l_player->canPerform(permission::area_cm));
             if (f_revealed >= 0) {
                 l_area.setEvidenceOwnerToAll(f_revealed);
             }
@@ -324,16 +322,16 @@ Outcome IcChat::presentEvidence(const Actor &f_actor, int f_area_id, int &f_inde
     return m_actions.run(presentEvidenceKind(), f_actor, f_area_id, l_evidence, noPermissionNeeded, l_change, nobodyIsTold);
 }
 
-void IcChat::move(const Area &f_area, PlayerState *f_player, const QString &f_position, Shown &f_shown) const
+void IcChat::move(const Area &f_area, ClientIdentity *f_player, const QString &f_position, Shown &f_shown) const
 {
     const QString l_position = sanitizePosition(f_position);
     if (f_player && f_player->pos != l_position) {
         f_player->pos = l_position;
-        f_shown.tellSpeaker(evidenceList(f_area, *f_player->session()));
+        f_shown.tellSpeaker(evidenceList(f_area, *f_player));
     }
 }
 
-void IcChat::testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, const IcLine &f_line, Shown &f_shown) const
+void IcChat::testify(Area &f_area, const Actor &f_actor, ClientIdentity *f_player, const IcLine &f_line, Shown &f_shown) const
 {
     using State = TestimonyRecorder::State;
     TestimonyRecorder &l_recorder = *f_area.testimonyRecorder();
@@ -384,7 +382,7 @@ void IcChat::testify(Area &f_area, const Actor &f_actor, PlayerState *f_player, 
     }
 }
 
-void IcChat::replay(Area &f_area, const Actor &f_actor, PlayerState *f_player, const QString &f_text, Shown &f_shown) const
+void IcChat::replay(Area &f_area, const Actor &f_actor, ClientIdentity *f_player, const QString &f_text, Shown &f_shown) const
 {
     using Playback = TestimonyRecorder::Playback;
     TestimonyRecorder &l_recorder = *f_area.testimonyRecorder();

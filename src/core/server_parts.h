@@ -3,7 +3,7 @@
 #include <memory>
 
 class DbManager;
-class PlayerStateObserver;
+class PlayerList;
 class QTimer;
 class ServerSettings;
 
@@ -17,7 +17,6 @@ class Broadcaster;
 class CharacterList;
 class CommandService;
 class CoreModerationService;
-class Floodguard;
 class JudgeControls;
 class LogService;
 class Music;
@@ -61,9 +60,8 @@ struct ServerParts
     TextLogWriter *text_log = nullptr;
 
     ArupBroadcaster *area_updates = nullptr;
-    PlayerStateObserver *player_updates = nullptr;
-    Floodguard *floodguard = nullptr; // for messages in the whole server
-    QTimer *timer = nullptr;          // the one that counts for every area
+    PlayerList *player_list = nullptr;
+    QTimer *timer = nullptr; // the one that counts for every area
 
     std::shared_ptr<PacketService> packets;
     ServiceRegistry *services = nullptr;

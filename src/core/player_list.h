@@ -9,29 +9,27 @@
 #include <QString>
 
 namespace akashi {
-class PlayerState;
+class ClientIdentity;
 }
 
-// Keeps every connected client's player list current. The observed unit is
-// the PlayerState, not the connection: each character a person plays is its
-// own PR/PU entry, keyed by the PlayerState id.
-class AKASHI_CORE_EXPORT PlayerStateObserver : public QObject
+// Keeps the player list of every client up to date. Each ClientIdentity has an
+// entry of its own.
+class AKASHI_CORE_EXPORT PlayerList : public QObject
 {
   public:
-    explicit PlayerStateObserver(QObject *parent = nullptr);
-    virtual ~PlayerStateObserver();
+    explicit PlayerList(QObject *parent = nullptr);
+    virtual ~PlayerList();
 
-    void registerPlayer(akashi::PlayerState *f_player);
-    void unregisterPlayer(akashi::PlayerState *f_player);
+    void registerPlayer(akashi::ClientIdentity *f_player);
+    void unregisterPlayer(akashi::ClientIdentity *f_player);
 
     // Drops every tracked player without broadcasting a removal. Server
-    // shutdown deletes the sessions (and their PlayerState children) directly,
-    // so the observer must let go of those pointers first or it is left
-    // holding dangling references.
+    // shutdown deletes the sessions with their identities, so this has to let
+    // go of them first.
     void clear();
 
   private:
-    QList<akashi::PlayerState *> m_players;
+    QList<akashi::ClientIdentity *> m_players;
 
     // Delivers one packet to every watching person once - a session with
     // several characters still receives a single copy.

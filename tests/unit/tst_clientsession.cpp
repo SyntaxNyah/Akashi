@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
+#include "core/client_identity.h"
 #include "core/client_session.h"
-#include "core/player_state.h"
 #include "protocol/packet.h"
 #include "testtools/fake_connection.h"
 
@@ -24,10 +24,9 @@ class tst_ClientSession : public QObject
     void rebindToClosedConnectionKeepsThePending();
     void forwardsConnectionSignals();
     void serverlessSessionForwardsANullPacketWithoutProcessing();
-    void addsOnePlayerAndEnforcesTheCap();
+    void aSessionCanHaveSeveralIdentities();
     void reportsTimeoutWhenNobodyReconnects();
     void aNewConnectionCancelsTheWait();
-    void actorStampAddsIdentityAndSiteKeysWin();
 };
 
 void tst_ClientSession::writesThroughOpenConnection()
@@ -199,23 +198,20 @@ void tst_ClientSession::serverlessSessionForwardsANullPacketWithoutProcessing()
     QCOMPARE(l_session.pending_packets.size(), 0);
 }
 
-void tst_ClientSession::addsOnePlayerAndEnforcesTheCap()
+void tst_ClientSession::aSessionCanHaveSeveralIdentities()
 {
     FakeConnection *l_connection = new FakeConnection(true);
     akashi::ClientSession l_session({}, l_connection, 4);
 
     // The default character exists, reuses the session id, and is active.
-    QCOMPARE(l_session.players.size(), 1);
-    QCOMPARE(l_session.active_player, l_session.players.first());
-    QCOMPARE(l_session.active_player->id(), 4);
-    QCOMPARE(l_session.active_player->session(), &l_session);
+    QCOMPARE(l_session.identities.size(), 1);
+    QCOMPARE(l_session.active_identity, l_session.identities.first());
+    QCOMPARE(l_session.active_identity->id(), 4);
+    QCOMPARE(l_session.active_identity->session(), &l_session);
 
-    // The cap counts existing characters: full at 1, room at 2.
-    QCOMPARE(l_session.addPlayer(9, 1), nullptr);
-    akashi::PlayerState *l_second = l_session.addPlayer(9, 2);
-    QVERIFY(l_second);
+    const akashi::ClientIdentity *l_second = l_session.addIdentity(9);
     QCOMPARE(l_second->id(), 9);
-    QCOMPARE(l_session.players.size(), 2);
+    QCOMPARE(l_session.identities.size(), 2);
 }
 
 void tst_ClientSession::reportsTimeoutWhenNobodyReconnects()
@@ -250,27 +246,6 @@ void tst_ClientSession::aNewConnectionCancelsTheWait()
     QVERIFY(!l_session.reconnect_timer->isActive());
     QCOMPARE(l_timed_out.size(), 0);
     QCOMPARE(l_replacement->written.size(), 1);
-}
-
-void tst_ClientSession::actorStampAddsIdentityAndSiteKeysWin()
-{
-    // A key the firing site provided is never overwritten - the IC
-    // payload's wire-derived char_name must survive the stamp.
-    QVariantMap l_payload{{QStringLiteral("char_name"), QStringLiteral("wire-name")}};
-    akashi::stampActorIdentity(l_payload, 5, 5, QStringLiteral("Phoenix"), QStringLiteral("nick"));
-    QCOMPARE(l_payload.value(QStringLiteral("char_name")).toString(), QStringLiteral("wire-name"));
-    QCOMPARE(l_payload.value(QStringLiteral("client_session_id")).toInt(), 5);
-    QCOMPARE(l_payload.value(QStringLiteral("player_state_id")).toInt(), 5);
-    QCOMPARE(l_payload.value(QStringLiteral("ooc_name")).toString(), QStringLiteral("nick"));
-
-    // An empty payload gets all four keys.
-    QVariantMap l_empty;
-    akashi::stampActorIdentity(l_empty, 3, 7, QStringLiteral("Edgeworth"), QString());
-    QCOMPARE(l_empty.size(), 4);
-    QCOMPARE(l_empty.value(QStringLiteral("client_session_id")).toInt(), 3);
-    QCOMPARE(l_empty.value(QStringLiteral("player_state_id")).toInt(), 7);
-    QCOMPARE(l_empty.value(QStringLiteral("char_name")).toString(), QStringLiteral("Edgeworth"));
-    QVERIFY(l_empty.value(QStringLiteral("ooc_name")).toString().isEmpty());
 }
 
 QTEST_MAIN(tst_ClientSession)

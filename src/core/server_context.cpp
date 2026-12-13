@@ -824,7 +824,7 @@ QStringList ServerContext::rolesWorn(const akashi::PermissionQuery &f_query) con
                        : f_query.acl_role_id);
     }
     const akashi::Area *l_area = areaById(f_query.area_id);
-    if (l_area && l_area->owners().contains(f_query.client_id)) {
+    if (l_area && l_area->owners().contains(f_query.player_id)) {
         l_worn << cm_role_id;
     }
     l_worn.removeAll(QString());
@@ -864,7 +864,7 @@ bool ServerContext::offersLockPassage(const akashi::PermissionQuery &f_query) co
     if (!l_area) {
         return false;
     }
-    return l_area->lockState() != akashi::Area::LockState::Locked || l_area->invited().contains(f_query.client_id);
+    return l_area->lockState() != akashi::Area::LockState::Locked || l_area->invited().contains(f_query.player_id);
 }
 
 // Turns one declaration into grant entries: the @group reference or
@@ -1073,11 +1073,11 @@ void ServerContext::printCompiledOffers() const
 
 QString ServerContext::formatAreaOwner(int f_owner_id)
 {
-    akashi::ClientSession *l_owner = clientById(f_owner_id);
+    const akashi::ClientIdentity *l_owner = identityById(f_owner_id);
     if (!l_owner) {
         return {};
     }
-    return QStringLiteral("[") + QString::number(l_owner->clientId()) + QStringLiteral("] ") + l_owner->character();
+    return QStringLiteral("[") + QString::number(l_owner->id()) + QStringLiteral("] ") + l_owner->character();
 }
 
 void ServerContext::onArupFloorBroadcast(const akashi::Packet &f_packet, int f_floor_id)
@@ -1179,7 +1179,7 @@ void ServerContext::onConnected(akashi::Connection *f_connection)
         return;
     }
 
-    m_player_directory.addClient(user_id, client);
+    m_player_directory.addClient(client);
     m_moderation->applyStoredSanctions(client);
     connect(client, &akashi::ClientSession::connectionClosed, this, std::bind_front(&ServerContext::onClientConnectionClosed, this, client));
     connect(client, &akashi::ClientSession::identityKnown, this, std::bind_front(&ServerContext::removeWaitingSessions, this, client));
@@ -1383,6 +1383,16 @@ akashi::ClientSession *ServerContext::clientById(int id) const
     return m_player_directory.clientById(id);
 }
 
+akashi::ClientIdentity *ServerContext::identityById(int f_id) const
+{
+    return m_player_directory.identityById(f_id);
+}
+
+QList<akashi::ClientIdentity *> ServerContext::identities() const
+{
+    return m_player_directory.identities();
+}
+
 int ServerContext::playerCount() const
 {
     return m_player_directory.joinedCount();
@@ -1441,8 +1451,7 @@ akashi::ServerParts ServerContext::parts()
             .log = m_log_service,
             .text_log = m_text_writer.get(),
             .area_updates = m_arup_broadcaster,
-            .player_updates = &m_player_state_observer,
-            .floodguard = &m_message_floodguard,
+            .player_list = &m_player_list,
             .timer = timer,
             .packets = m_packets,
             .services = m_services};
@@ -1460,11 +1469,11 @@ akashi::CoreModerationService *ServerContext::moderation() const
 
 void ServerContext::refreshFloorClients(int f_floor_id)
 {
-    const QVector<akashi::ClientSession *> l_clients = clients();
-    for (akashi::ClientSession *l_client : l_clients) {
-        if (l_client->isJoined() && floorIdForArea(l_client->areaId()) == f_floor_id) {
-            l_client->sendPacket(ao2::AreaListToClient{.names = l_client->floorAreaNames()}.write());
-            l_client->sendFullArup();
+    const QList<akashi::ClientIdentity *> l_identities = identities();
+    for (akashi::ClientIdentity *l_identity : l_identities) {
+        if (l_identity->session()->isJoined() && floorIdForArea(l_identity->areaId()) == f_floor_id) {
+            l_identity->sendPacket(ao2::AreaListToClient{.names = l_identity->floorAreaNames()}.write());
+            l_identity->sendFullArup();
         }
     }
 }
@@ -1517,7 +1526,7 @@ void ServerContext::removeClient(akashi::ClientSession *f_client)
 {
     akashi::PlayerDisconnectedEvent l_event;
     l_event.client_session_id = f_client->clientId();
-    l_event.player_state_id = f_client->active_player->id();
+    l_event.player_state_id = f_client->active_identity->id();
     l_event.was_joined = f_client->isJoined();
     l_event.ipid = f_client->ipid();
     l_event.hwid = f_client->hwid();
@@ -1530,8 +1539,8 @@ void ServerContext::removeClient(akashi::ClientSession *f_client)
     // destructor never does the real teardown.
     f_client->leave();
     if (l_was_joined) {
-        for (akashi::PlayerState *l_player : f_client->players) {
-            m_player_state_observer.unregisterPlayer(l_player);
+        for (akashi::ClientIdentity *l_identity : std::as_const(f_client->identities)) {
+            m_player_list.unregisterPlayer(l_identity);
         }
     }
     f_client->deleteLater();
@@ -1626,9 +1635,9 @@ void ServerContext::shutdown()
     const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
     m_player_directory.clear();
     // Drop the observer's player pointers too: deleting the sessions below
-    // destroys their PlayerState children, and the observer would otherwise be
+    // destroys their ClientIdentity children, and the observer would otherwise be
     // left holding dangling references for the rest of its life.
-    m_player_state_observer.clear();
+    m_player_list.clear();
     qDeleteAll(l_clients);
 
     delete m_listener;
@@ -1756,16 +1765,16 @@ std::optional<QString> ServerContext::loadFloor(const QString &f_name)
     // Everyone on the floor keeps their place by area name where possible.
     struct Placement
     {
-        akashi::ClientSession *client;
+        akashi::ClientIdentity *identity;
         QString area_name;
     };
     QVector<Placement> l_placements;
     const akashi::Floor *l_existing = m_world->floorByName(f_name);
     if (l_existing) {
-        const QVector<akashi::ClientSession *> l_clients = clients();
-        for (akashi::ClientSession *l_client : l_clients) {
-            if (l_client->isJoined() && m_world->floorIdForArea(l_client->areaId()) == l_existing->id) {
-                l_placements.append({l_client, m_world->areaName(l_client->areaId())});
+        const QList<akashi::ClientIdentity *> l_identities = identities();
+        for (akashi::ClientIdentity *l_identity : l_identities) {
+            if (l_identity->session()->isJoined() && m_world->floorIdForArea(l_identity->areaId()) == l_existing->id) {
+                l_placements.append({l_identity, m_world->areaName(l_identity->areaId())});
             }
         }
     }
@@ -1786,11 +1795,11 @@ std::optional<QString> ServerContext::loadFloor(const QString &f_name)
                 l_area_id = l_candidate;
             }
         }
-        akashi::ClientSession *l_client = l_placement.client;
-        l_client->setAreaId(l_area_id);
-        m_world->areaById(l_area_id)->addClient(characterId(l_client->character()), l_client->clientId());
-        l_client->runAfterRule(akashi::AreaEvents::PlayerJoined,
-                               {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
+        akashi::ClientIdentity *l_identity = l_placement.identity;
+        l_identity->setAreaId(l_area_id);
+        m_world->areaById(l_area_id)->addClient(characterId(l_identity->character()), l_identity->id());
+        l_identity->runAfterRule(akashi::AreaEvents::PlayerJoined,
+                                 {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
     }
     for (int l_area_id : std::as_const(l_floor->area_ids)) {
         m_broadcaster->takenCharacters(*m_world->areaById(l_area_id));
@@ -1810,14 +1819,14 @@ std::optional<QString> ServerContext::reloadWorld()
     // Everyone keeps their place by area name where possible.
     struct Placement
     {
-        akashi::ClientSession *client;
+        akashi::ClientIdentity *identity;
         QString area_name;
     };
     QVector<Placement> l_placements;
-    const QVector<akashi::ClientSession *> l_clients = clients();
-    for (akashi::ClientSession *l_client : l_clients) {
-        if (l_client->isJoined()) {
-            l_placements.append({l_client, m_world->areaName(l_client->areaId())});
+    const QList<akashi::ClientIdentity *> l_identities = identities();
+    for (akashi::ClientIdentity *l_identity : l_identities) {
+        if (l_identity->session()->isJoined()) {
+            l_placements.append({l_identity, m_world->areaName(l_identity->areaId())});
         }
     }
 
@@ -1831,12 +1840,12 @@ std::optional<QString> ServerContext::reloadWorld()
         if (l_area_id < 0) {
             l_area_id = 0;
         }
-        akashi::ClientSession *l_client = l_placement.client;
-        l_client->setAreaId(l_area_id);
-        m_world->areaById(l_area_id)->addClient(characterId(l_client->character()), l_client->clientId());
+        akashi::ClientIdentity *l_identity = l_placement.identity;
+        l_identity->setAreaId(l_area_id);
+        m_world->areaById(l_area_id)->addClient(characterId(l_identity->character()), l_identity->id());
         // The join delivery catches the client up on the rebuilt area.
-        l_client->runAfterRule(akashi::AreaEvents::PlayerJoined,
-                               {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
+        l_identity->runAfterRule(akashi::AreaEvents::PlayerJoined,
+                                 {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
     }
     const QVector<akashi::Area *> l_areas = m_world->areas();
     for (akashi::Area *l_area : l_areas) {
@@ -1911,11 +1920,11 @@ std::optional<QString> ServerContext::removeFloor(int f_floor_id)
 void ServerContext::applyAreaMapping(const QVector<int> &f_mapping)
 {
     m_permission_registry->renumberPlaces(akashi::GrantScope::Area, f_mapping);
-    const QVector<akashi::ClientSession *> l_clients = clients();
-    for (akashi::ClientSession *l_client : l_clients) {
-        const int l_old = l_client->areaId();
+    const QList<akashi::ClientIdentity *> l_identities = identities();
+    for (akashi::ClientIdentity *l_identity : l_identities) {
+        const int l_old = l_identity->areaId();
         if (l_old >= 0 && l_old < f_mapping.size() && f_mapping[l_old] >= 0 && f_mapping[l_old] != l_old) {
-            l_client->setAreaId(f_mapping[l_old]);
+            l_identity->setAreaId(f_mapping[l_old]);
         }
     }
 }

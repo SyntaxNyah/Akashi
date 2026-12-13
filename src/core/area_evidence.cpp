@@ -2,7 +2,7 @@
 
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/player_directory.h"
 #include "protocol/ao2/evidence.h"
 #include "world/area.h"
@@ -38,9 +38,9 @@ static const ActionKind &changeAccessKind()
     return s_kind;
 }
 
-Packet evidenceList(const Area &f_area, const ClientSession &f_client)
+Packet evidenceList(const Area &f_area, const ClientIdentity &f_identity)
 {
-    return ao2::EvidenceListToClient{.evidence = f_area.visibleEvidence(f_client.canPerform(permission::area_cm), f_client.pos())}.write();
+    return ao2::EvidenceListToClient{.evidence = f_area.visibleEvidence(f_identity.canPerform(permission::area_cm), f_identity.pos)}.write();
 }
 
 AreaEvidence::AreaEvidence(Actions &f_actions, const PlayerDirectory &f_players) :
@@ -62,15 +62,15 @@ Outcome AreaEvidence::run(const ActionKind &f_kind, const Actor &f_actor, int f_
         l_area = &f_action.area();
         return f_change(f_action);
     };
-    const auto l_packets = [&](const T &, const ClientSession &f_receiver) -> QList<Packet> { return {evidenceList(*l_area, f_receiver)}; };
+    const auto l_packets = [&](const T &, const ClientIdentity &f_receiver) -> QList<Packet> { return {evidenceList(*l_area, f_receiver)}; };
     return m_actions.run(f_kind, f_actor, f_area_id, f_values, noPermissionNeeded, l_change, l_packets);
 }
 
 int AreaEvidence::indexOf(const Actor &f_actor, const Area &f_area, int f_number) const
 {
-    const ClientSession *l_client = m_players.clientById(f_actor.client_id);
+    const ClientIdentity *l_identity = m_players.identityById(f_actor.player_id);
     // The server and plugins see everything.
-    return f_area.evidenceIndexByVisibleIndex(f_number, l_client ? l_client->pos() : QString(), !l_client || l_client->canPerform(permission::area_cm));
+    return f_area.evidenceIndexByVisibleIndex(f_number, l_identity ? l_identity->pos : QString(), !l_identity || l_identity->canPerform(permission::area_cm));
 }
 
 Outcome AreaEvidence::add(const Actor &f_actor, int f_area_id, NewEvidence f_new)

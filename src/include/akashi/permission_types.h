@@ -22,7 +22,7 @@ struct PermissionInfo
 struct PermissionQuery
 {
     QString permission;
-    int client_id = -1;
+    int player_id = -1; // the identity that asks, which can own an area
     int area_id = -1;
     int floor_id = -1; // the floor the area sits on, for floor-scope offers
     bool is_authenticated = false;

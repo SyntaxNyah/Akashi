@@ -22,8 +22,9 @@ using Refusal = std::optional<QString>;
 // has left.
 struct Actor
 {
-    // -1 when the server or a plugin does it.
+    // The connection. -1 when the server or a plugin does it.
     int client_id = -1;
+    // The number that players see. One connection can have several of them.
     int player_id = -1;
     // The place of the character in the character list, or -1 without one.
     int character_id = -1;
@@ -33,7 +34,7 @@ struct Actor
     QString ooc_name;
     QString ipid;
 
-    bool isPlayer() const { return client_id >= 0; }
+    bool isPlayer() const { return player_id >= 0; }
     QString displayName() const { return showname.isEmpty() ? character : showname; }
     // The character of a player, or the name of the server or plugin.
     QString characterOrName() const { return isPlayer() ? character : showname; }

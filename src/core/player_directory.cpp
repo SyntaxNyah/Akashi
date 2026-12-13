@@ -1,6 +1,7 @@
 #include "core/player_directory.h"
 
-#include "client_session.h"
+#include "core/client_identity.h"
+#include "core/client_session.h"
 
 #include <algorithm>
 #include <functional>
@@ -84,22 +85,32 @@ void PlayerDirectory::returnId(int f_id)
     m_free_ids.append(f_id);
 }
 
-void PlayerDirectory::addClient(int f_id, akashi::ClientSession *f_client)
+void PlayerDirectory::addClient(akashi::ClientSession *f_client)
 {
-    Q_ASSERT(!m_clients_by_id.contains(f_id));
-    m_clients_by_id.insert(f_id, f_client);
     m_clients.append(f_client);
+    for (ClientIdentity *l_identity : std::as_const(f_client->identities)) {
+        addIdentity(l_identity);
+    }
     ++m_ip_counts[ipKey(f_client->remoteIp())];
+}
+
+void PlayerDirectory::addIdentity(ClientIdentity *f_identity)
+{
+    Q_ASSERT(!m_identities.contains(f_identity->id()));
+    m_identities.insert(f_identity->id(), f_identity);
 }
 
 void PlayerDirectory::removeClient(int f_id)
 {
-    akashi::ClientSession *l_client = m_clients_by_id.take(f_id);
+    akashi::ClientSession *l_client = clientById(f_id);
     if (!l_client) {
         return;
     }
     m_clients.removeAll(l_client);
-    freeId(f_id);
+    for (const ClientIdentity *l_identity : std::as_const(l_client->identities)) {
+        m_identities.remove(l_identity->id());
+        freeId(l_identity->id());
+    }
     const auto l_it = m_ip_counts.find(ipKey(l_client->remoteIp()));
     if (l_it != m_ip_counts.end() && --l_it.value() <= 0) {
         m_ip_counts.erase(l_it);
@@ -158,7 +169,22 @@ QString PlayerDirectory::ipKey(const QHostAddress &f_ip)
 
 akashi::ClientSession *PlayerDirectory::clientById(int f_id) const
 {
-    return m_clients_by_id.value(f_id);
+    const ClientIdentity *l_identity = identityById(f_id);
+    return l_identity ? l_identity->session() : nullptr;
+}
+
+ClientIdentity *PlayerDirectory::identityById(int f_id) const
+{
+    return m_identities.value(f_id);
+}
+
+QList<ClientIdentity *> PlayerDirectory::identities() const
+{
+    QList<ClientIdentity *> l_identities;
+    for (const ClientSession *l_client : m_clients) {
+        l_identities.append(l_client->identities);
+    }
+    return l_identities;
 }
 
 QVector<akashi::ClientSession *> PlayerDirectory::clients() const
@@ -174,7 +200,7 @@ int PlayerDirectory::clientCount() const
 void PlayerDirectory::clear()
 {
     m_clients.clear();
-    m_clients_by_id.clear();
+    m_identities.clear();
     m_free_ids.clear();
     m_resting_ids.clear();
     m_ip_counts.clear();

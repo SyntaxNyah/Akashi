@@ -1,6 +1,7 @@
 #include "core/broadcaster.h"
 
 #include "core/character_list.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/player_directory.h"
 #include "protocol/ao2/players.h"
@@ -30,8 +31,8 @@ void Broadcaster::toArea(const Packet &f_packet, int f_area_id) const
     }
     const QVector<int> l_ids = l_area->players();
     for (const int l_id : l_ids) {
-        if (ClientSession *l_client = m_players.clientById(l_id)) {
-            l_client->sendPacket(f_packet);
+        if (ClientIdentity *l_identity = m_players.identityById(l_id)) {
+            l_identity->sendPacket(f_packet);
         }
     }
 }
@@ -47,13 +48,14 @@ void Broadcaster::takenCharacters(const Area &f_area) const
     }
     const Packet l_packet = ao2::CharactersTakenToClient{.taken = l_taken}.write();
 
-    const QVector<ClientSession *> l_clients = m_players.clients();
-    for (ClientSession *l_client : l_clients) {
-        if (l_client->areaId() != f_area.id()) {
+    const QList<ClientIdentity *> l_identities = m_players.identities();
+    for (ClientIdentity *l_identity : l_identities) {
+        if (l_identity->areaId() != f_area.id()) {
             continue;
         }
+        const ClientSession *l_client = l_identity->session();
         if (!l_client->isCharCursed()) {
-            l_client->sendPacket(l_packet);
+            l_identity->sendPacket(l_packet);
             continue;
         }
         // Everything they may not play looks taken.
@@ -61,7 +63,7 @@ void Broadcaster::takenCharacters(const Area &f_area) const
         for (int i = 0; i < l_cursed.size(); ++i) {
             l_cursed[i] = l_taken[i] || !l_client->charCurseList().contains(i);
         }
-        l_client->sendPacket(ao2::CharactersTakenToClient{.taken = l_cursed}.write());
+        l_identity->sendPacket(ao2::CharactersTakenToClient{.taken = l_cursed}.write());
     }
 }
 

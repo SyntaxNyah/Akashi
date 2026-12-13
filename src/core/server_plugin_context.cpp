@@ -244,11 +244,11 @@ Refusal ServerPluginContext::performFor(int f_client_id, const QString &f_action
         return QStringLiteral("This plugin may not perform actions.");
     }
     const auto l_directory = server<PlayerDirectory>("akashi.players");
-    const ClientSession *l_client = l_directory ? l_directory->clientById(f_client_id) : nullptr;
-    if (!l_client) {
+    const ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_client_id) : nullptr;
+    if (!l_identity) {
         return QStringLiteral("The player is not there anymore.");
     }
-    const Outcome l_outcome = l_actions->perform(l_client->actor(), l_client->areaId(), f_action, f_values);
+    const Outcome l_outcome = l_actions->perform(l_identity->actor(), l_identity->areaId(), f_action, f_values);
     return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
 }
 
@@ -406,9 +406,9 @@ QList<TargetPlayer> ServerPluginContext::players() const
         return l_players;
     }
     if (const auto l_directory = server<PlayerDirectory>("akashi.players")) {
-        const QVector<ClientSession *> l_clients = l_directory->clients();
-        for (ClientSession *l_client : l_clients) {
-            l_players.append(TargetPlayer(l_client));
+        const QList<ClientIdentity *> l_identities = l_directory->identities();
+        for (ClientIdentity *l_identity : l_identities) {
+            l_players.append(TargetPlayer(l_identity));
         }
     }
     return l_players;
@@ -420,8 +420,8 @@ std::optional<TargetPlayer> ServerPluginContext::player(int f_client_id) const
         return std::nullopt;
     }
     const auto l_directory = server<PlayerDirectory>("akashi.players");
-    ClientSession *l_client = l_directory ? l_directory->clientById(f_client_id) : nullptr;
-    return l_client ? std::optional<TargetPlayer>(TargetPlayer(l_client)) : std::nullopt;
+    ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_client_id) : nullptr;
+    return l_identity ? std::optional<TargetPlayer>(TargetPlayer(l_identity)) : std::nullopt;
 }
 
 int ServerPluginContext::areaCount() const

@@ -1,7 +1,7 @@
 #include "core/command_service.h"
 
 #include "akashi/command_context.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 
 #include <QPointer>
 
@@ -20,12 +20,12 @@ ServiceVersion CommandService::serviceVersion() const
     return {1, 0, 0};
 }
 
-void CommandService::runFor(ClientSession &f_caller, const QString &f_command, const QStringList &f_arguments) const
+void CommandService::runFor(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments) const
 {
     runFrom(f_caller, f_command, f_arguments, shadowsOf(f_command));
 }
 
-void CommandService::runFrom(ClientSession &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const
+void CommandService::runFrom(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const
 {
     CommandContext l_context(&f_caller, m_server, f_arguments, f_command);
     if (f_shadows.isEmpty()) {

@@ -3,7 +3,7 @@
 #include "akashi/area_rule.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "protocol/ao2/music.h"
 #include "world/area.h"
 #include "world/floor.h"
@@ -31,20 +31,20 @@ static const ActionKind &requestSongKind()
     return s_kind;
 }
 
-static Refusal mayChangeMusic(const ClientSession &f_client)
+static Refusal mayChangeMusic(const ClientIdentity &f_identity)
 {
-    if (!f_client.canTakePart()) {
+    if (!f_identity.canTakePart()) {
         return "Spectators are blocked from changing the music.";
     }
-    return f_client.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the music.");
+    return f_identity.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the music.");
 }
 
-static Refusal mayChangeAmbience(const ClientSession &f_client)
+static Refusal mayChangeAmbience(const ClientIdentity &f_identity)
 {
-    if (!f_client.canTakePart()) {
+    if (!f_identity.canTakePart()) {
         return "Spectators are blocked from changing the ambience.";
     }
-    return f_client.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the ambience.");
+    return f_identity.canPerform(permission::change_music) ? std::nullopt : Refusal("You are blocked from changing the ambience.");
 }
 
 Music::Music(Actions &f_actions, const World &f_world) :
@@ -80,7 +80,7 @@ Outcome Music::play(const Actor &f_actor, int f_area_id, Song f_song)
         f_action.log(log_type::Music, f_song.song);
         return std::nullopt;
     };
-    const auto l_packets = [&](const Song &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const Song &f_seen, const ClientIdentity &) -> QList<Packet> {
         ao2::MusicToClient l_music{.song = f_seen.song, .character = f_actor.character_id, .showname = f_seen.showname, .loops = f_seen.loops, .channel = 0};
         if (f_seen.effects >= 0) {
             l_music.effects = f_seen.effects;
@@ -102,7 +102,7 @@ Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
         f_action.area().changeAmbience(f_sound.song);
         return std::nullopt;
     };
-    const auto l_packets = [&](const Sound &f_seen, const ClientSession &) -> QList<Packet> {
+    const auto l_packets = [&](const Sound &f_seen, const ClientIdentity &) -> QList<Packet> {
         return {ao2::MusicToClient{.song = f_seen.song, .showname = f_seen.showname, .loops = true, .channel = 1}.write()};
     };
     // Whoever may change the background gets the sound that belongs to it.
@@ -113,7 +113,7 @@ Outcome Music::playAmbience(const Actor &f_actor, int f_area_id, Sound f_sound)
 Outcome Music::request(const Actor &f_actor, int f_area_id, SongRequest f_wish)
 {
     const auto l_change = [&](Action &f_action) -> Refusal {
-        f_action.answer(f_action.area().jukebox()->queueSong(f_actor.client_id, f_wish.song));
+        f_action.answer(f_action.area().jukebox()->queueSong(f_actor.player_id, f_wish.song));
         return std::nullopt;
     };
     return m_actions.run(requestSongKind(), f_actor, f_area_id, f_wish, mayChangeMusic, l_change, nobodyIsTold);

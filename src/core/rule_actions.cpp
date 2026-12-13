@@ -2,7 +2,8 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
+#include "core/ooc_chat.h"
 #include "core/server_context.h"
 #include "core/text_filter_registry.h"
 #include "packets/text_utils.h"
@@ -27,13 +28,11 @@ namespace akashi {
 
 namespace {
 
-// Every action resolves the acting client the same way - by the session,
-// since checks and reactions are about the person, not the user slot; a
-// null client means the event fired without anyone attached, so checks
-// pass and sends no-op.
-akashi::ClientSession *clientFor(ServerContext *f_server, const RuleContext &f_context)
+// Who the event is about. Null when nobody in particular did it; then checks
+// pass and nothing is sent.
+akashi::ClientIdentity *identityFor(ServerContext *f_server, const RuleContext &f_context)
 {
-    return f_server->clientById(f_context.client_session_id);
+    return f_server->identityById(f_context.player_state_id);
 }
 
 akashi::Area *areaFor(ServerContext *f_server, const RuleContext &f_context)
@@ -121,8 +120,8 @@ BeforeRuleFunction checkSetting(ServerContext *f_server, ServiceRegistry &, cons
             return {};
         if (Area::staticMetaObject.property(l_property_index).read(l_area).toBool())
             return {};
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_bypass.isEmpty() && l_client && l_client->canPerform(l_bypass))
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
             return {};
         return {false, l_message};
     };
@@ -150,11 +149,11 @@ BeforeRuleFunction checkIniswap(ServerContext *f_server, ServiceRegistry &, cons
 {
     return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_area || !l_client || l_area->isIniswapAllowed())
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_area || !l_identity || l_area->isIniswapAllowed())
             return {};
         const QString l_char_name = f_ctx.payload.value(QStringLiteral("char_name")).toString();
-        if (l_char_name.isEmpty() || l_char_name.compare(l_client->character(), Qt::CaseInsensitive) == 0)
+        if (l_char_name.isEmpty() || l_char_name.compare(l_identity->character(), Qt::CaseInsensitive) == 0)
             return {};
         const QStringList l_split = l_char_name.split(QStringLiteral("/"));
         if (!f_server->characters().contains(l_split.at(0), Qt::CaseInsensitive) || l_split.contains(QStringLiteral("..")))
@@ -170,11 +169,11 @@ BeforeRuleFunction checkShowname(ServerContext *f_server, ServiceRegistry &, con
 {
     return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_area || !l_client || l_area->isShownameAllowed())
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_area || !l_identity || l_area->isShownameAllowed())
             return {};
         const QString l_showname = stripZalgo(f_ctx.payload.value(QStringLiteral("showname")).toString().trimmed());
-        if (l_showname.isEmpty() || l_showname == l_client->character())
+        if (l_showname.isEmpty() || l_showname == l_identity->character())
             return {};
         return {false, QStringLiteral("Shownames are not allowed in this area!")};
     };
@@ -184,8 +183,8 @@ BeforeRuleFunction checkShowname(ServerContext *f_server, ServiceRegistry &, con
 BeforeRuleFunction checkEvidenceAccess(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (l_client && !l_client->canModifyEvidence())
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (l_identity && !l_identity->canModifyEvidence())
             return {false, QStringLiteral("You are not allowed to modify the evidence here.")};
         return {};
     };
@@ -197,8 +196,8 @@ BeforeRuleFunction checkBackground(ServerContext *f_server, ServiceRegistry &, c
 {
     return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (l_area && l_area->isBgLocked() && l_client && !l_client->canPerform(permission::change_locked_background))
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (l_area && l_area->isBgLocked() && l_identity && !l_identity->canPerform(permission::change_locked_background))
             return {false, QStringLiteral("This area's background is locked.")};
         return {};
     };
@@ -217,10 +216,10 @@ BeforeRuleFunction checkFreePlay(ServerContext *f_server, ServiceRegistry &, con
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (!l_area || l_area->isPlayEnabled())
             return {};
-        if (l_area->owners().contains(f_ctx.client_session_id))
+        if (l_area->owners().contains(f_ctx.player_state_id))
             return {};
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_bypass.isEmpty() && l_client && l_client->canPerform(l_bypass))
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
             return {};
         return {false, l_message};
     };
@@ -239,8 +238,8 @@ BeforeRuleFunction checkWtce(ServerContext *f_server, ServiceRegistry &, const Q
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (!l_area || l_area->isWtceAllowed())
             return {};
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_bypass.isEmpty() && l_client && l_client->canPerform(l_bypass))
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
             return {};
         return {false, l_message};
     };
@@ -259,9 +258,9 @@ TransformRuleFunction stripShouts(ServerContext *f_server, ServiceRegistry &, co
             return {};
         if (f_ctx.payload.value(QStringLiteral("objection_mod")).toString() == QStringLiteral("0"))
             return {};
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (l_client)
-            l_client->sendServerMessage(QStringLiteral("Shouts have been disabled in this area."));
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (l_identity)
+            l_identity->sendServerMessage(QStringLiteral("Shouts have been disabled in this area."));
         return {{QStringLiteral("objection_mod"), QStringLiteral("0")}};
     };
 }
@@ -308,64 +307,69 @@ AfterRuleFunction sendMessage(ServerContext *f_server, ServiceRegistry &, const 
     QString l_message = f_args.value(QStringLiteral("message")).toString();
     bool l_to_area = f_args.value(QStringLiteral("target")).toString() == QStringLiteral("area");
     return [f_server, l_message, l_to_area](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_client || l_message.isEmpty())
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_identity || l_message.isEmpty())
             return;
         if (l_to_area)
-            l_client->sendServerMessageArea(l_message);
+            f_server->broadcast(serverMessage(*f_server->serverSettings(), l_message), l_identity->areaId());
         else
-            l_client->sendServerMessage(l_message);
+            l_identity->sendServerMessage(l_message);
     };
 }
 
 AfterRuleFunction sendEvidenceList(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (l_client && l_area)
-            l_client->sendEvidenceList(l_area);
+        if (!l_identity || !l_area)
+            return;
+        const QList<akashi::ClientIdentity *> l_identities = f_server->identities();
+        for (akashi::ClientIdentity *l_other : l_identities) {
+            if (l_other->areaId() == l_identity->areaId())
+                l_other->updateEvidenceList();
+        }
     };
 }
 
 AfterRuleFunction sendPenalties(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (!l_client || !l_area)
+        if (!l_identity || !l_area)
             return;
-        l_client->sendPacket(ao2::PenaltyToClient{.bar = 1, .value = l_area->defHP()}.write());
-        l_client->sendPacket(ao2::PenaltyToClient{.bar = 2, .value = l_area->proHP()}.write());
+        l_identity->sendPacket(ao2::PenaltyToClient{.bar = 1, .value = l_area->defHP()}.write());
+        l_identity->sendPacket(ao2::PenaltyToClient{.bar = 2, .value = l_area->proHP()}.write());
     };
 }
 
 AfterRuleFunction sendBackground(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (l_client && l_area)
-            l_client->sendPacket(ao2::BackgroundToClient{.background = l_area->background(), .position = l_area->side()}.write());
+        if (l_identity && l_area)
+            l_identity->sendPacket(ao2::BackgroundToClient{.background = l_area->background(), .position = l_area->side()}.write());
     };
 }
 
 AfterRuleFunction sendTimers(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (!l_client || !l_area)
+        if (!l_identity || !l_area)
             return;
         const QList<QTimer *> l_timers = l_area->timers();
         for (QTimer *l_timer : l_timers) {
             int l_timer_id = l_timers.indexOf(l_timer) + 1;
             if (l_timer->isActive()) {
-                l_client->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_SHOW}.write());
-                l_client->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_START, .milliseconds = QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_timer->remainingTime()))}.write());
+                l_identity->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_SHOW}.write());
+                l_identity->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_START, .milliseconds = QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_timer->remainingTime()))}.write());
             }
             else {
-                l_client->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_HIDE}.write());
+                l_identity->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_HIDE}.write());
             }
         }
     };
@@ -375,13 +379,13 @@ AfterRuleFunction sendTimers(ServerContext *f_server, ServiceRegistry &, const Q
 AfterRuleFunction sendSong(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (!l_client || !l_area)
+        if (!l_identity || !l_area)
             return;
-        l_client->sendPacket(ao2::SongListToClient{.songs = l_area->jukebox()->resolvedList()}.write());
-        l_client->sendPacket(ao2::MusicToClient{.song = l_area->currentAmbience(), .showname = f_server->serverNickname(), .loops = true, .channel = 1}.write());
-        l_client->sendPacket(ao2::MusicToClient{.song = l_area->currentMusic(), .showname = f_server->serverNickname(), .loops = true}.write());
+        l_identity->sendPacket(ao2::SongListToClient{.songs = l_area->jukebox()->resolvedList()}.write());
+        l_identity->sendPacket(ao2::MusicToClient{.song = l_area->currentAmbience(), .showname = f_server->serverNickname(), .loops = true, .channel = 1}.write());
+        l_identity->sendPacket(ao2::MusicToClient{.song = l_area->currentMusic(), .showname = f_server->serverNickname(), .loops = true}.write());
     };
 }
 
@@ -392,21 +396,21 @@ AfterRuleFunction sendFloorAreas(ServerContext *f_server, ServiceRegistry &, con
         int l_from_floor = f_ctx.payload.value(QStringLiteral("from_floor"), -1).toInt();
         if (l_from_floor == f_ctx.floor_id)
             return;
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
-        if (!l_client)
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        if (!l_identity)
             return;
-        l_client->sendPacket(ao2::AreaListToClient{.names = l_client->floorAreaNames()}.write());
-        l_client->sendFullArup();
+        l_identity->sendPacket(ao2::AreaListToClient{.names = l_identity->floorAreaNames()}.write());
+        l_identity->sendFullArup();
     };
 }
 
 AfterRuleFunction sendAreaDescription(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (l_client && l_area && l_area->sendAreaMessageOnJoin())
-            l_client->sendServerMessage(l_area->areaMessage());
+        if (l_identity && l_area && l_area->sendAreaMessageOnJoin())
+            l_identity->sendServerMessage(l_area->areaMessage());
     };
 }
 
@@ -417,18 +421,18 @@ AfterRuleFunction revokeInvite(ServerContext *f_server, ServiceRegistry &, const
     return [f_server](const RuleContext &f_ctx) {
         const int l_from = f_ctx.payload.value(QStringLiteral("from_area"), -1).toInt();
         akashi::Area *l_area = f_server->areaById(l_from);
-        if (l_area && !l_area->owners().contains(f_ctx.client_session_id))
-            l_area->uninvite(f_ctx.client_session_id);
+        if (l_area && !l_area->owners().contains(f_ctx.player_state_id))
+            l_area->uninvite(f_ctx.player_state_id);
     };
 }
 
 AfterRuleFunction sendLockNotice(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
 {
     return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
-        if (l_client && l_area && l_area->lockState() == akashi::Area::LockState::Spectatable)
-            l_client->sendServerMessage(QStringLiteral("Area ") + f_server->areaName(f_ctx.area_id) + QStringLiteral(" is spectate-only; to chat IC you will need to be invited by the CM."));
+        if (l_identity && l_area && l_area->lockState() == akashi::Area::LockState::Spectatable)
+            l_identity->sendServerMessage(QStringLiteral("Area ") + f_server->areaName(f_ctx.area_id) + QStringLiteral(" is spectate-only; to chat IC you will need to be invited by the CM."));
     };
 }
 

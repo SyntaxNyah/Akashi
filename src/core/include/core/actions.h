@@ -7,7 +7,7 @@
 #include "akashi/action.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "core/player_state.h"
+#include "core/client_identity.h"
 #include "protocol/packet.h"
 #include "shared/owned_registry.h"
 #include "world/area.h"
@@ -22,7 +22,6 @@
 
 namespace akashi {
 
-class ClientSession;
 class Log;
 class PlayerDirectory;
 class RuleRegistry;
@@ -60,11 +59,12 @@ struct Outcome
 };
 
 // Says why a player may not do something. The server and plugins are not asked.
-using ActionPermission = std::function<Refusal(const ClientSession &f_client)>;
-AKASHI_CORE_EXPORT Refusal noPermissionNeeded(const ClientSession &f_client);
+using ActionPermission = std::function<Refusal(const ClientIdentity &f_identity)>;
+AKASHI_CORE_EXPORT Refusal noPermissionNeeded(const ClientIdentity &f_identity);
 
-// Picks who is told, out of everyone on the server.
-using ActionReceivers = std::function<bool(const ClientSession &f_client)>;
+// Picks who is told, out of everyone on the server. Somebody with several
+// identities is told once.
+using ActionReceivers = std::function<bool(const ClientIdentity &f_identity)>;
 
 // The values of an action, whatever their type. The properties of the type are
 // what plugins see and change; an enum is a word to them, like "play".
@@ -104,7 +104,7 @@ class AKASHI_CORE_EXPORT Action
 };
 
 // For an action that the players in the area do not need to hear of.
-inline constexpr auto nobodyIsTold = [](const auto &, const ClientSession &) { return QList<Packet>(); };
+inline constexpr auto nobodyIsTold = [](const auto &, const ClientIdentity &) { return QList<Packet>(); };
 
 // The one way to change something in an area. The actions themselves are
 // ordinary functions that call run(), like Music::play().
@@ -140,10 +140,10 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     template <typename T>
     Outcome run(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, T &f_values, const ActionPermission &f_permission,
                 const std::function<Refusal(Action &f_action)> &f_change,
-                const std::type_identity_t<std::function<QList<Packet>(const T &f_seen, const ClientSession &f_receiver)>> &f_packets,
+                const std::type_identity_t<std::function<QList<Packet>(const T &f_seen, const ClientIdentity &f_receiver)>> &f_packets,
                 const ActionReceivers &f_receives = {})
     {
-        const auto l_packets = [&](const QVariantMap &f_seen, const ClientSession &f_receiver) {
+        const auto l_packets = [&](const QVariantMap &f_seen, const ClientIdentity &f_receiver) {
             T l_seen = f_values;
             ActionValues{&T::staticMetaObject, &l_seen}.write(f_seen);
             return f_packets(l_seen, f_receiver);
@@ -187,11 +187,11 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     template <typename Function>
     using Hooks = QHash<QString, QList<Hook<Function>>>;
 
-    using PacketMaker = std::function<QList<Packet>(const QVariantMap &f_seen, const ClientSession &f_receiver)>;
+    using PacketMaker = std::function<QList<Packet>(const QVariantMap &f_seen, const ClientIdentity &f_receiver)>;
 
     struct Receiver
     {
-        QPointer<ClientSession> client;
+        QPointer<ClientIdentity> identity;
         QList<Packet> packets;
     };
 
@@ -202,7 +202,8 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
         ActionKind kind;
         ActionInfo info;
         QPointer<Area> area;
-        QPointer<ClientSession> client;
+        // Null when the server or a plugin does it.
+        QPointer<ClientIdentity> identity;
         // How many actions led to this one.
         int depth = 0;
         QList<Receiver> receivers;
@@ -216,8 +217,8 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
         QPointer<Area> area;
         Area::State state;
         // Null when the server or a plugin does it.
-        QPointer<PlayerState> player;
-        PlayerState::State player_state;
+        QPointer<ClientIdentity> identity;
+        ClientIdentity::State identity_state;
     };
 
     template <typename Function>

@@ -1,8 +1,10 @@
 #include "akashi/command_context.h"
 
 #include "akashi/permissions.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
+#include "core/ooc_chat.h"
 #include "core/server_context.h"
 #include "shared/random.h"
 #include "world/area.h"
@@ -11,78 +13,86 @@ namespace akashi {
 
 // -- TargetPlayer --
 
-TargetPlayer::TargetPlayer(akashi::ClientSession *f_client) :
-    m_client(f_client)
+TargetPlayer::TargetPlayer(ClientIdentity *f_identity) :
+    m_identity(f_identity)
 {}
 
-int TargetPlayer::clientId() const { return m_client->clientId(); }
-QString TargetPlayer::name() const { return m_client->name(); }
-QString TargetPlayer::character() const { return m_client->character(); }
-int TargetPlayer::areaId() const { return m_client->areaId(); }
-QString TargetPlayer::ipid() const { return m_client->ipid(); }
-bool TargetPlayer::isAuthenticated() const { return m_client->isAuthenticated(); }
-bool TargetPlayer::canPerform(const QString &f_permission) const { return m_client->canPerform(f_permission); }
+TargetPlayer::TargetPlayer(ClientSession *f_client) :
+    TargetPlayer(f_client->active_identity)
+{}
+
+int TargetPlayer::clientId() const { return m_identity->id(); }
+QString TargetPlayer::name() const { return m_identity->oocName(); }
+QString TargetPlayer::character() const { return m_identity->character(); }
+int TargetPlayer::areaId() const { return m_identity->areaId(); }
+QString TargetPlayer::ipid() const { return m_identity->session()->ipid(); }
+bool TargetPlayer::isAuthenticated() const { return m_identity->isAuthenticated(); }
+bool TargetPlayer::canPerform(const QString &f_permission) const { return m_identity->canPerform(f_permission); }
 
 void TargetPlayer::reply(const QString &f_message)
 {
-    m_client->sendServerMessage(f_message);
+    m_identity->sendServerMessage(f_message);
 }
 
 bool TargetPlayer::hasSanction(const QString &f_sanction_id) const
 {
-    return m_client->hasSanction(f_sanction_id);
+    return m_identity->session()->hasSanction(f_sanction_id);
 }
 
 void TargetPlayer::setSanction(const QString &f_sanction_id, bool f_active)
 {
-    m_client->setSanction(f_sanction_id, f_active);
+    m_identity->session()->setSanction(f_sanction_id, f_active);
 }
 
 void TargetPlayer::changeArea(int f_area_id)
 {
-    m_client->changeArea(f_area_id);
+    m_identity->changeArea(f_area_id);
 }
 
 void TargetPlayer::forceCharacterSelect()
 {
-    m_client->takeCharacter(-1, true);
+    m_identity->takeCharacter(-1, true);
 }
 
 void TargetPlayer::sendPacket(const QString &f_header, const QStringList &f_fields)
 {
-    m_client->sendPacket(f_header, f_fields);
+    m_identity->sendPacket(Packet(f_header, f_fields));
 }
 
 void TargetPlayer::closeSocket()
 {
-    m_client->closeSocket();
+    m_identity->session()->closeSocket();
 }
 
-QHostAddress TargetPlayer::remoteIp() const { return m_client->remoteIp(); }
-QString TargetPlayer::hwid() const { return m_client->hwid(); }
-QString TargetPlayer::characterName() const { return m_client->characterName(); }
-bool TargetPlayer::isPmMuted() const { return m_client->isPmMuted(); }
-QList<PlayerState *> TargetPlayer::players() const { return m_client->players; }
+QHostAddress TargetPlayer::remoteIp() const { return m_identity->session()->remoteIp(); }
+QString TargetPlayer::hwid() const { return m_identity->session()->hwid(); }
+QString TargetPlayer::characterName() const { return m_identity->showname(); }
+bool TargetPlayer::isPmMuted() const { return m_identity->isPmMuted(); }
 
 // -- CommandContext --
 
-CommandContext::CommandContext(akashi::ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+CommandContext::CommandContext(ClientIdentity *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
                                const QString &f_command_name) :
     CommandCall(f_command_name, f_arguments),
     m_invoker(f_invoker),
     m_server(f_server)
 {}
 
-int CommandContext::clientId() const { return m_invoker->clientId(); }
-QString CommandContext::name() const { return m_invoker->name(); }
+CommandContext::CommandContext(ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+                               const QString &f_command_name) :
+    CommandContext(f_invoker->active_identity, f_server, f_arguments, f_command_name)
+{}
+
+int CommandContext::clientId() const { return m_invoker->id(); }
+QString CommandContext::name() const { return m_invoker->oocName(); }
 QString CommandContext::character() const { return m_invoker->character(); }
-QString CommandContext::characterName() const { return m_invoker->characterName(); }
+QString CommandContext::characterName() const { return m_invoker->showname(); }
 int CommandContext::areaId() const { return m_invoker->areaId(); }
 
-Area *CommandContext::area() const { return m_server->areaById(m_invoker->areaId()); }
-QString CommandContext::areaName() const { return m_invoker->areaName(); }
-QString CommandContext::ipid() const { return m_invoker->ipid(); }
-QString CommandContext::hwid() const { return m_invoker->hwid(); }
+Area *CommandContext::area() const { return m_invoker->area(); }
+QString CommandContext::areaName() const { return m_invoker->area()->name(); }
+QString CommandContext::ipid() const { return m_invoker->session()->ipid(); }
+QString CommandContext::hwid() const { return m_invoker->session()->hwid(); }
 bool CommandContext::isAuthenticated() const { return m_invoker->isAuthenticated(); }
 
 bool CommandContext::canPerform(const QString &f_permission) const
@@ -114,16 +124,16 @@ bool CommandContext::targetIsImmune(int f_target_id) const
         akashi::Area *l_area = m_server->areaById(areaId());
         return l_area && l_area->owners().contains(f_target_id);
     }
-    akashi::ClientSession *l_target = m_server->clientById(f_target_id);
+    const ClientIdentity *l_target = m_server->identityById(f_target_id);
     return l_target && l_target->canPerform(l_spec->target_immune_if);
 }
 
-QString CommandContext::aclRoleId() const { return m_invoker->aclRoleId(); }
-void CommandContext::setAclRoleId(const QString &f_role_id) { m_invoker->setAclRoleId(f_role_id); }
-QString CommandContext::moderatorName() const { return m_invoker->moderatorName(); }
-void CommandContext::setModeratorName(const QString &f_name) { m_invoker->setModeratorName(f_name); }
-void CommandContext::setAuthenticated(bool f_state) { m_invoker->setAuthenticated(f_state); }
-void CommandContext::setInLoginPrompt(bool f_state) { m_invoker->setInLoginPrompt(f_state); }
+QString CommandContext::aclRoleId() const { return m_invoker->session()->aclRoleId(); }
+void CommandContext::setAclRoleId(const QString &f_role_id) { m_invoker->session()->setAclRoleId(f_role_id); }
+QString CommandContext::moderatorName() const { return m_invoker->session()->moderatorName(); }
+void CommandContext::setModeratorName(const QString &f_name) { m_invoker->session()->setModeratorName(f_name); }
+void CommandContext::setAuthenticated(bool f_state) { m_invoker->session()->setAuthenticated(f_state); }
+void CommandContext::setInLoginPrompt(bool f_state) { m_invoker->session()->setInLoginPrompt(f_state); }
 
 void CommandContext::reply(const QString &f_message)
 {
@@ -132,31 +142,30 @@ void CommandContext::reply(const QString &f_message)
 
 void CommandContext::replyToArea(const QString &f_message)
 {
-    m_invoker->sendServerMessageArea(f_message);
+    m_server->broadcast(serverMessage(*m_server->serverSettings(), f_message), areaId());
 }
 
 void CommandContext::replyToServer(const QString &f_message)
 {
-    m_invoker->sendServerBroadcast(f_message);
+    m_server->broadcast(serverMessage(*m_server->serverSettings(), f_message));
 }
 
 void CommandContext::sendPacket(const QString &f_header, const QStringList &f_fields)
 {
-    m_invoker->sendPacket(f_header, f_fields);
+    m_invoker->sendPacket(Packet(f_header, f_fields));
 }
 
 std::optional<TargetPlayer> CommandContext::player(const QString &f_argument) const
 {
-    akashi::ClientSession *l_client = has(f_argument) ? m_server->clientById(number(f_argument)) : nullptr;
-    return l_client ? std::optional(TargetPlayer(l_client)) : std::nullopt;
+    ClientIdentity *l_identity = has(f_argument) ? m_server->identityById(number(f_argument)) : nullptr;
+    return l_identity ? std::optional(TargetPlayer(l_identity)) : std::nullopt;
 }
 
 std::optional<TargetPlayer> CommandContext::resolveTarget(int f_argument_index)
 {
     if (auto l_id = argumentAsInt(f_argument_index)) {
-        akashi::ClientSession *l_client = m_server->clientById(*l_id);
-        if (l_client) {
-            return TargetPlayer(l_client);
+        if (ClientIdentity *l_identity = m_server->identityById(*l_id)) {
+            return TargetPlayer(l_identity);
         }
         reply("No client with ID " + argument(f_argument_index) + " found.");
         return std::nullopt;

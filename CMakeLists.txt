@@ -94,8 +94,8 @@ set(AKASHI_SOURCES
   src/core/db_manager.h
   src/core/player_directory.cpp
   src/core/include/core/player_directory.h
-  src/core/player_state_observer.cpp
-  src/core/player_state_observer.h
+  src/core/player_list.cpp
+  src/core/player_list.h
   src/core/server_publisher.cpp
   src/core/server_publisher.h
   src/core/rule_actions.cpp
@@ -136,8 +136,8 @@ set(AKASHI_SOURCES
   src/core/medieval_parser.h
   src/core/mmdb_reader.cpp
   src/core/mmdb_reader.h
-  src/core/player_state.cpp
-  src/core/include/core/player_state.h
+  src/core/client_identity.cpp
+  src/core/include/core/client_identity.h
   src/core/server_settings.h
   src/core/server_context.cpp
   src/core/server_context.h

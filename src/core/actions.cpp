@@ -3,13 +3,15 @@
 #include "akashi/area_rule.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
 #include "core/player_directory.h"
 #include "log/log.h"
 #include "world/area.h"
 #include "world/floor.h"
 #include "world/rule_registry.h"
 #include "world/world.h"
+
+#include <QSet>
 
 namespace akashi {
 
@@ -74,7 +76,7 @@ bool ActionValues::write(const QVariantMap &f_values) const
     return true;
 }
 
-Refusal noPermissionNeeded(const ClientSession &) { return std::nullopt; }
+Refusal noPermissionNeeded(const ClientIdentity &) { return std::nullopt; }
 
 Actions::Actions(World &f_world, const PlayerDirectory &f_players, RuleRegistry &f_rules, Log &f_log, ServiceRegistry *f_services) :
     m_world(f_world),
@@ -182,7 +184,7 @@ Outcome Actions::runValues(const ActionKind &f_kind, const Actor &f_actor, int f
     Run l_run{.kind = f_kind,
               .info = {f_kind.name, f_actor, f_area_id, f_values.read(), f_values.read()},
               .area = m_world.areaById(f_area_id),
-              .client = m_players.clientById(f_actor.client_id),
+              .identity = m_players.identityById(f_actor.player_id),
               .depth = m_running + m_told_depth};
     if (l_run.depth >= MAX_DEPTH) {
         qCWarning(akashiServer) << "Refused" << f_kind.name << "because too many actions in a row set each other off.";
@@ -204,7 +206,7 @@ Refusal Actions::ask(Run &f_run, const ActionValues &f_values, const ActionPermi
 {
     const std::function<Refusal()> l_steps[] = {
         [&] {
-            const Refusal l_refusal = f_run.client ? f_permission(*f_run.client) : std::nullopt;
+            const Refusal l_refusal = f_run.identity ? f_permission(*f_run.identity) : std::nullopt;
             f_run.info.values = f_values.read();
             return l_refusal;
         },
@@ -230,8 +232,7 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
     const qsizetype l_before = m_before.size();
     // It keeps its place in front of what it sets off.
     m_waiting.append(f_run);
-    PlayerState *l_player = f_run.client ? f_run.client->active_player : nullptr;
-    m_before.append({f_run.area, f_run.area->state(), l_player, l_player ? l_player->state() : PlayerState::State()});
+    m_before.append({f_run.area, f_run.area->state(), f_run.identity, f_run.identity ? f_run.identity->state() : ClientIdentity::State()});
 
     Action l_action(*f_run.area);
     Refusal l_refusal = f_change(l_action);
@@ -252,14 +253,14 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
             // the next player gets their id.
             const QList<int> l_known = l_last.area->owners() + l_last.area->invited();
             for (const int l_id : l_known) {
-                if (!m_players.clientById(l_id)) {
+                if (!m_players.identityById(l_id)) {
                     l_last.area->removeOwner(l_id);
                     l_last.area->uninvite(l_id);
                 }
             }
         }
-        if (l_last.player) {
-            l_last.player->restore(l_last.player_state);
+        if (l_last.identity) {
+            l_last.identity->restore(l_last.identity_state);
         }
     }
     m_waiting.resize(l_waiting);
@@ -269,14 +270,14 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
 Refusal Actions::findMissing(const Run &f_run) const
 {
     const Actor &l_actor = f_run.info.actor;
-    const bool l_player_is_there = !l_actor.isPlayer() || (f_run.client && m_players.clientById(l_actor.client_id) == f_run.client);
+    const bool l_player_is_there = !l_actor.isPlayer() || (f_run.identity && m_players.identityById(l_actor.player_id) == f_run.identity);
     return isThere(f_run.area) && l_player_is_there ? std::nullopt : Refusal(QStringLiteral("The area or the player is not there anymore."));
 }
 
 // Somebody who is still connecting is in no area, although their area id is 0.
-static bool isIn(const ClientSession &f_client, const Area &f_area)
+static bool isIn(const ClientIdentity &f_identity, const Area &f_area)
 {
-    return f_area.players().contains(f_client.clientId());
+    return f_area.players().contains(f_identity.id());
 }
 
 // A removed area lives on until the server has nothing else to do, so a
@@ -333,7 +334,7 @@ static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_inf
 
 Refusal Actions::askRules(const Run &f_run) const
 {
-    if (!f_run.client || f_run.kind.rule.isEmpty()) {
+    if (!f_run.identity || f_run.kind.rule.isEmpty()) {
         return std::nullopt;
     }
     const Area &l_area = *f_run.area;
@@ -345,7 +346,7 @@ Refusal Actions::askRules(const Run &f_run) const
 
 Refusal Actions::letRulesChange(Run &f_run, const ActionValues &f_values) const
 {
-    if (!f_run.client || f_run.kind.rule.isEmpty()) {
+    if (!f_run.identity || f_run.kind.rule.isEmpty()) {
         return std::nullopt;
     }
     const Area &l_area = *f_run.area;
@@ -367,23 +368,25 @@ Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const Pac
 {
     f_run.info.values = f_values.read();
     f_run.only_area = !f_receives;
-    const QVector<ClientSession *> l_clients = m_players.clients();
-    const QList<QPointer<ClientSession>> l_receivers(l_clients.begin(), l_clients.end());
-    for (const QPointer<ClientSession> &l_client : l_receivers) {
-        if (!l_client || !(f_receives ? f_receives(*l_client) : isIn(*l_client, *f_run.area))) {
+    const QList<ClientIdentity *> l_identities = m_players.identities();
+    const QList<QPointer<ClientIdentity>> l_receivers(l_identities.begin(), l_identities.end());
+    QSet<const ClientSession *> l_reached;
+    for (const QPointer<ClientIdentity> &l_identity : l_receivers) {
+        if (!l_identity || !(f_receives ? !l_reached.contains(l_identity->session()) && f_receives(*l_identity) : isIn(*l_identity, *f_run.area))) {
             continue;
         }
+        l_reached.insert(l_identity->session());
         QVariantMap l_seen = f_run.info.values;
         bool l_is_hidden = false;
         const Refusal l_failure = callEach<ActionView>(m_views, f_run.info.action, [&](const Hook<ActionView> &f_view) -> Refusal {
-            l_is_hidden = l_is_hidden || !f_view.function(f_run.info, l_client->clientId(), l_seen);
+            l_is_hidden = l_is_hidden || !f_view.function(f_run.info, l_identity->id(), l_seen);
             return f_values.accepts(l_seen) ? std::nullopt : reportFailure(f_view.owner_id, f_run.info.action, QStringLiteral("it gave values that this cannot have"));
         });
         if (l_failure) {
             return l_failure;
         }
-        if (!l_is_hidden && l_client) {
-            f_run.receivers.append({l_client, f_packets(l_seen, *l_client)});
+        if (!l_is_hidden && l_identity) {
+            f_run.receivers.append({l_identity, f_packets(l_seen, *l_identity)});
         }
     }
     return findMissing(f_run);
@@ -409,11 +412,11 @@ void Actions::tell(Run f_run) const
         // Areas are numbered by their place, which may have moved by now.
         f_run.info.area_id = f_run.area->id();
         for (const Receiver &l_receiver : std::as_const(f_run.receivers)) {
-            if (!l_receiver.client || (f_run.only_area && !isIn(*l_receiver.client, *f_run.area))) {
+            if (!l_receiver.identity || (f_run.only_area && !isIn(*l_receiver.identity, *f_run.area))) {
                 continue;
             }
             for (const Packet &l_packet : l_receiver.packets) {
-                l_receiver.client->sendPacket(l_packet);
+                l_receiver.identity->sendPacket(l_packet);
             }
         }
         writeLog(f_run);
@@ -438,7 +441,7 @@ void Actions::writeLog(const Run &f_run) const
                        .char_name = l_actor.isPlayer() ? l_actor.character + QLatin1Char(' ') + l_actor.showname : l_actor.showname,
                        .ooc_name = l_actor.ooc_name,
                        .ipid = l_actor.ipid,
-                       .client_id = l_actor.isPlayer() ? QString::number(l_actor.client_id) : QString(),
+                       .client_id = l_actor.isPlayer() ? QString::number(l_actor.player_id) : QString(),
                        .message = f_run.log->text});
 }
 

@@ -5,6 +5,7 @@
 #include "akashi/event.h"
 #include "akashi/permissions.h"
 #include "core/broadcaster.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
@@ -25,7 +26,7 @@ namespace akashi::commands {
 
 static void say(CommandContext &f_context, const OocMessage &f_message, int f_area_id)
 {
-    const Actor l_actor = f_context.server()->clientById(f_context.clientId())->actor();
+    const Actor l_actor = f_context.identity().actor();
     const Outcome l_outcome = f_context.server()->oocChat()->say(l_actor, f_area_id, f_message);
     if (!l_outcome.text.isEmpty()) {
         f_context.reply(l_outcome.text);
@@ -39,14 +40,13 @@ static void say(CommandContext &f_context, ooc::Channel f_channel)
 
 void cmdPos(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    l_self->changePosition(f_context.argument(0));
+    f_context.identity().changePosition(f_context.argument(0));
 }
 
 void cmdForcePos(CommandContext &f_context)
 {
     bool ok;
-    QList<akashi::ClientSession *> l_targets;
+    QList<ClientIdentity *> l_targets;
     int l_target_id = f_context.argument(1).toInt(&ok);
     int l_forced_clients = 0;
     if (!ok && f_context.argument(1) != "*") {
@@ -54,7 +54,7 @@ void cmdForcePos(CommandContext &f_context)
         return;
     }
     else if (ok) {
-        akashi::ClientSession *l_target_client = f_context.server()->clientById(l_target_id);
+        ClientIdentity *l_target_client = f_context.server()->identityById(l_target_id);
         if (l_target_client != nullptr)
             l_targets.append(l_target_client);
         else {
@@ -63,13 +63,13 @@ void cmdForcePos(CommandContext &f_context)
         }
     }
     else if (f_context.argument(1) == "*") {
-        const QVector<akashi::ClientSession *> l_clients = f_context.server()->clients();
-        for (akashi::ClientSession *l_client : l_clients) {
-            if (l_client->areaId() == f_context.areaId())
-                l_targets.append(l_client);
+        const QList<ClientIdentity *> l_identities = f_context.server()->identities();
+        for (ClientIdentity *l_identity : l_identities) {
+            if (l_identity->areaId() == f_context.areaId())
+                l_targets.append(l_identity);
         }
     }
-    for (akashi::ClientSession *l_target : l_targets) {
+    for (ClientIdentity *l_target : l_targets) {
         l_target->sendServerMessage("Position forcibly changed by CM.");
         l_target->changePosition(f_context.argument(0));
         l_forced_clients++;
@@ -90,13 +90,12 @@ void cmdNeed(CommandContext &f_context)
 
 void cmdSwitch(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
     int l_selected_char_id = f_context.server()->characterId(f_context.arguments().join(" "));
     if (l_selected_char_id == -1) {
         f_context.reply("That does not look like a valid character.");
         return;
     }
-    if (auto l_refused = l_self->takeCharacter(l_selected_char_id)) {
+    if (auto l_refused = f_context.identity().takeCharacter(l_selected_char_id)) {
         // A rule speaks its own reason; the mechanism refuses silently and
         // keeps this door's traditional answer.
         f_context.reply(l_refused->isEmpty() ? QStringLiteral("The character you picked is either taken or invalid.") : *l_refused);
@@ -105,7 +104,6 @@ void cmdSwitch(CommandContext &f_context)
 
 void cmdRandomChar(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
     akashi::Area *l_area = f_context.server()->areaById(f_context.areaId());
 
     // Collect the free characters in one pass. The old retry loop drew random
@@ -125,14 +123,14 @@ void cmdRandomChar(CommandContext &f_context)
     }
 
     const int l_selected_char_id = randomEntry(l_free);
-    if (auto l_refused = l_self->takeCharacter(l_selected_char_id); l_refused && !l_refused->isEmpty()) {
+    if (auto l_refused = f_context.identity().takeCharacter(l_selected_char_id); l_refused && !l_refused->isEmpty()) {
         f_context.reply(*l_refused);
     }
 }
 
 void cmdToggleGlobal(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
+    ClientSession *l_self = f_context.identity().session();
     l_self->setGlobalEnabled(!l_self->isGlobalEnabled());
     QString l_str_en = l_self->isGlobalEnabled() ? "shown" : "hidden";
     f_context.reply("Global chat set to " + l_str_en);
@@ -140,7 +138,7 @@ void cmdToggleGlobal(CommandContext &f_context)
 
 void cmdPM(CommandContext &f_context)
 {
-    if (const akashi::ClientSession *l_target = targetClient(f_context)) {
+    if (const auto l_target = f_context.resolveTarget()) {
         say(f_context, {.message = f_context.arguments().mid(1).join(" "), .channel = ooc::Channel::Pm, .to = l_target->clientId()}, f_context.areaId());
     }
 }
@@ -234,7 +232,7 @@ void cmdMedievalMode(CommandContext &f_context)
 
 void cmdMutePM(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
+    ClientSession *l_self = f_context.identity().session();
     l_self->setPmMuted(!l_self->isPmMuted());
     QString l_str_en = l_self->isPmMuted() ? "muted" : "unmuted";
     f_context.reply("PM's are now " + l_str_en);
@@ -242,7 +240,7 @@ void cmdMutePM(CommandContext &f_context)
 
 void cmdToggleAdverts(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
+    ClientSession *l_self = f_context.identity().session();
     l_self->setAdvertEnabled(!l_self->isAdvertEnabled());
     QString l_str_en = l_self->isAdvertEnabled() ? "on" : "off";
     f_context.reply("Advertisements turned " + l_str_en);
@@ -250,10 +248,10 @@ void cmdToggleAdverts(CommandContext &f_context)
 
 void cmdAfk(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    l_self->setAfk(true);
+    ClientIdentity &l_self = f_context.identity();
+    l_self.session()->setAfk(true);
     f_context.reply("You are now AFK.");
-    l_self->setCharacterName(l_self->characterName() + " [AFK]");
+    l_self.setShowname(l_self.showname() + " [AFK]");
 }
 
 void cmdCharCurse(CommandContext &f_context)
@@ -296,7 +294,7 @@ void cmdCharCurse(CommandContext &f_context)
     const QString l_moderator = f_context.server()->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("moderator");
-    akashi::ClientSession *l_issuer = f_context.server()->clientById(f_context.clientId());
+    akashi::ClientSession *l_issuer = f_context.identity().session();
     const QList<akashi::ClientSession *> l_affected = f_context.server()->moderation()->applySanction(
         l_target->ipid(), l_target->hwid(), sanction::charcurse, l_moderator, std::nullopt, l_char_names.join(","),
         l_issuer == l_target ? nullptr : l_issuer);
@@ -304,9 +302,11 @@ void cmdCharCurse(CommandContext &f_context)
     // The refresh shows each cursed window its narrowed character list; a
     // window caught outside the list goes back to the select screen.
     for (akashi::ClientSession *l_session : l_affected) {
-        f_context.server()->broadcaster()->takenCharacters(*f_context.server()->areaById(l_session->areaId()));
-        if (!l_session->charCurseList().contains(f_context.server()->characterId(l_session->character()))) {
-            l_session->takeCharacter(-1, true);
+        for (ClientIdentity *l_identity : std::as_const(l_session->identities)) {
+            f_context.server()->broadcaster()->takenCharacters(*l_identity->area());
+            if (!l_session->charCurseList().contains(f_context.server()->characterId(l_identity->character()))) {
+                l_identity->takeCharacter(-1, true);
+            }
         }
     }
 
@@ -327,7 +327,9 @@ void cmdUnCharCurse(CommandContext &f_context)
     }
     const QList<akashi::ClientSession *> l_affected = f_context.server()->moderation()->removeSanction(l_target->ipid(), sanction::charcurse);
     for (akashi::ClientSession *l_session : l_affected) {
-        f_context.server()->broadcaster()->takenCharacters(*f_context.server()->areaById(l_session->areaId()));
+        for (const ClientIdentity *l_identity : std::as_const(l_session->identities)) {
+            f_context.server()->broadcaster()->takenCharacters(*l_identity->area());
+        }
     }
     f_context.reply("Uncharcursed player.");
     l_target->sendServerMessage("You were uncharcursed.");
@@ -335,8 +337,7 @@ void cmdUnCharCurse(CommandContext &f_context)
 
 void cmdCharSelect(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    l_self->takeCharacter(-1, true);
+    f_context.identity().takeCharacter(-1, true);
 }
 
 void cmdForceCharSelect(CommandContext &f_context)
@@ -370,9 +371,9 @@ void cmdS(CommandContext &f_context)
 
 void cmdFirstPerson(CommandContext &f_context)
 {
-    akashi::ClientSession *l_self = f_context.server()->clientById(f_context.clientId());
-    l_self->setFirstPerson(!l_self->isFirstPerson());
-    QString l_str_en = l_self->isFirstPerson() ? "enabled" : "disabled";
+    ClientIdentity &l_self = f_context.identity();
+    l_self.first_person = !l_self.first_person;
+    QString l_str_en = l_self.first_person ? "enabled" : "disabled";
     f_context.reply("First person mode " + l_str_en + ".");
 }
 

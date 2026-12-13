@@ -22,7 +22,7 @@
 #include "core/exit_code.h"
 #include "core/mmdb_reader.h"
 #include "core/player_directory.h"
-#include "core/player_state_observer.h"
+#include "core/player_list.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "protocol/packet.h"
@@ -90,6 +90,7 @@ class ServiceRegistry;
 class ServerPublisher;
 namespace akashi {
 class AclRolesHandler;
+class ClientIdentity;
 class ClientSession;
 }
 class DbManager;
@@ -162,6 +163,10 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @return A pointer to the client if found, a nullpointer if not.
      */
     akashi::ClientSession *clientById(int id) const;
+
+    // One of the characters somebody plays, by the number that players see.
+    akashi::ClientIdentity *identityById(int f_id) const;
+    QList<akashi::ClientIdentity *> identities() const;
 
     /**
      * @brief Returns the overall player count in the server.
@@ -260,7 +265,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     /**
      * @brief Publishes a placeless event straight to the global observers:
      * a serverwide fact with no area, so no rule phase dispatches. The two
-     * ids name the acting user slot and the session behind it; both stay
+     * ids name the character that did it and the session behind it; both stay
      * -1 for actor-less facts like config reloads.
      */
     void publishEvent(const QString &f_id, const QVariantMap &f_payload, int f_player_state_id = -1, int f_client_session_id = -1);
@@ -641,7 +646,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
     akashi::TextFilterRegistry *m_text_filter_registry = nullptr;
     akashi::AuthenticatorRegistry *m_authenticator_registry = nullptr;
 
-    PlayerStateObserver m_player_state_observer;
+    PlayerList m_player_list;
 
     /**
      * @brief The characters available on the server to use.
