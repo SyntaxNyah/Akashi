@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "core/config_store.h"
+#include "settings/config_store.h"
 #include "world/area.h"
 
 #include <QSettings>

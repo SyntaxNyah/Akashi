@@ -50,6 +50,7 @@ configure_file(src/core/softwareinformation.h.in softwareinformation.h)
 # plugins that use the server's internals can reach; src/shared is a library
 # of its own for what every layer needs. Everything else in src/ is private to the core build.
 set(AKASHI_SOURCES
+  src/core/include/core/config_service.h
   src/core/log_service.cpp
   src/core/include/core/log_service.h
   src/core/moderation_service.cpp
@@ -82,8 +83,6 @@ set(AKASHI_SOURCES
   src/core/rule_actions.h
   src/core/arup_broadcaster.cpp
   src/core/arup_broadcaster.h
-  src/core/config_entry.cpp
-  src/core/config_store.cpp
   src/core/database_service.cpp
   src/core/exit_code.h
   src/core/network_service.cpp
@@ -125,7 +124,6 @@ set(AKASHI_SOURCES
   src/core/player_state.cpp
   src/core/include/core/player_state.h
   src/core/server_settings.h
-  src/core/settings.cpp
   src/core/server_context.cpp
   src/core/server_context.h
   src/core/websocket_receiver.cpp
@@ -153,9 +151,6 @@ set(AKASHI_SOURCES
   src/commands/messaging_commands.cpp
   src/commands/messaging_commands.h
   src/include/akashi/area_rule.h
-  src/include/akashi/config_entry.h
-  src/core/include/core/config_store.h
-  src/core/include/core/setting_notifier.h
   src/core/include/core/database_service.h
   src/include/akashi/grants.h
   src/include/akashi/jukebox_policy.h
@@ -177,23 +172,28 @@ set(AKASHI_SOURCES
   src/include/akashi/script_host_plugin.h
   src/include/akashi/sdk_version.h
   src/core/include/core/service_registry.h
-  src/core/include/core/settings.h
 )
 
 # The SDK headers plus the generated export header.
 add_library(akashi_sdk INTERFACE)
 target_include_directories(akashi_sdk INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/api>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
     "$<INSTALL_INTERFACE:include>"
 )
 target_link_libraries(akashi_sdk INTERFACE Qt6::Core)
 # The whole project uses Q_EMIT/Q_SIGNALS/Q_SLOTS instead of the lowercase keywords.
-target_compile_definitions(akashi_sdk INTERFACE QT_NO_KEYWORDS)
+target_compile_definitions(akashi_sdk INTERFACE QT_NO_KEYWORDS AKASHI_CORE_SHARED)
 
 # The protocol and world layers: static libraries folded into the
 # akashi_core library, each with its own public include directory.
 add_subdirectory(src/shared)
+add_subdirectory(src/settings)
+# Packed into akashi_core, so plugins can reach them from there.
+foreach(library akashi_shared akashi_settings)
+  target_compile_definitions(${library} PRIVATE akashi_core_EXPORTS)
+endforeach()
 add_subdirectory(src/proto)
 add_subdirectory(src/world)
 
@@ -204,6 +204,7 @@ target_include_directories(akashi_core
     PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/proto/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
         "$<INSTALL_INTERFACE:include>"
@@ -218,6 +219,7 @@ target_include_directories(akashi_core
 # CMake again, which refreshes it.
 file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
     src/include/*.h src/core/include/*.h src/proto/include/*.h
+    src/settings/api/*.h src/settings/include/*.h
     src/world/include/*.h src/shared/include/*.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
 set(_akashi_header_hashes "")
@@ -250,6 +252,7 @@ target_link_libraries(akashi_internals INTERFACE akashi_pluginapi)
 target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/proto/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
     "$<INSTALL_INTERFACE:include/akashi-internals>"
@@ -274,6 +277,7 @@ target_link_libraries(akashi_core
         Qt6::WebSockets
     PRIVATE
         akashi_shared
+        akashi_settings
         akashi_proto
         akashi_world
         ${CMAKE_DL_LIBS}
@@ -321,6 +325,8 @@ install(TARGETS akashi_core akashi_sdk akashi_pluginapi akashi_internals EXPORT 
     ARCHIVE DESTINATION lib)
 install(DIRECTORY src/include/ DESTINATION include)
 install(DIRECTORY src/proto/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/settings/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/settings/api/ DESTINATION include)
 install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/shared/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/core/include/ DESTINATION include/akashi-internals)

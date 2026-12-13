@@ -2,7 +2,7 @@
 #include "akashi/plugin_context.h"
 #include "akashi/script_host.h"
 #include "core/command_registry.h"
-#include "core/config_store.h"
+#include "core/config_service.h"
 #include "core/plugin_manager.h"
 #include "core/service_registry.h"
 #include "proto/packet_service.h"
@@ -611,7 +611,7 @@ void tst_PluginManager::unloadLeavesNothingOfThePluginInCore()
 {
     NativeRig l_rig;
     auto l_packets = std::make_shared<akashi::PacketService>();
-    auto l_config = std::make_shared<akashi::ConfigStore>(l_rig.dir.filePath(QStringLiteral("config")));
+    auto l_config = std::make_shared<akashi::ConfigService>(l_rig.dir.filePath(QStringLiteral("config")));
     QVERIFY(l_rig.services.registerService(l_packets));
     QVERIFY(l_rig.services.registerService(l_config));
     QVERIFY(l_rig.install(FIXTURE_FILE_base_v1));

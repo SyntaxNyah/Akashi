@@ -3,9 +3,9 @@
 // manifest and behaviour each, so the plugin manager tests can swap one
 // real library for another.
 #include "akashi/plugin.h"
-#include "core/config_store.h"
 #include "core/service_registry.h"
 #include "proto/packet_service.h"
+#include "settings/config_store.h"
 
 #include <QMetaType>
 

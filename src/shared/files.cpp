@@ -1,13 +1,14 @@
 #include "shared/files.h"
 
-#include "akashi/logging_categories.h"
-
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLoggingCategory>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStorageInfo>
+
+Q_LOGGING_CATEGORY(filesLog, "akashi.config")
 
 namespace akashi {
 
@@ -76,7 +77,7 @@ static auto readWith(Parser f_parser, const QString &f_path, const QString &f_wh
         l_error = l_file.errorString();
     }
     if (!l_error.isEmpty()) {
-        qCWarning(akashiConfig).noquote() << "Unable to load" << f_what << "from" << f_path << "- nothing in it is used. Error:" << l_error;
+        qCWarning(filesLog).noquote() << "Unable to load" << f_what << "from" << f_path << "- nothing in it is used. Error:" << l_error;
     }
     return l_result;
 }

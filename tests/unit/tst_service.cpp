@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
 #include "core/command_registry.h"
-#include "core/config_store.h"
+#include "core/config_service.h"
 #include "core/database_service.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
@@ -144,7 +144,7 @@ void tst_Service::nonOwningRegistration()
 
 void tst_Service::coreServiceIds()
 {
-    ConfigStore l_config(QStringLiteral("."));
+    ConfigService l_config(QStringLiteral("."));
     QCOMPARE(l_config.serviceId(), QStringLiteral("akashi.config"));
 
     DatabaseService l_database;

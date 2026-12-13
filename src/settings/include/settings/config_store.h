@@ -1,12 +1,7 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
 #include "akashi/config_entry.h"
-#include "akashi/service.h"
-#include "akashi_core_export.h"
+#include "akashi/settings_export.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>
@@ -20,15 +15,12 @@ namespace akashi {
 class SettingNotifier;
 
 // Owns the configuration files. Plugins get their own file through declarePlugin().
-class AKASHI_CORE_EXPORT ConfigStore : public QObject, public Service, public OwnedRegistry
+class SETTINGS_EXPORT ConfigStore : public QObject, public OwnedRegistry
 {
     Q_OBJECT
 
   public:
     explicit ConfigStore(const QString &f_root = resolveRootPath(), QObject *parent = nullptr);
-
-    QString serviceId() const override;
-    ServiceVersion serviceVersion() const override;
 
     // The folder all config files live in.
     QString rootPath() const;

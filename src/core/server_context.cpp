@@ -35,7 +35,7 @@
 #include "core/authenticator_registry.h"
 #include "core/client_session.h"
 #include "core/command_registry.h"
-#include "core/config_store.h"
+#include "core/config_service.h"
 #include "core/console_menu.h"
 #include "core/core_authenticators.h"
 #include "core/database_service.h"
@@ -52,7 +52,6 @@
 #include "core/server_publisher.h"
 #include "core/server_settings.h"
 #include "core/service_registry.h"
-#include "core/setting_notifier.h"
 #include "core/text_filter_registry.h"
 #include "core/text_log_writer.h"
 #include "core/websocket_receiver.h"
@@ -63,6 +62,7 @@
 #include "proto/moderation.h"
 #include "proto/packet.h"
 #include "proto/packet_service.h"
+#include "settings/setting_notifier.h"
 #include "shared/crypto_helper.h"
 #include "shared/files.h"
 #include "shared/random.h"
@@ -145,7 +145,8 @@ ExitCode ServerContext::start()
 {
     AKASHI_ASSERT_THREAD_AFFINITY();
     setStage(Stage::Configuring);
-    m_config_store = new akashi::ConfigStore(akashi::ConfigStore::resolveRootPath(), this);
+    auto *l_config_service = new akashi::ConfigService(akashi::ConfigStore::resolveRootPath(), this);
+    m_config_store = l_config_service;
 
     auto l_server_settings = new ServerSettings(m_config_store);
     const bool l_valid = l_server_settings->declare();
@@ -168,7 +169,7 @@ ExitCode ServerContext::start()
 
     m_services = new akashi::ServiceRegistry(this);
     m_services->registerService(std::make_shared<akashi::NetworkService>());
-    m_services->registerService(std::shared_ptr<akashi::ConfigStore>(m_config_store, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<akashi::ConfigService>(l_config_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<akashi::DatabaseService>(m_database_service, [](auto *) {}));
 
     auto l_packets = std::make_shared<akashi::PacketService>();

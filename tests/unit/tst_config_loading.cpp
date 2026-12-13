@@ -1,6 +1,6 @@
 // AI-generated: written by Claude.
-#include "core/config_store.h"
 #include "core/server_settings.h"
+#include "settings/config_store.h"
 #include "shared/files.h"
 #include "world/config_loading.h"
 

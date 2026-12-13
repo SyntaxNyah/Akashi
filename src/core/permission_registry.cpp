@@ -1,7 +1,7 @@
 #include "core/permission_registry.h"
 
 #include "akashi/logging_categories.h"
-#include "shared/json_settings.h"
+#include "settings/json_settings.h"
 #include "shared/thread_assert.h"
 
 #include <QDebug>

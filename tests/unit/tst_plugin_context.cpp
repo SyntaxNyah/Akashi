@@ -1,7 +1,7 @@
 // AI-generated: written by Claude.
 #include "akashi/plugin.h"
 #include "core/command_registry.h"
-#include "core/config_store.h"
+#include "core/config_service.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
 #include "core/scheduler.h"
@@ -61,7 +61,7 @@ struct ContextRig
     std::shared_ptr<RuleRegistry> rules = std::make_shared<RuleRegistry>();
     std::shared_ptr<PermissionRegistry> permissions = std::make_shared<PermissionRegistry>();
     std::shared_ptr<LogService> log = std::make_shared<LogService>(nullptr, 10);
-    std::shared_ptr<ConfigStore> config = std::make_shared<ConfigStore>(dir.path());
+    std::shared_ptr<ConfigService> config = std::make_shared<ConfigService>(dir.path());
     std::shared_ptr<Scheduler> scheduler = std::make_shared<Scheduler>();
 };
 

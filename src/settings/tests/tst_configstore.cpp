@@ -1,8 +1,8 @@
 // AI-generated: written by Claude.
-#include "core/config_store.h"
-#include "core/setting_notifier.h"
-#include "core/settings.h"
-#include "shared/json_settings.h"
+#include "settings/config_store.h"
+#include "settings/json_settings.h"
+#include "settings/setting_notifier.h"
+#include "settings/settings.h"
 
 #include <QFileInfo>
 #include <QSignalSpy>

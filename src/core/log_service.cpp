@@ -2,7 +2,7 @@
 
 #include "akashi/log_writer_plugin.h"
 #include "akashi/logging_categories.h"
-#include "core/config_store.h"
+#include "settings/config_store.h"
 #include "shared/thread_assert.h"
 
 #include <QDateTime>

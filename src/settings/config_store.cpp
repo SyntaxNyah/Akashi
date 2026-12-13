@@ -1,16 +1,18 @@
-#include "core/config_store.h"
+#include "settings/config_store.h"
 
-#include "akashi/logging_categories.h"
-#include "core/setting_notifier.h"
+#include "settings/json_settings.h"
+#include "settings/setting_notifier.h"
 #include "shared/convert.h"
-#include "shared/json_settings.h"
 
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
+#include <QLoggingCategory>
 
 #include <algorithm>
+
+Q_LOGGING_CATEGORY(settingsLog, "akashi.config")
 
 namespace akashi {
 
@@ -20,16 +22,6 @@ ConfigStore::ConfigStore(const QString &f_root, QObject *parent) :
 {
     m_formats.insert(QStringLiteral("json"),
                      {JsonSettings::format(), QStringLiteral("core")});
-}
-
-QString ConfigStore::serviceId() const
-{
-    return QStringLiteral("akashi.config");
-}
-
-ServiceVersion ConfigStore::serviceVersion() const
-{
-    return {1, 0, 0};
 }
 
 QString ConfigStore::rootPath() const
@@ -72,7 +64,7 @@ QVariant ConfigStore::value(const QString &f_name, const QString &f_key) const
 {
     const QHash<QString, QVariant> l_values = m_values.value(f_name);
     if (!l_values.contains(f_key)) {
-        qCWarning(akashiConfig) << f_name << "has no declared setting" << f_key;
+        qCWarning(settingsLog) << f_name << "has no declared setting" << f_key;
         return QVariant();
     }
     return l_values.value(f_key);
@@ -148,8 +140,8 @@ QSettings *ConfigStore::settings(const QString &f_name)
     QString l_ext = formatExtension(f_name);
     auto l_it = m_formats.constFind(l_ext);
     if (l_it == m_formats.constEnd()) {
-        qCCritical(akashiConfig) << "ConfigStore: unknown format" << l_ext
-                                 << "for" << f_name << "- falling back to JSON";
+        qCCritical(settingsLog) << "ConfigStore: unknown format" << l_ext
+                                << "for" << f_name << "- falling back to JSON";
         l_ext = QStringLiteral("json");
         l_it = m_formats.constFind(l_ext);
     }
@@ -269,7 +261,7 @@ void ConfigStore::migrateConfigFile(const QString &f_name, const QString &f_exte
         l_target.setValue(l_key, l_value);
     }
     l_target.sync();
-    qCInfo(akashiConfig) << "Converted" << l_source_path << "to" << l_target_path;
+    qCInfo(settingsLog) << "Converted" << l_source_path << "to" << l_target_path;
 }
 
 bool ConfigStore::loadDeclaredValues(const QString &f_name)
@@ -284,7 +276,7 @@ bool ConfigStore::loadDeclaredValues(const QString &f_name)
     const QStringList l_file_keys = l_settings->allKeys();
     for (const QString &l_key : l_file_keys) {
         if (!findEntry(f_name, l_key)) {
-            qCWarning(akashiConfig) << l_file_label << "has an unknown setting" << l_key;
+            qCWarning(settingsLog) << l_file_label << "has an unknown setting" << l_key;
         }
     }
 
@@ -299,12 +291,12 @@ bool ConfigStore::loadDeclaredValues(const QString &f_name)
 
         const std::optional<QVariant> l_value = convertValue(l_raw, l_entry.typeId());
         if (!l_value) {
-            qCCritical(akashiConfig) << l_file_label << l_entry.key() << "must be of type" << QMetaType(l_entry.typeId()).name() << "- got" << l_raw.toString();
+            qCCritical(settingsLog) << l_file_label << l_entry.key() << "must be of type" << QMetaType(l_entry.typeId()).name() << "- got" << l_raw.toString();
             l_valid = false;
             continue;
         }
         if (!l_entry.checkValue(*l_value)) {
-            qCCritical(akashiConfig) << l_file_label << l_entry.key() << "has an invalid value" << l_raw.toString();
+            qCCritical(settingsLog) << l_file_label << l_entry.key() << "has an invalid value" << l_raw.toString();
             l_valid = false;
             continue;
         }

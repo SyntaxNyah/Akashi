@@ -3,12 +3,10 @@ set(UNIT_TESTS
     acl_roles_handler
     area
     config_loading
-    configstore
     databaseservice
     dbmanager
     floodguard
     crypto
-    jsonsettings
     mmdbreader
     packet
     packet_interceptors
@@ -48,7 +46,6 @@ set(UNIT_TESTS
     plugin_context
     plugin_manager
     script_functions
-    shared_helpers
 )
 
 # The generated script function files have to match their list.

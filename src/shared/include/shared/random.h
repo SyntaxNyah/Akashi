@@ -4,13 +4,13 @@
 // includes it lists "internals" in its plugin.json and is rebuilt with every
 // server.
 
-#include "akashi_core_export.h"
+#include "shared/export.h"
 
 namespace akashi {
 
 // A random number from f_min to f_max, both included. A range
 // without any number in it gives f_min.
-AKASHI_CORE_EXPORT int randomInt(int f_min, int f_max);
+SHARED_EXPORT int randomInt(int f_min, int f_max);
 
 // A random entry of a list, or an empty one when the list has none.
 template <typename List>

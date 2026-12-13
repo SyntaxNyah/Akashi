@@ -3,8 +3,8 @@
 #include "akashi/logging_categories.h"
 #include "akashi/plugin.h"
 #include "akashi/script_host.h"
-#include "core/config_store.h"
 #include "core/service_registry.h"
+#include "settings/config_store.h"
 
 #include <QDebug>
 #include <QDir>

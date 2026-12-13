@@ -1,16 +1,12 @@
 #pragma once
 
-// Server internals: this can change with any server build. A plugin that
-// includes it lists "internals" in its plugin.json and is rebuilt with every
-// server.
-
-#include "core/config_store.h"
-#include "core/setting_notifier.h"
+#include "settings/config_store.h"
+#include "settings/setting_notifier.h"
 
 namespace akashi {
 
 // Base class for a settings file. Setting members register themselves with it.
-class AKASHI_CORE_EXPORT Settings
+class SETTINGS_EXPORT Settings
 {
   public:
     Settings(ConfigStore *f_store, const QString &f_file);
