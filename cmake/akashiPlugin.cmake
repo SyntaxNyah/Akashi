@@ -23,6 +23,17 @@ function(akashi_add_plugin name)
         get_target_property(_headers_hash akashi::akashi_internals AKASHI_HEADERS_HASH)
         set_property(TARGET ${name} APPEND PROPERTY
             AUTOMOC_MOC_OPTIONS "-Makashi_headers=${_headers_hash}")
+        # Ninja does not run moc again for a changed option alone, and the
+        # plugin would keep the old stamp. Without this file it has to.
+        set(_stamp ${CMAKE_CURRENT_BINARY_DIR}/${name}_headers.txt)
+        set(_old_hash "")
+        if(EXISTS ${_stamp})
+            file(READ ${_stamp} _old_hash)
+        endif()
+        if(NOT _old_hash STREQUAL _headers_hash)
+            file(REMOVE ${CMAKE_CURRENT_BINARY_DIR}/${name}_autogen/timestamp)
+            file(WRITE ${_stamp} "${_headers_hash}")
+        endif()
         if(NOT AKASHI_NO_INTERNALS_WARNING)
             message(WARNING "${name} uses the server's internals. They can change with any server "
                 "build, so it has to be rebuilt with every server and may need changes to compile. "
