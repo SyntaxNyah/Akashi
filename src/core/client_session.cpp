@@ -1296,7 +1296,7 @@ void ClientSession::addStatement(QStringList packet)
     akashi::Statement l_statement(packet);
 
     if (l_recorder->state() == State::Recording) {
-        if (l_recorder->statementIndex() <= m_server->serverSettings()->maximum_statements()) {
+        if (l_recorder->statementIndex() < m_server->serverSettings()->maximum_statements()) {
             l_statement.setTextColor(l_recorder->statementIndex() == -1 ? "3" : "1");
             l_recorder->record(l_statement);
         }
@@ -1322,7 +1322,7 @@ QStringList ClientSession::updateStatement(QStringList packet)
     l_recorder->setState(akashi::TestimonyRecorder::State::Playback);
     const int l_index = l_recorder->statementIndex();
     if (l_index <= 0 || !l_recorder->statementAt(l_index)) {
-        sendServerMessage("Unable to update an empty statement. Please use /addtestimony.");
+        sendServerMessage("Unable to update an empty statement. Please use /add.");
         return packet;
     }
     akashi::Statement l_statement(packet);

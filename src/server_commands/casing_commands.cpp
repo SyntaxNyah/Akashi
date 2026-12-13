@@ -196,7 +196,8 @@ void cmdPause(CommandContext &f_context)
 void cmdAdd(CommandContext &f_context)
 {
     akashi::TestimonyRecorder *l_recorder = f_context.server()->areaById(f_context.areaId())->testimonyRecorder();
-    if (l_recorder->statementIndex() < f_context.server()->serverSettings()->maximum_statements()) {
+    // The title does not count.
+    if (l_recorder->statementCount() - 1 < f_context.server()->serverSettings()->maximum_statements()) {
         l_recorder->setState(akashi::TestimonyRecorder::State::Add);
         f_context.reply("The next IC-Message will be inserted into the testimony.");
     }
