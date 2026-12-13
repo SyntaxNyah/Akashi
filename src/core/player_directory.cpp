@@ -139,7 +139,8 @@ QList<ClientSession *> PlayerDirectory::sessionsByHwid(const QString &f_hwid) co
 
 QList<ClientSession *> PlayerDirectory::clientsOfPerson(const QString &f_ipid, const QString &f_hwid) const
 {
-    QList<ClientSession *> l_found = sessionsByIpid(f_ipid);
+    // Somebody named by a hardware id can have no IPID.
+    QList<ClientSession *> l_found = f_ipid.isEmpty() ? QList<ClientSession *>() : sessionsByIpid(f_ipid);
     if (f_hwid.isEmpty()) {
         return l_found;
     }

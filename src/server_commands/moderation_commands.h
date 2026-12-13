@@ -22,6 +22,7 @@ void cmdHelp(akashi::CommandContext &f_context);
 void cmdMotd(akashi::CommandContext &f_context);
 void cmdSetMotd(akashi::CommandContext &f_context);
 void cmdBans(akashi::CommandContext &f_context);
+void cmdLeft(akashi::CommandContext &f_context);
 void cmdUnban(akashi::CommandContext &f_context);
 void cmdLiftSanction(akashi::CommandContext &f_context);
 void cmdAbout(akashi::CommandContext &f_context);
@@ -63,6 +64,9 @@ void liftSanction(akashi::CommandContext &f_context, akashi::TargetPlayer &f_tar
 akashi::ClientSession *targetSession(akashi::CommandContext &f_context, int f_argument_index = 0);
 // Tells them why an action was not done, or what it answered.
 void replyWith(CommandContext &f_context, const Outcome &f_outcome);
+// For a command whose argument "person" names somebody by IPID or L number:
+// they need not be here. False when it was the ID of a player, who can be told.
+bool sanctionWithoutPlayer(CommandContext &f_context, const QString &f_sanction_id, bool f_lifts);
 // Turns one of areaSwitches() on or off. Without an answer the area is told.
 void toggleSetting(CommandContext &f_context, const QString &f_setting, const QString &f_answer = {}, const QString &f_on = {}, const QString &f_off = {});
 

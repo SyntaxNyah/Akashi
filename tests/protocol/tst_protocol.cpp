@@ -197,6 +197,8 @@ class ProtocolTest : public QObject
     void moderatorsAreCalledAndKick();
     void liftingASanctionHoldsFromEveryAddress();
     void commandsDoNotClaimWhatTheyDidNotDo();
+    void whoLeftIsBannedOnEveryRoute();
+    void everyWayToNameSomebodyWorks();
     void comingBackTakesTheOldPlace();
     void shuttingDownTellsThePlayers();
     void checkingTheConfigurationChangesNothing();
@@ -904,7 +906,7 @@ void ProtocolTest::plainSanctionSurvivesReconnect()
     QVERIFY(sawMuteNotice);
 
     // The by-IPID lift door answers honestly for an unknown identity...
-    reborn.send(QStringLiteral("CT#Tester#/lift_sanction nosuchipid muted#%"));
+    reborn.send(QStringLiteral("CT#Tester#/lift_sanction 1234abcd muted#%"));
     QVERIFY(reborn.waitForIdle());
     bool sawNoRow = false;
     while (reborn.pendingCount() > 0)
@@ -968,7 +970,7 @@ void ProtocolTest::areaGrantOpensACommandThere()
     // The fixture also tries to offer kick to everyone here; the guard
     // rail refuses moderation powers on everyone-offers, so the hammer
     // stays closed.
-    command(QStringLiteral("/kick nosuchipid because"));
+    command(QStringLiteral("/kick 1234abcd because"));
     QVERIFY(!received.filter(QStringLiteral("You do not have permission to use that command.")).isEmpty());
 
     // area.cm is the CM *status*, not the CM *powers*: this area grants
@@ -1160,8 +1162,8 @@ void ProtocolTest::commandsSayWhatIsWrongWithTheirArguments()
     joinServer(client);
     loginAsModerator(client);
     const QStringList l_wrong = {
-        QStringLiteral("/mute"), QStringLiteral("The id is missing."),
-        QStringLiteral("/mute me"), QStringLiteral("That does not look like a valid ID."),
+        QStringLiteral("/mute"), QStringLiteral("The person is missing."),
+        QStringLiteral("/mute me"), QStringLiteral("\"me\" is nobody."),
         QStringLiteral("/mute 77"), QStringLiteral("No client with ID 77 found."),
         QStringLiteral("/mute 0 whenever it suits"), QStringLiteral("Could not read \"whenever it suits\" as a time."),
         QStringLiteral("/unmute 0 now"), QStringLiteral("Too many arguments."),
@@ -1169,7 +1171,7 @@ void ProtocolTest::commandsSayWhatIsWrongWithTheirArguments()
         QStringLiteral("/evidence_swap 0 -1"), QStringLiteral("id2 has to be a whole number, 0 or more."),
         QStringLiteral("/timer 5"), QStringLiteral("id has to be a whole number from 0 to 4."),
         QStringLiteral("/timer 1 sing"), QStringLiteral("A timer takes a time"),
-        QStringLiteral("/help mute"), QStringLiteral("/mute <id> [until]")};
+        QStringLiteral("/help mute"), QStringLiteral("/mute <person> [until]")};
     for (int i = 0; i < l_wrong.size(); i += 2) {
         const QString l_answer = answerTo(client, l_wrong.at(i));
         QVERIFY2(l_answer.contains(l_wrong.at(i + 1)), qPrintable(l_wrong.at(i) + QStringLiteral(" -> ") + l_answer));
@@ -1466,13 +1468,127 @@ void ProtocolTest::liftingASanctionHoldsFromEveryAddress()
     QVERIFY(l_visit(QStringLiteral("10.0.0.1"), QStringLiteral("/unmute")).contains(QStringLiteral("not muted")));
 }
 
+void ProtocolTest::everyWayToNameSomebodyWorks()
+{
+    TestClient mod;
+    joinServer(mod);
+    TestClient player;
+    player.address = QStringLiteral("10.0.0.9");
+    player.hardware_id = QStringLiteral("SOMEBODY");
+    joinServer(player, 1);
+    const QString l_id = player.player_id;
+
+    // Players use IDs. An IPID does not tell them who is here.
+    QVERIFY(answerTo(mod, QStringLiteral("/pm 1234abcd hello")).contains(QStringLiteral("valid ID")));
+    loginAsModerator(mod);
+    const QString l_area = answerTo(mod, QStringLiteral("/getarea"));
+    const QRegularExpressionMatch l_match = QRegularExpression(QStringLiteral("[[]%1[]][^(]*[(]([0-9a-f]{8}),").arg(l_id)).match(l_area);
+    QVERIFY2(l_match.hasMatch(), qPrintable(l_area));
+    const QString l_ipid = l_match.captured(1);
+
+    for (const QString &l_name : {l_id, l_ipid, l_ipid.toUpper(), player.hardware_id}) {
+        player.waitForIdle();
+        while (player.pendingCount() > 0) {
+            player.takeNext();
+        }
+        answerTo(mod, QStringLiteral("/pm %1 psst").arg(l_name));
+        player.waitForIdle();
+        QString l_heard;
+        while (player.pendingCount() > 0) {
+            l_heard += player.takeNext();
+        }
+        QVERIFY2(l_heard.contains(QStringLiteral("psst")), qPrintable(l_name + l_heard));
+        const QString l_muted = answerTo(mod, QStringLiteral("/mute ") + l_name);
+        QVERIFY2(l_muted.contains(QStringLiteral("Muted player.")) || l_muted.contains(QStringLiteral("Put \"muted\" on")), qPrintable(l_muted));
+        const QString l_unmuted = answerTo(mod, QStringLiteral("/unmute ") + l_name);
+        QVERIFY2(l_unmuted.contains(QStringLiteral("Unmuted player.")) || l_unmuted.contains(QStringLiteral("Lifted \"muted\"")), qPrintable(l_unmuted));
+    }
+
+    // With a second client an IPID is not clear for a message, but for a ban.
+    TestClient second;
+    second.address = player.address;
+    second.hardware_id = QStringLiteral("SOMEBODY");
+    joinServer(second, 2);
+    const QString l_unclear = answerTo(mod, QStringLiteral("/pm %1 psst").arg(l_ipid));
+    QVERIFY2(l_unclear.contains(QStringLiteral("several clients")) && l_unclear.contains(second.player_id), qPrintable(l_unclear));
+    const QString l_banned = answerTo(mod, QStringLiteral("/ban %1 1d spam").arg(l_ipid));
+    QVERIFY2(l_banned.contains(QStringLiteral("removed 2 client(s)")), qPrintable(l_banned));
+    QVERIFY(answerTo(mod, QStringLiteral("/baninfo ") + l_ipid).contains(QStringLiteral("spam")));
+    QVERIFY(answerTo(mod, QStringLiteral("/baninfo SOMEBODY")).contains(QStringLiteral("spam")));
+
+    // A hardware ID that was never here can be banned, but not muted.
+    const QString l_hwid = QStringLiteral("S-1-5-21-1111111111-1");
+    QVERIFY(answerTo(mod, QStringLiteral("/mute ") + l_hwid).contains(QStringLiteral("Use their IPID")));
+    const QString l_ban = answerTo(mod, QStringLiteral("/ban %1 1d known").arg(l_hwid));
+    QVERIFY2(l_ban.contains(QStringLiteral("Banned the hardware ID ") + l_hwid), qPrintable(l_ban));
+    QVERIFY(answerTo(mod, QStringLiteral("/ban Phoenix 1d known")).contains(QStringLiteral("is nobody")));
+}
+
+void ProtocolTest::whoLeftIsBannedOnEveryRoute()
+{
+    TestClient mod;
+    joinServer(mod);
+    loginAsModerator(mod);
+    // The list of the fixtures refuses every tunnel, which would hide whether
+    // the ban of the person works.
+    {
+        QFile l_ranges(m_workdir->path() + QStringLiteral("/config/ipbans.json"));
+        QVERIFY(l_ranges.open(QIODevice::WriteOnly));
+        l_ranges.write(R"({"ip_range": ["198.51.100.0/24"], "asn": []})");
+    }
+    answerTo(mod, QStringLiteral("/reload"));
+    const auto l_refusal = [&](const QString &f_address) {
+        TestClient l_client;
+        l_client.address = f_address;
+        return l_client.connectTo(m_port) ? l_client.takeNext() : QStringLiteral("no connection");
+    };
+    // A banned network is also banned through a tunnel.
+    QVERIFY(l_refusal(QStringLiteral("2002:c633:6407::1")).startsWith(QStringLiteral("BD#")));
+    {
+        TestClient troll;
+        troll.address = QStringLiteral("203.0.113.7");
+        troll.hardware_id = QStringLiteral("TROLL");
+        joinServer(troll, 1);
+        answerTo(troll, QStringLiteral("buy my stuff"));
+        troll.close();
+        troll.waitForDisconnect();
+        mod.waitForIdle();
+    }
+    const QString l_left = answerTo(mod, QStringLiteral("/left"));
+    QVERIFY2(l_left.contains(QStringLiteral("L1: Tester")), qPrintable(l_left));
+    const QString l_banned = answerTo(mod, QStringLiteral("/ban L1 1d spam"));
+    QVERIFY2(l_banned.contains(QStringLiteral("Banned Tester (IPID ")), qPrintable(l_banned));
+
+    // Another computer, over IPv4, over IPv6, through 6to4 and through NAT64.
+    for (const QString &l_address : {QStringLiteral("203.0.113.7"), QStringLiteral("::ffff:203.0.113.7"), QStringLiteral("2002:cb00:7107:1::5"), QStringLiteral("64:ff9b::cb00:7107")}) {
+        QVERIFY(l_refusal(QStringLiteral("2002:cb00:7108:1::5")).startsWith(QStringLiteral("decryptor#")));
+        const QString l_answer = l_refusal(l_address);
+        QVERIFY2(l_answer.startsWith(QStringLiteral("BD#")), qPrintable(l_address + QStringLiteral(": ") + l_answer));
+    }
+    TestClient neighbour;
+    neighbour.address = QStringLiteral("203.0.113.8");
+    neighbour.hardware_id = QStringLiteral("NEIGHBOUR");
+    joinServer(neighbour, 1);
+
+    QVERIFY(answerTo(mod, QStringLiteral("/unban 1")).contains(QStringLiteral("Successfully")));
+    TestClient forgiven;
+    forgiven.address = QStringLiteral("2002:cb00:7107:1::5");
+    forgiven.hardware_id = QStringLiteral("TROLL");
+    joinServer(forgiven, 2);
+}
+
 void ProtocolTest::commandsDoNotClaimWhatTheyDidNotDo()
 {
     TestClient mod;
     joinServer(mod);
     loginAsModerator(mod);
     QVERIFY(answerTo(mod, QStringLiteral("/update_ban 999 reason because")).contains(QStringLiteral("error")));
-    QVERIFY(answerTo(mod, QStringLiteral("/ban 1234abcd 1h away")).contains(QStringLiteral("Banned 1234abcd")));
+    // Neither an ID that nobody has nor an IPID with a missing part is stored.
+    QVERIFY(answerTo(mod, QStringLiteral("/ban 1234abc 1h away")).contains(QStringLiteral("is nobody")));
+    QVERIFY(answerTo(mod, QStringLiteral("/ban 12 1h away")).contains(QStringLiteral("No client with ID 12")));
+    QVERIFY(answerTo(mod, QStringLiteral("/baninfo 1")).contains(QStringLiteral("no ban")));
+    const QString l_banned = answerTo(mod, QStringLiteral("/ban 1234ABCD 1h away"));
+    QVERIFY2(l_banned.contains(QStringLiteral("Banned 1234abcd")) && l_banned.contains(QStringLiteral("Ban ID: 1")) && l_banned.contains(QStringLiteral("lately")), qPrintable(l_banned));
     QVERIFY(answerTo(mod, QStringLiteral("/update_ban 1 reason because")).contains(QStringLiteral("Ban updated.")));
     QVERIFY(answerTo(mod, QStringLiteral("/bans")).contains(QStringLiteral("because")));
 

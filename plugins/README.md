@@ -58,16 +58,20 @@ writes the usage line and the help.
 akashi::CommandSpec l_spec;
 l_spec.name = "poke";
 l_spec.description = "Pokes a player.";
-l_spec.arguments = {akashi::Argument::of("player", "target"),
+l_spec.arguments = {akashi::Argument::of("person", "target"),
                     akashi::Argument::number("times").between(1, 10).defaultsTo(1)};
 f_context.addCommand(l_spec, [](akashi::CommandContext &f_command) {
-    f_command.player("target")->reply("You were poked " + f_command.text("times") + " times.");
+    // Tells the caller itself when this is nobody who is here.
+    if (const auto l_target = f_command.player("target")) {
+        l_target->reply("You were poked " + f_command.text("times") + " times.");
+    }
 });
 ```
 
 Besides `number` there are `text`, `rest` (everything that is left of the
-line), `yesNo`, `choice` and `duration`. The server adds the types `player`
-and `until`, a time like `1d12h`, `friday` or `01.01.2028 18:00`. All of it is
+line), `yesNo`, `choice` and `duration`. The server adds the types
+`person` (the ID of a player, for moderators also an IPID, a hardware ID or a
+number from `/left`) and `until`, a time like `1d12h`, `friday` or `01.01.2028 18:00`. All of it is
 in `akashi/argument.h`.
 
 When a plugin does not start, only the plugins that need it stay off with

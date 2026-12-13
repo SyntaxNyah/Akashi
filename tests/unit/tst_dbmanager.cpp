@@ -30,6 +30,7 @@ class tst_DbManager : public QObject
     void aNewerDatabaseIsLeftAlone();
     void ipidsAreTheSameOnEveryRoute();
     void theWholeIpidDecides();
+    void aBanEndsWithAllItsEntries();
 };
 
 void tst_DbManager::olderActiveBanStillCounts()
@@ -436,6 +437,28 @@ void tst_DbManager::theWholeIpidDecides()
     QCOMPARE(l_manager.sanctionsFor(l_stranger, 2000).size(), 0);
     l_manager.removeSanction("a4885e0c", "muted");
     QVERIFY(l_manager.allSanctions().isEmpty());
+}
+
+void tst_DbManager::aBanEndsWithAllItsEntries()
+{
+    QSqlDatabase l_database = QSqlDatabase::addDatabase("QSQLITE", "test_db_entries");
+    l_database.setDatabaseName(":memory:");
+    QVERIFY(l_database.open());
+    DbManager l_manager(l_database);
+    const auto l_ban = [&](const QString &f_ipid, const QString &f_hwid, unsigned long f_time) {
+        return *l_manager.addBan({.ipid = f_ipid, .ip = {}, .hdid = f_hwid, .time = f_time, .reason = "spam", .duration = -2, .id = 0, .moderator = "modbot"});
+    };
+    const int l_first = l_ban("aaa", "one", 1000);
+    const int l_second = l_ban("aaa", "two", 1000);
+    const int l_third = l_ban("bbb", "two", 1000);
+    l_ban("ccc", "four", 1000); // somebody else at the same moment
+    l_ban("aaa", "one", 2000);  // another ban
+    QCOMPARE(l_manager.entriesOfBan(l_third), QList<int>({l_first, l_second, l_third}));
+    QVERIFY(l_manager.invalidateBan(l_first));
+    QVERIFY(!l_manager.isIPBanned("bbb").first);
+    QVERIFY(l_manager.isIPBanned("ccc").first);
+    QVERIFY(l_manager.isIPBanned("aaa").first);
+    QVERIFY(!l_manager.invalidateBan(999));
 }
 
 }

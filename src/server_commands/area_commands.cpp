@@ -110,12 +110,11 @@ void cmdCm(CommandContext &f_context)
         return;
     }
     else if (f_context.argc() == 1) {
-        bool l_is_number = false;
-        l_owner = f_context.argument(0).toInt(&l_is_number);
-        if (!l_is_number) {
-            f_context.reply("That doesn't look like a valid ID.");
+        const auto l_target = f_context.resolveTarget();
+        if (!l_target) {
             return;
         }
+        l_owner = l_target->identityId();
     }
     else {
         f_context.reply("You are already a CM in this area.");
@@ -164,12 +163,11 @@ void cmdUncmOther(CommandContext &f_context)
         return;
     }
 
-    bool l_is_number = false;
-    const int l_owner = f_context.argument(0).toInt(&l_is_number);
-    if (!l_is_number) {
-        f_context.reply("Invalid user ID.");
+    const auto l_named = f_context.resolveTarget();
+    if (!l_named) {
         return;
     }
+    const int l_owner = l_named->identityId();
     const Outcome l_outcome = l_remove(l_owner);
     ClientIdentity *l_target = l_parts.players->identityById(l_owner);
     if (!l_outcome.is_done || !l_target) {
@@ -267,22 +265,16 @@ void cmdAreaKick(CommandContext &f_context)
         return;
     }
 
-    bool ok;
-    int l_idx = f_context.argument(0).toInt(&ok);
-    if (!ok) {
-        f_context.reply("That does not look like a valid ID.");
+    const auto l_target = f_context.resolveTarget();
+    if (!l_target) {
         return;
     }
-    if (f_context.targetIsImmune(l_idx)) {
+    if (f_context.targetIsImmune(l_target->identityId())) {
         f_context.reply("You cannot kick another CM!");
         return;
     }
-    ClientIdentity *l_client_to_kick = f_context.parts().players->identityById(l_idx);
-    if (l_client_to_kick == nullptr) {
-        f_context.reply("No client with that ID found.");
-        return;
-    }
-    else if (l_client_to_kick->areaId() != f_context.areaId()) {
+    ClientIdentity *l_client_to_kick = f_context.parts().players->identityById(l_target->identityId());
+    if (l_client_to_kick->areaId() != f_context.areaId()) {
         f_context.reply("That client is not in this area.");
         return;
     }
@@ -290,7 +282,7 @@ void cmdAreaKick(CommandContext &f_context)
         f_context.reply(*l_problem);
         return;
     }
-    f_context.reply("Client " + f_context.argument(0) + " kicked to area " + target_area->displayName() + ".");
+    f_context.reply("Client " + QString::number(l_target->identityId()) + " kicked to area " + target_area->displayName() + ".");
 }
 
 void cmdBackground(CommandContext &f_context)
@@ -326,7 +318,7 @@ void cmdJudgeLog(CommandContext &f_context)
         return;
     }
     QString l_message = l_area->judgelog().join("\n");
-    if (f_context.canPerform(akashi::permission::see_real_names)) {
+    if (f_context.canPerform(akashi::permission::see_real_names) && f_context.canPerform(akashi::permission::see_ipids)) {
         f_context.reply(l_message);
     }
     else {
@@ -608,14 +600,14 @@ void registerAreaCommands(CommandService &f_registry)
     f_registry.registerCommand(l_uncm, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("invite"), .permissions = {akashi::permission::cm_invite}, .description = QStringLiteral("Invites a client to the area."), .arguments = {Argument::of("player", "id")}},
+        {.name = QStringLiteral("invite"), .permissions = {akashi::permission::cm_invite}, .description = QStringLiteral("Invites a client to the area."), .arguments = {Argument::of("person", "person")}},
         cmdInvite, QStringLiteral("core"));
 
     {
         CommandSpec l_uninvite;
         l_uninvite.name = QStringLiteral("uninvite");
         l_uninvite.permissions = {akashi::permission::cm_uninvite};
-        l_uninvite.arguments = {Argument::of("player", "id")};
+        l_uninvite.arguments = {Argument::of("person", "person")};
         l_uninvite.description = QStringLiteral("Removes a client from the area invite list.");
         l_uninvite.target_immune_if = akashi::permission::area_cm;
         f_registry.registerCommand(l_uninvite, cmdUninvite, QStringLiteral("core"));

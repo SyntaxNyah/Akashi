@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QSqlRecord>
 
+#include <algorithm>
 #include <functional>
 
 // Runs a prepared query and logs the database's own error when it fails,
@@ -266,6 +267,43 @@ std::pair<bool, DbManager::BanInfo> DbManager::isHDIDBanned(QString hdid)
     return queryBan(QStringLiteral("HDID = ?"), {hdid}, "hdid");
 }
 
+QList<int> DbManager::entriesOfBan(int f_id)
+{
+    const QList<BanInfo> l_asked = banInfo(QStringLiteral("banid"), QString::number(f_id));
+    if (l_asked.isEmpty()) {
+        return {};
+    }
+    // One ban is stored at one moment, and its entries have the address or
+    // the computer in common.
+    QSqlQuery l_query(db);
+    l_query.prepare(QStringLiteral("SELECT * FROM bans WHERE TIME = ?"));
+    l_query.addBindValue(QVariant::fromValue<qulonglong>(l_asked.first().time));
+    execLogged(l_query, "ban entries lookup");
+    QList<BanInfo> l_others;
+    while (l_query.next()) {
+        l_others.append(readBan(l_query));
+    }
+    QList<BanInfo> l_found = l_asked;
+    const auto l_belongs = [&](const BanInfo &f_ban) {
+        return std::any_of(l_found.begin(), l_found.end(), [&](const BanInfo &f_other) {
+            return f_ban.moderator == f_other.moderator && (f_ban.ipid == f_other.ipid || (!f_ban.hdid.isEmpty() && f_ban.hdid == f_other.hdid));
+        });
+    };
+    QList<int> l_ids{f_id};
+    for (bool l_has_grown = true; l_has_grown;) {
+        l_has_grown = false;
+        for (const BanInfo &l_ban : std::as_const(l_others)) {
+            if (!l_ids.contains(l_ban.id) && l_belongs(l_ban)) {
+                l_ids.append(l_ban.id);
+                l_found.append(l_ban);
+                l_has_grown = true;
+            }
+        }
+    }
+    std::sort(l_ids.begin(), l_ids.end());
+    return l_ids;
+}
+
 QList<DbManager::BanInfo> DbManager::recentBans()
 {
     QList<BanInfo> return_list;
@@ -297,21 +335,19 @@ std::optional<int> DbManager::addBan(BanInfo ban)
     return query.lastInsertId().toInt();
 }
 
+bool DbManager::knowsHwid(const QString &f_hwid)
+{
+    return !banInfo("hdid", f_hwid).isEmpty() || !sanctionsForIdentity({}, f_hwid, 0).isEmpty();
+}
+
 bool DbManager::invalidateBan(int id)
 {
-    QSqlQuery ban_exists(db);
-    ban_exists.prepare("SELECT DURATION FROM bans WHERE ID = ?");
-    ban_exists.addBindValue(id);
-    if (!execLogged(ban_exists, "ban lookup"))
-        return false;
-
-    if (!ban_exists.first())
-        return false;
-
-    QSqlQuery query(db);
-    query.prepare("UPDATE bans SET DURATION = 0 WHERE ID = ?");
-    query.addBindValue(id);
-    return execLogged(query, "ban invalidation");
+    const QList<int> l_ids = entriesOfBan(id);
+    bool l_is_done = !l_ids.isEmpty();
+    for (const int l_id : l_ids) {
+        l_is_done = updateBan(l_id, QStringLiteral("duration"), 0) && l_is_done;
+    }
+    return l_is_done;
 }
 
 bool DbManager::createUser(QString f_username, QByteArray f_salt, QString f_password, QString f_acl)

@@ -27,8 +27,10 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QRegularExpression>
 #include <QSet>
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -61,6 +63,21 @@ static void describeBan(QStringList &f_lines, const DbManager::BanInfo &f_ban)
     f_lines << "-----";
 }
 
+static Person personArgument(CommandContext &f_context) { return f_context.value("person").value<Person>(); }
+
+static QString describePerson(const Person &f_person)
+{
+    if (f_person.ipid.isEmpty()) {
+        return "the hardware ID " + f_person.hwid;
+    }
+    return f_person.name == f_person.ipid ? f_person.ipid : f_person.name + " (IPID " + f_person.ipid + ")";
+}
+
+static QString moderatorFor(CommandContext &f_context, const QString &f_without_accounts)
+{
+    return f_context.parts().settings->authType() == AuthType::ADVANCED ? f_context.moderatorName() : f_without_accounts;
+}
+
 static void sendNotice(CommandContext &f_context, const QString &f_notice, bool f_global = false)
 {
     QString l_message = "A moderator sent this ";
@@ -87,19 +104,11 @@ void cmdBan(CommandContext &f_context)
         return;
     }
 
-    QString l_moderator;
-    switch (f_context.parts().settings->authType()) {
-    case AuthType::SIMPLE:
-        l_moderator = "moderator";
-        break;
-    case AuthType::ADVANCED:
-        l_moderator = f_context.moderatorName();
-        break;
-    }
+    const QString l_moderator = moderatorFor(f_context, "moderator");
 
-    const QString l_ipid = f_context.argument(0);
+    const Person l_person = personArgument(f_context);
     const auto l_result = f_context.parts().moderation->banPlayers(
-        l_ipid, *l_duration_seconds, l_args_str, l_moderator, QStringLiteral("Permanently."),
+        l_person, *l_duration_seconds, l_args_str, l_moderator, QStringLiteral("Permanently."),
         [&l_args_str](int f_ban_id, const QString &f_until) {
             return l_args_str + "\nID: " + QString::number(f_ban_id) + "\nUntil: " + f_until;
         });
@@ -108,32 +117,27 @@ void cmdBan(CommandContext &f_context)
         f_context.reply("The ban could not be saved, so they can come back. The server log says why.");
         return;
     }
-    if (l_result.clients_kicked == 0) {
-        f_context.reply("Banned " + l_ipid + " for reason: " + l_args_str);
-        return;
+    QStringList l_answer{"Banned " + describePerson(l_person) + " for reason: " + l_args_str,
+                         "Ban ID: " + QString::number(l_result.ban_id) + ", removed " + QString::number(l_result.clients_kicked) + " client(s)."};
+    if (!l_person.was_seen) {
+        l_answer.append("Nobody like that has been here lately, so please check it. /unban takes the ban back.");
     }
-    f_context.reply("Banned user with ipid " + l_ipid + " for reason: " + l_args_str);
-    if (l_result.clients_kicked > 1)
-        f_context.reply("Kicked " + QString::number(l_result.clients_kicked) + " clients with matching ipids.");
+    f_context.reply(l_answer.join("\n"));
 }
 
-// The /kick door: everyone on the IPID; the act itself is the server's
+// The /kick door: all clients of the person; the act itself is the server's
 // kick verb.
 void cmdKick(CommandContext &f_context)
 {
-    QString l_target_ipid = f_context.argument(0);
+    const Person l_person = personArgument(f_context);
     const QString l_reason = f_context.text("reason");
-
-    const QList<akashi::ClientSession *> l_targets = f_context.parts().players->sessionsByIpid(l_target_ipid);
+    const QList<akashi::ClientSession *> l_targets = f_context.parts().players->clientsOfPerson(l_person.ipid, l_person.hwid);
     if (l_targets.isEmpty()) {
-        f_context.reply("User with ipid not found!");
+        f_context.reply("Nobody was kicked: " + describePerson(l_person) + " is not here.");
         return;
     }
-    const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
-                                    ? f_context.moderatorName()
-                                    : QStringLiteral("Moderator");
-    f_context.parts().moderation->kickClients(l_targets, l_target_ipid, l_reason, l_moderator);
-    f_context.reply("Kicked " + QString::number(l_targets.size()) + " client(s) with ipid " + l_target_ipid + " for reason: " + l_reason);
+    f_context.parts().moderation->kickClients(l_targets, l_person.ipid, l_reason, moderatorFor(f_context, "Moderator"));
+    f_context.reply("Kicked " + QString::number(l_targets.size()) + " client(s) of " + describePerson(l_person) + " for reason: " + l_reason);
 }
 
 void cmdMods(CommandContext &f_context)
@@ -369,13 +373,11 @@ void cmdWhy(CommandContext &f_context)
     const ClientIdentity *l_subject = &f_context.identity();
     QString l_query = f_context.argument(0);
     if (f_context.argc() == 2) {
-        const auto l_target_id = f_context.argumentAsInt(0);
-        const ClientIdentity *l_target = l_target_id ? f_context.parts().players->identityById(*l_target_id) : nullptr;
+        const auto l_target = f_context.resolveTarget();
         if (!l_target) {
-            f_context.reply("No client with that ID found.");
             return;
         }
-        l_subject = l_target;
+        l_subject = f_context.parts().players->identityById(l_target->identityId());
         l_query = f_context.argument(1);
     }
     l_query = l_query.toLower();
@@ -463,25 +465,76 @@ void cmdBans(CommandContext &f_context)
     f_context.reply(l_recent_bans.join("\n"));
 }
 
+static QString numbersAsText(const QList<int> &f_numbers)
+{
+    QStringList l_texts;
+    for (const int l_number : f_numbers) {
+        l_texts.append(QString::number(l_number));
+    }
+    return l_texts.join(", ");
+}
+
+// Who left lately, to ban or mute them afterwards.
+void cmdLeft(CommandContext &f_context)
+{
+    static const int s_shown = 15;
+    const QString l_search = f_context.text("search");
+    const bool l_shows_ipids = f_context.canPerform(akashi::permission::see_ipids);
+    const QDateTime l_now = QDateTime::currentDateTime();
+    QStringList l_lines;
+    for (const LeftPerson &l_left : f_context.parts().moderation->leftPeople()) {
+        if (!l_left.person.name.contains(l_search, Qt::CaseInsensitive)) {
+            continue;
+        }
+        const qint64 l_seconds = l_left.left_at.secsTo(l_now);
+        QString l_line = QStringLiteral("L%1: %2, had ID %3, left %4 ago").arg(QString::number(l_left.number), l_left.person.name, QString::number(l_left.client_id), l_seconds < 120 ? QString::number(l_seconds) + " seconds" : QString::number(l_seconds / 60) + " minutes");
+        if (l_shows_ipids) {
+            l_line += ", IPID " + l_left.person.ipid;
+        }
+        if (!f_context.parts().players->clientsOfPerson(l_left.person.ipid, l_left.person.hwid).isEmpty()) {
+            l_line += " (they or somebody at the same address is here)";
+        }
+        l_lines.append(l_line);
+    }
+    if (l_lines.isEmpty()) {
+        f_context.reply(l_search.isEmpty() ? "Nobody has left since the server started." : "Nobody like that has left lately.");
+        return;
+    }
+    // Without a search only the last ones, which are at the bottom of the chat.
+    if (l_search.isEmpty() && l_lines.size() > s_shown) {
+        l_lines = l_lines.last(s_shown);
+        l_lines.prepend("The last " + QString::number(s_shown) + ", /left <name> searches further back:");
+    }
+    l_lines.append("The L number works like an ID, for example /ban L3 1d spam.");
+    f_context.reply(l_lines.join("\n"));
+}
+
 void cmdUnban(CommandContext &f_context)
 {
-    const int l_target_ban = f_context.number("ban_id");
-    if (f_context.parts().database->invalidateBan(l_target_ban))
-        f_context.reply("Successfully invalidated ban " + f_context.argument(0) + ".");
-    else
+    const int l_ban_id = f_context.number("ban_id");
+    const QList<int> l_entries = f_context.parts().database->entriesOfBan(l_ban_id);
+    if (!f_context.parts().database->invalidateBan(l_ban_id)) {
         f_context.reply("Couldn't invalidate ban " + f_context.argument(0) + ", are you sure it exists?");
+        return;
+    }
+    QString l_answer = "Successfully invalidated ban " + f_context.argument(0) + ".";
+    if (l_entries.size() > 1) {
+        l_answer += " It covered several computers, so these entries ended together: " + numbersAsText(l_entries) + ".";
+    }
+    f_context.reply(l_answer);
 }
 
 void cmdLiftSanction(CommandContext &f_context)
 {
-    const QString l_ipid = f_context.argument(0);
+    const Person l_person = personArgument(f_context);
     const QString l_sanction = f_context.argument(1).toLower();
-    if (!f_context.parts().database->sanctionRow(l_ipid, l_sanction).has_value()) {
-        f_context.reply("No stored \"" + l_sanction + "\" sanction for that IPID.");
+    const QList<DbManager::SanctionInfo> l_rows = f_context.parts().database->sanctionsForIdentity(l_person.ipid, l_person.hwid, 0);
+    if (std::none_of(l_rows.begin(), l_rows.end(), [&](const DbManager::SanctionInfo &f_row) { return f_row.sanction == l_sanction; })) {
+        f_context.reply("No stored \"" + l_sanction + "\" sanction for " + describePerson(l_person) + ".");
         return;
     }
-    f_context.parts().moderation->removeSanction(l_ipid, l_sanction);
-    f_context.reply("Lifted \"" + l_sanction + "\" from " + l_ipid + ".");
+    f_context.parts().moderation->removeSanction(l_person.ipid, l_sanction, l_person.hwid);
+    f_context.reply("Lifted \"" + l_sanction + "\" from " + describePerson(l_person) + ".");
 }
 
 void cmdAbout(CommandContext &f_context)
@@ -519,9 +572,7 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
         f_context.reply("That player is protected from sanctions.");
         return false;
     }
-    const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
-                                    ? f_context.moderatorName()
-                                    : QStringLiteral("moderator");
+    const QString l_moderator = moderatorFor(f_context, "moderator");
     const std::optional<QDateTime> l_until = f_context.has("until") ? std::optional(f_context.value("until").toDateTime()) : std::nullopt;
     // The issuer never sweeps themselves in by sharing an IP or machine
     // with the target; targeting their own id on purpose still works.
@@ -565,8 +616,41 @@ void toggleSetting(CommandContext &f_context, const QString &f_setting, const QS
     replyWith(f_context, l_outcome);
 }
 
+bool sanctionWithoutPlayer(CommandContext &f_context, const QString &f_sanction_id, bool f_lifts)
+{
+    const Person l_person = personArgument(f_context);
+    if (l_person.client_id >= 0) {
+        return false;
+    }
+    CoreModerationService &l_moderation = *f_context.parts().moderation;
+    if (f_lifts) {
+        l_moderation.removeSanction(l_person.ipid, f_sanction_id, l_person.hwid);
+        f_context.reply("Lifted \"" + f_sanction_id + "\" from " + describePerson(l_person) + ".");
+        return true;
+    }
+    // Sanctions are stored under the IPID.
+    if (l_person.ipid.isEmpty()) {
+        f_context.reply("Nobody with this hardware ID has been here since the server started. Use their IPID, or /ban.");
+        return true;
+    }
+    const QList<akashi::ClientSession *> l_online = f_context.parts().players->clientsOfPerson(l_person.ipid, l_person.hwid);
+    const bool l_is_protected = std::any_of(l_online.begin(), l_online.end(), [](const akashi::ClientSession *f_client) { return f_client->canPerform(akashi::permission::sanction_immune); });
+    if (l_is_protected && !f_context.canPerform(akashi::permission::super)) {
+        f_context.reply("That player is protected from sanctions.");
+        return true;
+    }
+    const std::optional<QDateTime> l_until = f_context.has("until") ? std::optional(f_context.value("until").toDateTime()) : std::nullopt;
+    const auto l_affected = l_moderation.applySanction(l_person.ipid, l_person.hwid, f_sanction_id, moderatorFor(f_context, "moderator"), l_until, {}, f_context.identity().session());
+    f_context.reply("Put \"" + f_sanction_id + "\" on " + describePerson(l_person) + (l_until ? ", until " + l_until->toString("yyyy-MM-dd hh:mm") : QString()) +
+                    (l_affected.isEmpty() ? ". It waits until they come back." : "."));
+    return true;
+}
+
 void sanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_already, const QString &f_done, const QString &f_told)
 {
+    if (sanctionWithoutPlayer(f_context, f_sanction_id, false)) {
+        return;
+    }
     auto l_target = f_context.resolveTarget();
     if (!l_target) {
         return;
@@ -585,6 +669,9 @@ void sanctionTarget(CommandContext &f_context, const QString &f_sanction_id, con
 
 void unsanctionTarget(CommandContext &f_context, const QString &f_sanction_id, const QString &f_not_sanctioned, const QString &f_done, const QString &f_told)
 {
+    if (sanctionWithoutPlayer(f_context, f_sanction_id, true)) {
+        return;
+    }
     auto l_target = f_context.resolveTarget();
     if (!l_target) {
         return;
@@ -636,14 +723,41 @@ void cmdAllowBlankposting(CommandContext &f_context)
 
 void cmdBanInfo(CommandContext &f_context)
 {
-    QStringList l_ban_info;
-    l_ban_info << ("Ban Info for " + f_context.argument(0));
-    l_ban_info << "-----";
-    const QString l_lookup_type = f_context.text("type");
-    QString l_id = f_context.argument(0);
-    const QList<DbManager::BanInfo> l_bans = f_context.parts().database->banInfo(l_lookup_type, l_id);
-    for (const DbManager::BanInfo &l_ban : l_bans) {
+    const QString l_wanted = f_context.argument(0);
+    QString l_type = f_context.text("type");
+    static const QRegularExpression s_number(QStringLiteral("^[0-9]{1,6}$"));
+    if (l_type == "auto") {
+        l_type = s_number.match(l_wanted).hasMatch() ? "banid" : "player";
+    }
+
+    QList<DbManager::BanInfo> l_bans;
+    if (l_type == "player" || l_type == "ipid") {
+        QString l_error;
+        const std::optional<Person> l_person = f_context.parts().moderation->findPerson(l_wanted, l_error);
+        if (!l_person) {
+            f_context.reply(l_error);
+            return;
+        }
+        l_bans = f_context.parts().database->banInfo("ipid", l_person->ipid);
+        if (!l_person->hwid.isEmpty()) {
+            const QList<DbManager::BanInfo> l_by_hwid = f_context.parts().database->banInfo("hdid", l_person->hwid);
+            for (const DbManager::BanInfo &l_ban : l_by_hwid) {
+                if (std::none_of(l_bans.begin(), l_bans.end(), [&](const DbManager::BanInfo &f_other) { return f_other.id == l_ban.id; })) {
+                    l_bans.append(l_ban);
+                }
+            }
+        }
+    }
+    else {
+        l_bans = f_context.parts().database->banInfo(l_type, l_wanted);
+    }
+
+    QStringList l_ban_info{"Ban Info for " + l_wanted, "-----"};
+    for (const DbManager::BanInfo &l_ban : std::as_const(l_bans)) {
         describeBan(l_ban_info, l_ban);
+    }
+    if (l_bans.isEmpty()) {
+        l_ban_info.append(l_type == "banid" ? "There is no ban with this number. For a player type /baninfo " + l_wanted + " player." : QString("No bans."));
     }
     f_context.reply(l_ban_info.join("\n"));
 }
@@ -683,9 +797,7 @@ void cmdKickUid(CommandContext &f_context)
     const QString l_reason = f_context.text("reason");
 
     if (auto l_target = f_context.resolveTarget()) {
-        const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
-                                        ? f_context.moderatorName()
-                                        : QStringLiteral("Moderator");
+        const QString l_moderator = moderatorFor(f_context, "Moderator");
         f_context.parts().moderation->kickClients({l_target->identity().session()}, l_target->ipid(), l_reason, l_moderator);
         f_context.reply("Kicked client with UID " + f_context.argument(0) + " for reason: " + l_reason);
     }
@@ -703,7 +815,12 @@ void cmdUpdateBan(CommandContext &f_context)
         }
         l_updated_info = QVariant(*l_duration_seconds);
     }
-    if (!f_context.parts().database->updateBan(l_ban_id, l_field, l_updated_info)) {
+    const QList<int> l_entries = f_context.parts().database->entriesOfBan(l_ban_id);
+    bool l_is_done = !l_entries.isEmpty();
+    for (const int l_entry : l_entries) {
+        l_is_done = f_context.parts().database->updateBan(l_entry, l_field, l_updated_info) && l_is_done;
+    }
+    if (!l_is_done) {
         f_context.reply("There was an error updating the ban. Please confirm the ban ID is valid.");
         return;
     }
@@ -722,40 +839,27 @@ void cmdNoticeG(CommandContext &f_context)
 
 void cmdKickOther(CommandContext &f_context)
 {
-    int l_kick_counter = 0;
-
-    QList<akashi::ClientSession *> l_target_clients;
-    const QList<akashi::ClientSession *> l_targets_hwid = f_context.parts().players->sessionsByHwid(f_context.hwid());
-    l_target_clients = f_context.parts().players->sessionsByIpid(f_context.ipid());
-
-    for (akashi::ClientSession *l_target_candidate : std::as_const(l_targets_hwid)) {
-        if (!l_target_clients.contains(l_target_candidate)) {
-            l_target_clients.append(l_target_candidate);
+    // The address alone could be a whole school, and a client makes up its
+    // hardware id. Only both together are the same person.
+    int l_kicked = 0;
+    const QList<akashi::ClientSession *> l_clients = f_context.parts().players->sessionsByIpid(f_context.ipid());
+    for (akashi::ClientSession *l_client : l_clients) {
+        if (l_client != f_context.identity().session() && l_client->hwid() == f_context.hwid()) {
+            l_client->closeSocket();
+            ++l_kicked;
         }
     }
-
-    QMutableListIterator<akashi::ClientSession *> it(l_target_clients);
-    while (it.hasNext()) {
-        if (it.next() == f_context.identity().session()) {
-            it.remove();
-        }
-    }
-
-    for (akashi::ClientSession *l_target_client : std::as_const(l_target_clients)) {
-        l_target_client->closeSocket();
-        l_kick_counter++;
-    }
-    f_context.reply("Kicked " + QString::number(l_kick_counter) + " multiclients from the server.");
+    f_context.reply("Kicked " + QString::number(l_kicked) + " multiclients from the server.");
 }
 
 void registerModerationCommands(CommandService &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("ban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Bans a client by IPID."), .arguments = {Argument::text("ipid"), Argument::text("duration").meaning("a time span like 1d12h, or perma"), Argument::rest("reason")}},
+        {.name = QStringLiteral("ban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Bans a person with all of their clients, also when they have left."), .arguments = {Argument::of("person", "person"), Argument::text("duration").meaning("a time span like 1d12h, or perma"), Argument::rest("reason")}},
         cmdBan, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("kick"), .permissions = {akashi::permission::kick}, .description = QStringLiteral("Kicks all clients with the given IPID."), .arguments = {Argument::text("ipid"), Argument::rest("reason")}},
+        {.name = QStringLiteral("kick"), .permissions = {akashi::permission::kick}, .description = QStringLiteral("Kicks all clients of a person."), .arguments = {Argument::of("person", "person"), Argument::rest("reason")}},
         cmdKick, QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -801,11 +905,15 @@ void registerModerationCommands(CommandService &f_registry)
         cmdBans, QStringLiteral("core"));
 
     f_registry.registerCommand(
+        {.name = QStringLiteral("left"), .permissions = {akashi::permission::kick, akashi::permission::ban, akashi::permission::sanction_mute}, .description = QStringLiteral("Lists who left lately, with a number to ban or mute them by."), .arguments = {Argument::rest("search").orNothing()}},
+        cmdLeft, QStringLiteral("core"));
+
+    f_registry.registerCommand(
         {.name = QStringLiteral("unban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Invalidates a ban by its ID."), .arguments = {Argument::number("ban_id")}},
         cmdUnban, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("lift_sanction"), .aliases = {QStringLiteral("liftsanction")}, .permissions = {akashi::permission::sanction_mute, akashi::permission::sanction_ooc_mute, akashi::permission::sanction_block_dj, akashi::permission::sanction_block_wtce, akashi::permission::sanction_gimp, akashi::permission::sanction_disemvowel, akashi::permission::sanction_shake, akashi::permission::sanction_medieval, akashi::permission::sanction_charcurse}, .description = QStringLiteral("Lifts a stored sanction by IPID, whether the person is online or not."), .arguments = {Argument::text("ipid"), Argument::text("sanction")}},
+        {.name = QStringLiteral("lift_sanction"), .aliases = {QStringLiteral("liftsanction")}, .permissions = {akashi::permission::sanction_mute, akashi::permission::sanction_ooc_mute, akashi::permission::sanction_block_dj, akashi::permission::sanction_block_wtce, akashi::permission::sanction_gimp, akashi::permission::sanction_disemvowel, akashi::permission::sanction_shake, akashi::permission::sanction_medieval, akashi::permission::sanction_charcurse}, .description = QStringLiteral("Lifts a stored sanction by IPID, whether the person is online or not."), .arguments = {Argument::of("person", "person"), Argument::text("sanction")}},
         cmdLiftSanction, QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -813,27 +921,27 @@ void registerModerationCommands(CommandService &f_registry)
         cmdAbout, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("mute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("mute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdMute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("unmute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Unmutes a client."), .arguments = {Argument::of("player", "id")}},
+        {.name = QStringLiteral("unmute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Unmutes a client."), .arguments = {Argument::of("person", "person")}},
         cmdUnmute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("ooc_mute"), .aliases = {QStringLiteral("mute_ooc"), QStringLiteral("oocmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("ooc_mute"), .aliases = {QStringLiteral("mute_ooc"), QStringLiteral("oocmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdOocMute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("ooc_unmute"), .aliases = {QStringLiteral("unmute_ooc"), QStringLiteral("oocunmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-unmutes a client."), .arguments = {Argument::of("player", "id")}},
+        {.name = QStringLiteral("ooc_unmute"), .aliases = {QStringLiteral("unmute_ooc"), QStringLiteral("oocunmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-unmutes a client."), .arguments = {Argument::of("person", "person")}},
         cmdOocUnmute, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("block_wtce"), .aliases = {QStringLiteral("blockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Blocks a client from using judge controls, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("block_wtce"), .aliases = {QStringLiteral("blockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Blocks a client from using judge controls, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdBlockWtce, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("unblock_wtce"), .aliases = {QStringLiteral("unblockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Restores a client's judge controls."), .arguments = {Argument::of("player", "id")}},
+        {.name = QStringLiteral("unblock_wtce"), .aliases = {QStringLiteral("unblockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Restores a client's judge controls."), .arguments = {Argument::of("person", "person")}},
         cmdUnblockWtce, QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -841,7 +949,7 @@ void registerModerationCommands(CommandService &f_registry)
         cmdAllowBlankposting, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("baninfo"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Looks up ban info."), .arguments = {Argument::text("id"), Argument::choice("type", {"banid", "ipid", "hdid"}).defaultsTo("banid")}},
+        {.name = QStringLiteral("baninfo"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Looks up a ban by its number, or the bans of a person."), .arguments = {Argument::text("id"), Argument::choice("type", {"auto", "banid", "player", "ipid", "hdid"}).defaultsTo("auto")}},
         cmdBanInfo, QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -857,11 +965,11 @@ void registerModerationCommands(CommandService &f_registry)
         cmdAllowIniswap, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("permitsaving"), .permissions = {akashi::permission::chat_moderator}, .description = QStringLiteral("Grants a client permission to save testimony."), .arguments = {Argument::of("player", "id")}},
+        {.name = QStringLiteral("permitsaving"), .permissions = {akashi::permission::chat_moderator}, .description = QStringLiteral("Grants a client permission to save testimony."), .arguments = {Argument::of("person", "person")}},
         cmdPermitSaving, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("kick_uid"), .aliases = {QStringLiteral("kickuid")}, .permissions = {akashi::permission::kick}, .description = QStringLiteral("Kicks a single client by UID."), .arguments = {Argument::of("player", "id"), Argument::rest("reason")}},
+        {.name = QStringLiteral("kick_uid"), .aliases = {QStringLiteral("kickuid")}, .permissions = {akashi::permission::kick}, .description = QStringLiteral("Kicks a single client by UID."), .arguments = {Argument::of("person", "person"), Argument::rest("reason")}},
         cmdKickUid, QStringLiteral("core"));
 
     f_registry.registerCommand(

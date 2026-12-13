@@ -2,25 +2,18 @@
 
 #include "akashi/command_context.h"
 #include "commands/command_registry.h"
-#include "core/player_directory.h"
+#include "core/moderation_service.h"
 #include "core/scheduler.h"
-#include "core/server_parts.h"
 
 #include <QDateTime>
 
 namespace akashi::commands {
 
-static ArgumentReading readPlayer(const QString &f_text, CommandCall &f_call)
+static ArgumentReading readPerson(const QString &f_text, CommandCall &f_call)
 {
-    bool l_is_number = false;
-    const int l_id = f_text.toInt(&l_is_number);
-    if (!l_is_number) {
-        return {{}, QStringLiteral("That does not look like a valid ID.")};
-    }
-    if (!static_cast<CommandContext &>(f_call).parts().players->identityById(l_id)) {
-        return {{}, QStringLiteral("No client with ID %1 found.").arg(f_text)};
-    }
-    return {l_id, {}};
+    QString l_error;
+    const std::optional<Person> l_person = static_cast<CommandContext &>(f_call).findPerson(f_text, l_error);
+    return l_person ? ArgumentReading{QVariant::fromValue(*l_person), {}} : ArgumentReading{{}, l_error};
 }
 
 static ArgumentReading readUntil(const QString &f_text, CommandCall &)
@@ -34,7 +27,7 @@ static ArgumentReading readUntil(const QString &f_text, CommandCall &)
 
 void registerArgumentTypes(CommandRegistry &f_registry)
 {
-    f_registry.addArgumentType(QStringLiteral("player"), QStringLiteral("the ID of a player"), readPlayer, QStringLiteral("core"));
+    f_registry.addArgumentType(QStringLiteral("person"), QStringLiteral("the ID of a player, a number from /left like L3, an IPID or a hardware ID"), readPerson, QStringLiteral("core"));
     f_registry.addArgumentType(QStringLiteral("until"), QStringLiteral("a time like 1d12h, friday or 01.01.2028 18:00"), readUntil, QStringLiteral("core"));
 }
 

@@ -8,10 +8,13 @@
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
+#include "core/moderation_service.h"
 #include "core/player_directory.h"
 #include "core/server_parts.h"
 #include "shared/random.h"
 #include "world/area.h"
+
+#include <algorithm>
 
 namespace akashi {
 
@@ -160,23 +163,60 @@ void CommandContext::sendPacket(const QString &f_header, const QStringList &f_fi
     m_invoker->sendPacket(Packet(f_header, f_fields));
 }
 
-std::optional<TargetPlayer> CommandContext::player(const QString &f_argument) const
+std::optional<Person> CommandContext::findPerson(const QString &f_text, QString &f_error) const
 {
-    ClientIdentity *l_identity = has(f_argument) ? parts().players->identityById(number(f_argument)) : nullptr;
-    return l_identity ? std::optional(TargetPlayer(l_identity)) : std::nullopt;
+    const QStringList l_moderators{permission::see_ipids, permission::kick, permission::ban, permission::sanction_mute};
+    if (std::any_of(l_moderators.begin(), l_moderators.end(), [this](const QString &f_permission) { return canPerform(f_permission); })) {
+        return parts().moderation->findPerson(f_text, f_error);
+    }
+    bool l_is_number = false;
+    const int l_id = f_text.toInt(&l_is_number);
+    if (!l_is_number) {
+        f_error = QStringLiteral("That does not look like a valid ID.");
+        return std::nullopt;
+    }
+    if (!parts().players->identityById(l_id)) {
+        f_error = QStringLiteral("No client with ID %1 found.").arg(f_text);
+        return std::nullopt;
+    }
+    return parts().moderation->findPerson(f_text, f_error);
+}
+
+std::optional<TargetPlayer> CommandContext::onlineClient(const Person &f_person)
+{
+    if (ClientIdentity *l_identity = f_person.client_id >= 0 ? parts().players->identityById(f_person.client_id) : nullptr) {
+        return TargetPlayer(l_identity);
+    }
+    const QList<ClientSession *> l_clients = parts().players->clientsOfPerson(f_person.ipid, f_person.hwid);
+    if (l_clients.size() == 1) {
+        return TargetPlayer(l_clients.first()->active_identity);
+    }
+    if (l_clients.isEmpty()) {
+        reply(f_person.name + " is not here.");
+        return std::nullopt;
+    }
+    QStringList l_ids;
+    for (const ClientSession *l_client : l_clients) {
+        l_ids.append(QString::number(l_client->sessionId()));
+    }
+    reply(f_person.name + " has several clients here. Use one of these IDs: " + l_ids.join(", ") + ".");
+    return std::nullopt;
+}
+
+std::optional<TargetPlayer> CommandContext::player(const QString &f_argument)
+{
+    return onlineClient(value(f_argument).value<Person>());
 }
 
 std::optional<TargetPlayer> CommandContext::resolveTarget(int f_argument_index)
 {
-    if (auto l_id = argumentAsInt(f_argument_index)) {
-        if (ClientIdentity *l_identity = parts().players->identityById(*l_id)) {
-            return TargetPlayer(l_identity);
-        }
-        reply("No client with ID " + argument(f_argument_index) + " found.");
+    QString l_error;
+    const std::optional<Person> l_person = findPerson(argument(f_argument_index), l_error);
+    if (!l_person) {
+        reply(l_error);
         return std::nullopt;
     }
-    reply("That does not look like a valid ID.");
-    return std::nullopt;
+    return onlineClient(*l_person);
 }
 
 int CommandContext::genRand(int f_min, int f_max)

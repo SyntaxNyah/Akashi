@@ -5,6 +5,7 @@
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
 #include "core/character_list.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/db_manager.h"
 #include "core/player_directory.h"
@@ -12,6 +13,8 @@
 #include "log/log.h"
 #include "protocol/ao2/moderation.h"
 #include "world/rule_registry.h"
+
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -94,7 +97,7 @@ int CoreModerationService::ban(const QString &f_ipid, qint64 f_duration_seconds,
     const auto l_notice = [&f_reason](int f_ban_id, const QString &f_until) {
         return f_reason + QStringLiteral("\nID: %1\nUntil: %2").arg(QString::number(f_ban_id), f_until);
     };
-    return banPlayers(f_ipid, f_duration_seconds, f_reason, f_issuer, QStringLiteral("Permanently."), l_notice).clients_kicked;
+    return banPlayers(personWithIpid(f_ipid), f_duration_seconds, f_reason, f_issuer, QStringLiteral("Permanently."), l_notice).clients_kicked;
 }
 
 static QString sanctionJobId(const QString &f_ipid, const QString &f_sanction)
@@ -123,10 +126,104 @@ void CoreModerationService::kickClients(const QList<ClientSession *> &f_targets,
     m_rules.publish(KickIssuedEvent::id, eventToMap(l_event), m_services);
 }
 
-CoreModerationService::BanResult CoreModerationService::banPlayers(const QString &f_ipid, long long f_duration_secs, const QString &f_reason, const QString &f_moderator, const QString &f_perma_text, const std::function<QString(int f_ban_id, const QString &f_until)> &f_notice)
+// Enough for a troll who left a while ago on a busy server.
+static const int LEFT_PEOPLE_LIMIT = 50;
+
+static Person personOf(const ClientSession &f_client)
+{
+    const QString l_ooc_name = f_client.name();
+    const QString l_character = f_client.character();
+    QString l_name = l_character.isEmpty() ? l_ooc_name : l_ooc_name.isEmpty() ? l_character
+                                                                               : l_character + " (" + l_ooc_name + ")";
+    return {.ipid = f_client.ipid(), .full_ipid = f_client.fullIpid(), .hwid = f_client.hwid(), .address = f_client.remoteIp(), .name = l_name.isEmpty() ? QStringLiteral("somebody without a name") : l_name, .was_seen = true};
+}
+
+void CoreModerationService::rememberLeft(const ClientSession &f_client)
+{
+    if (m_left.size() == LEFT_PEOPLE_LIMIT) {
+        m_left.removeFirst();
+    }
+    m_left.append({++m_last_left_number, personOf(f_client), f_client.sessionId(), QDateTime::currentDateTime()});
+}
+
+Person CoreModerationService::personWithIpid(const QString &f_ipid) const
+{
+    const QList<ClientSession *> l_online = m_players.sessionsByIpid(f_ipid);
+    if (!l_online.isEmpty()) {
+        return personOf(*l_online.first());
+    }
+    const auto l_left = std::find_if(m_left.crbegin(), m_left.crend(), [&](const LeftPerson &f_left) { return f_left.person.ipid == f_ipid; });
+    return l_left != m_left.crend() ? l_left->person : Person{.ipid = f_ipid, .name = f_ipid};
+}
+
+std::optional<Person> CoreModerationService::personWithHwid(const QString &f_hwid) const
+{
+    if (f_hwid.isEmpty()) {
+        return std::nullopt;
+    }
+    const QList<ClientSession *> l_online = m_players.sessionsByHwid(f_hwid);
+    if (!l_online.isEmpty()) {
+        return personOf(*l_online.first());
+    }
+    const auto l_left = std::find_if(m_left.crbegin(), m_left.crend(), [&](const LeftPerson &f_left) { return f_left.person.hwid == f_hwid; });
+    if (l_left != m_left.crend()) {
+        return l_left->person;
+    }
+    // Clients choose what they send, so nothing shows that a text is a hardware
+    // id. A short one nobody knows is more likely a name or a typing mistake.
+    static const int s_surely_hwid = 16;
+    if (f_hwid.size() >= s_surely_hwid || m_db.knowsHwid(f_hwid)) {
+        return Person{.hwid = f_hwid, .name = f_hwid};
+    }
+    return std::nullopt;
+}
+
+std::optional<Person> CoreModerationService::findPerson(const QString &f_text, QString &f_error) const
+{
+    const QString l_text = f_text.trimmed().toLower();
+    // Longer numbers are IPIDs that happen to have no letter.
+    static const QRegularExpression s_id(QStringLiteral("^[0-9]{1,6}$"));
+    static const QRegularExpression s_left(QStringLiteral("^l[0-9]{1,9}$"));
+    static const QRegularExpression s_ipid(QStringLiteral("^[0-9a-f]{%1}$").arg(DbManager::IPID_LENGTH));
+    if (s_id.match(l_text).hasMatch()) {
+        const int l_id = l_text.toInt();
+        if (const ClientIdentity *l_identity = m_players.identityById(l_id)) {
+            Person l_person = personOf(*l_identity->session());
+            l_person.client_id = l_id;
+            return l_person;
+        }
+        f_error = QStringLiteral("No client with ID %1 found.").arg(l_id);
+        const auto l_left = std::find_if(m_left.crbegin(), m_left.crend(), [&](const LeftPerson &f_left) { return f_left.client_id == l_id; });
+        if (l_left != m_left.crend()) {
+            f_error += QStringLiteral(" %1 had it and has left, use L%2 for them.").arg(l_left->person.name).arg(l_left->number);
+        }
+        return std::nullopt;
+    }
+    if (s_left.match(l_text).hasMatch()) {
+        const int l_number = l_text.mid(1).toInt();
+        for (const LeftPerson &l_left : m_left) {
+            if (l_left.number == l_number) {
+                return l_left.person;
+            }
+        }
+        f_error = QStringLiteral("Nobody in the list of those who left is L%1. See /left.").arg(l_number);
+        return std::nullopt;
+    }
+    if (s_ipid.match(l_text).hasMatch()) {
+        // A hardware id can look the same. Who is known decides.
+        const Person l_person = personWithIpid(l_text);
+        return l_person.was_seen ? l_person : personWithHwid(f_text.trimmed()).value_or(l_person);
+    }
+    if (const std::optional<Person> l_person = personWithHwid(f_text.trimmed())) {
+        return l_person;
+    }
+    f_error = QStringLiteral("\"%1\" is nobody. Use the ID of a player, L and a number from /left, an IPID or a hardware ID.").arg(f_text);
+    return std::nullopt;
+}
+
+CoreModerationService::BanResult CoreModerationService::banPlayers(const Person &f_person, long long f_duration_secs, const QString &f_reason, const QString &f_moderator, const QString &f_perma_text, const std::function<QString(int f_ban_id, const QString &f_until)> &f_notice)
 {
     DbManager::BanInfo l_ban;
-    l_ban.ipid = f_ipid;
     l_ban.reason = f_reason;
     l_ban.moderator = f_moderator;
     l_ban.duration = f_duration_secs;
@@ -135,32 +232,32 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const QString
     const QString l_duration_text = l_ban.untilText(f_perma_text);
 
     BanResult l_result;
-    const QList<ClientSession *> l_targets = m_players.sessionsByIpid(f_ipid);
-    if (!l_targets.isEmpty()) {
-        l_ban.full_ipid = l_targets.first()->fullIpid();
-    }
-    else {
-        const std::optional<int> l_id = m_db.addBan(l_ban);
-        l_result.ban_id = l_id.value_or(-1);
-        l_result.saved = l_id.has_value();
-    }
+    const QList<ClientSession *> l_targets = m_players.clientsOfPerson(f_person.ipid, f_person.hwid);
 
-    // One row per distinct hardware id, so every machine behind the IPID
-    // is covered.
-    QStringList l_banned_hwids;
-    for (ClientSession *l_client : l_targets) {
-        if (l_banned_hwids.contains(l_client->hwid())) {
-            continue;
+    // One row per distinct address and hardware id, so every machine behind
+    // the IPID is covered, and the person too when they have left.
+    QStringList l_banned;
+    const auto l_store = [&](const QString &f_ipid, const QString &f_full_ipid, const QString &f_hwid, const QHostAddress &f_address) {
+        if (l_banned.contains(f_ipid + f_hwid)) {
+            return;
         }
-        l_banned_hwids.append(l_client->hwid());
-        l_ban.ip = l_client->remoteIp();
-        l_ban.hdid = l_client->hwid();
+        l_banned.append(f_ipid + f_hwid);
+        l_ban.ipid = f_ipid;
+        l_ban.full_ipid = f_full_ipid;
+        l_ban.hdid = f_hwid;
+        l_ban.ip = f_address;
         if (const std::optional<int> l_id = m_db.addBan(l_ban)) {
-            l_result.ban_id = *l_id;
+            l_result.ban_id = l_result.ban_id < 0 ? *l_id : l_result.ban_id;
         }
         else {
             l_result.saved = false;
         }
+    };
+    for (const ClientSession *l_client : l_targets) {
+        l_store(l_client->ipid(), l_client->fullIpid(), l_client->hwid(), l_client->remoteIp());
+    }
+    if (l_targets.isEmpty() || !f_person.hwid.isEmpty()) {
+        l_store(f_person.ipid, f_person.full_ipid, f_person.hwid, f_person.address);
     }
     l_result.clients_kicked = l_targets.size();
 
@@ -173,13 +270,13 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const QString
     m_log.add(LogEvent{.type = log_type::Ban,
                        .message = f_reason,
                        .moderator = f_moderator,
-                       .target_ipid = f_ipid,
+                       .target_ipid = f_person.ipid,
                        .duration = l_duration_text});
 
     const BanIssuedEvent l_event{
         .ban_id = l_result.ban_id,
         .moderator = f_moderator,
-        .target_ipid = f_ipid,
+        .target_ipid = f_person.ipid,
         .duration = l_duration_text,
         .reason = f_reason};
     m_rules.publish(BanIssuedEvent::id, eventToMap(l_event), m_services);
@@ -192,9 +289,8 @@ QList<ClientSession *> CoreModerationService::applySanction(const QString &f_ipi
     // An untimed sanction holds until lifted by hand: the row stores -1
     // and any older scheduled lift must not cut it short.
     const qint64 l_expires = f_until.has_value() ? f_until->toSecsSinceEpoch() : -1;
-    const QList<ClientSession *> l_online = m_players.sessionsByIpid(f_ipid);
     m_db.upsertSanction({f_ipid, f_sanction, f_moderator,
-                         QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data, l_online.isEmpty() ? QString() : l_online.first()->fullIpid()});
+                         QDateTime::currentSecsSinceEpoch(), l_expires, f_hwid, f_data, personWithIpid(f_ipid).full_ipid});
     if (f_until.has_value()) {
         scheduleSanctionLift(f_ipid, f_sanction, *f_until);
     }
@@ -209,13 +305,13 @@ QList<ClientSession *> CoreModerationService::applySanction(const QString &f_ipi
     return l_sessions;
 }
 
-QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ipid, const QString &f_sanction)
+QList<ClientSession *> CoreModerationService::removeSanction(const QString &f_ipid, const QString &f_sanction, const QString &f_hwid)
 {
     // A sanction is stored under the address it was given at and follows the
     // person's hardware id. They may have come back from another address since,
     // so every row that covers them goes, or the next connection brings the
     // sanction back.
-    QStringList l_hwids;
+    QStringList l_hwids{f_hwid};
     if (const auto l_row = m_db.sanctionRow(f_ipid, f_sanction)) {
         l_hwids.append(l_row->hwid);
     }
@@ -278,9 +374,7 @@ void CoreModerationService::applyStoredSanctions(ClientSession *f_client)
 
 void CoreModerationService::applyTimedSanction(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until, const QString &f_moderator)
 {
-    const QList<ClientSession *> l_online = m_players.sessionsByIpid(f_ipid);
-    const QString l_hwid = l_online.isEmpty() ? QString() : l_online.first()->hwid();
-    applySanction(f_ipid, l_hwid, f_sanction, f_moderator, f_until);
+    applySanction(f_ipid, personWithIpid(f_ipid).hwid, f_sanction, f_moderator, f_until);
 }
 
 void CoreModerationService::scheduleSanctionLift(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until)

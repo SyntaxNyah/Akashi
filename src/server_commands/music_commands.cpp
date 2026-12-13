@@ -144,11 +144,11 @@ void registerMusicCommands(CommandService &f_registry)
         cmdCurrentMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("block_dj"), .aliases = {QStringLiteral("blockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given."), .arguments = {Argument::of("player", "id"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("block_dj"), .aliases = {QStringLiteral("blockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
         cmdBlockDj, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("unblock_dj"), .aliases = {QStringLiteral("unblockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Restores a client's music permissions."), .arguments = {Argument::of("player", "id")}},
+        {.name = QStringLiteral("unblock_dj"), .aliases = {QStringLiteral("unblockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Restores a client's music permissions."), .arguments = {Argument::of("person", "person")}},
         cmdUnblockDj, QStringLiteral("core"));
 
     f_registry.registerCommand(

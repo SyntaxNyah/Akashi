@@ -111,8 +111,9 @@
 // The most bytes one text from a client may have.
 static const quint64 MAX_TEXT_BYTES = 30720;
 
-// Long enough for somebody to finish typing a command with a player's ID.
-static const int FREED_ID_REST_MS = 10000;
+// Long enough for a moderator to look at what somebody did and type a command
+// with their ID, without hitting a newcomer.
+static const int FREED_ID_REST_MS = 120000;
 
 // What the text log writes in each logging mode. Anything else, like "modcall"
 // or a plugin's mode, leaves it to write reports only.
@@ -1475,6 +1476,9 @@ void ServerContext::removeSession(akashi::ClientSession *f_client)
     l_event.ooc_name = f_client->oocName();
 
     const bool l_was_joined = f_client->isJoined();
+    if (l_was_joined) {
+        m_moderation->rememberLeft(*f_client);
+    }
     m_player_directory.removeSession(f_client->sessionId());
     // Withdraw the client's presence while it is alive, then delete it - the
     // destructor never does the real teardown.

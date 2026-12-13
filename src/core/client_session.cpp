@@ -831,12 +831,18 @@ void ClientSession::banPlayer(int f_identity_id, int f_duration, const QString &
     }
 
     const long long l_duration_secs = f_duration == -1 ? -2 : static_cast<long long>(f_duration) * 60;
-    const auto l_result = m_parts.moderation->banPlayers(l_target->ipid(), l_duration_secs, f_reason, l_moderator_name, QStringLiteral("permanently"));
+    QString l_error;
+    const auto l_person = m_parts.moderation->findPerson(QString::number(f_identity_id), l_error);
+    if (!l_person) {
+        sendServerMessage(l_error);
+        return;
+    }
+    const auto l_result = m_parts.moderation->banPlayers(*l_person, l_duration_secs, f_reason, l_moderator_name, QStringLiteral("permanently"));
     if (!l_result.saved) {
         sendServerMessage("The ban could not be saved, so they can come back. The server log says why.");
         return;
     }
-    sendServerMessage("Banned " + QString::number(l_result.clients_kicked) + " client(s) with ipid " + l_target->ipid() + " for reason: " + f_reason);
+    sendServerMessage("Banned " + QString::number(l_result.clients_kicked) + " client(s) with ipid " + l_target->ipid() + " for reason: " + f_reason + " (ban " + QString::number(l_result.ban_id) + ")");
 }
 
 // The prompt speaks only the two core dialects; /login refuses to open it

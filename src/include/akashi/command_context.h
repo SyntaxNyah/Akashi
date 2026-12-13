@@ -20,6 +20,7 @@ class ServerContext;
 namespace akashi {
 class Area;
 class ServiceRegistry;
+struct Person;
 struct ServerParts;
 }
 
@@ -114,11 +115,18 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
     void replyToServer(const QString &f_message);
     void sendPacket(const QString &f_header, const QStringList &f_fields);
 
-    // The player of an argument described with Argument::of("player", ...).
-    std::optional<TargetPlayer> player(const QString &f_argument) const;
+    // Who is meant by the ID of a player, an IPID, a hardware id, or L and a
+    // number for somebody who left. f_error says why it is nobody. Players who
+    // are no moderators can only use IDs: the rest tells them who is here.
+    std::optional<Person> findPerson(const QString &f_text, QString &f_error) const;
 
-    // The player whose ID was typed at this place, for commands that do not
-    // describe their arguments. Tells the caller when there is none.
+    // The one online client of an argument described with
+    // Argument::of("person", ...), for commands that need somebody who is
+    // here. Tells the caller when they left or have several clients.
+    std::optional<TargetPlayer> player(const QString &f_argument);
+
+    // The same for what was typed at this place, for commands that do not
+    // describe their arguments.
     std::optional<TargetPlayer> resolveTarget(int f_argument_index = 0);
 
     static int genRand(int f_min, int f_max);
@@ -130,6 +138,8 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
     ServerContext *server() const;
 
   private:
+    std::optional<TargetPlayer> onlineClient(const Person &f_person);
+
     ClientIdentity *m_invoker;
     ServerContext *m_server;
 };

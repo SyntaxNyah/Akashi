@@ -126,6 +126,9 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
      */
     QList<SanctionInfo> allSanctions();
 
+    // Whether a ban or a sanction has this hardware id.
+    bool knowsHwid(const QString &f_hwid);
+
     /**
      * @brief Checks if there is a record in the Bans table with the given IPID.
      *
@@ -156,6 +159,10 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
     static QString shortIpid(const QString &f_ipid) { return f_ipid.right(IPID_LENGTH); }
     static constexpr int IPID_LENGTH = 8;
 
+    // A ban of somebody with several computers has one entry for each. These
+    // are all of the one that f_id belongs to, empty when there is none.
+    QList<int> entriesOfBan(int f_id);
+
     /**
      * @brief Gets the last five bans made on the server.
      *
@@ -173,7 +180,7 @@ class AKASHI_CORE_EXPORT DbManager : public QObject
     std::optional<int> addBan(BanInfo ban);
 
     /**
-     * @brief Sets the duration of a given ban to 0, effectively removing the ban the associated user.
+     * @brief Sets the duration of a given ban to 0, with all of its entries.
      *
      * @param id The ID of the ban to invalidate.
      *
