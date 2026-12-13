@@ -23,7 +23,7 @@
 #include "core/player_directory.h"
 #include "core/player_state_observer.h"
 #include "core/server_settings.h"
-#include "proto/packet.h"
+#include "protocol/packet.h"
 #include "world/floodguard.h"
 #include "world/floor.h"
 
@@ -48,12 +48,12 @@
 namespace akashi {
 class Area;
 class World;
-class Transport;
+class Connection;
+class Listener;
 enum class DisconnectKind;
 struct JukeboxSong;
 struct PermissionQuery;
 struct Grant;
-class WebSocketReceiver;
 class PluginManager;
 class ConsoleMenu;
 class ArupBroadcaster;
@@ -529,7 +529,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      */
     QTimer *timer = nullptr;
 
-    QStringList cursedCharsTaken(akashi::ClientSession *client, QStringList chars_taken) const;
+    QList<bool> cursedCharsTaken(akashi::ClientSession *client, const QList<bool> &chars_taken) const;
 
     /**
      * @brief Returns whatever a game message may be broadcasted or not.
@@ -649,7 +649,6 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * actions. Runs before the plugin's library leaves memory.
      */
     void onPluginAboutToUnload(const QString &f_plugin_id);
-    void refreshSessionCodecs();
 
     /**
      * @brief Handles a new connection.
@@ -657,7 +656,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
      * @details The function creates an akashi::ClientSession to represent the user, assigns a user ID to them, and
      * checks if the client is banned.
      */
-    void inboundClient(akashi::Transport *f_transport);
+    void onConnected(akashi::Connection *f_connection);
 
   Q_SIGNALS:
 
@@ -672,10 +671,9 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
   private:
     /**
-     * @brief The WebSocket door clients come through. Plugin receivers for
-     * other protocols connect their inboundClient signal to the same slot.
+     * @brief Waits for clients on the server's port.
      */
-    akashi::WebSocketReceiver *m_receiver = nullptr;
+    akashi::Listener *m_listener = nullptr;
 
     akashi::DatabaseService *m_database_service = nullptr;
     akashi::Scheduler *m_scheduler = nullptr;
@@ -772,7 +770,7 @@ class AKASHI_CORE_EXPORT ServerContext : public QObject
 
     // Signal reactions bound to their subject at connect time, so their
     // signatures carry more than the signal's arguments.
-    void onClientTransportClosed(akashi::ClientSession *f_client, akashi::DisconnectKind f_kind);
+    void onClientConnectionClosed(akashi::ClientSession *f_client, akashi::DisconnectKind f_kind);
     void onJukeboxMusicListChanged(int f_area_id, akashi::Area *f_area);
     void onJukeboxSongStarted(akashi::Area *f_area, const akashi::JukeboxSong &f_song);
 

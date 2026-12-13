@@ -8,7 +8,8 @@
 #include "core/command_registry.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
-#include "proto/packet.h"
+#include "protocol/ao2/judge.h"
+#include "protocol/packet.h"
 #include "shared/files.h"
 #include "world/area.h"
 
@@ -165,7 +166,7 @@ void cmdExamine(CommandContext &f_context)
         }
         else {
             l_recorder->restart();
-            f_context.server()->broadcast(akashi::Packet("RT", {"testimony2", "0"}), f_context.areaId());
+            f_context.server()->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony2"), .variant = QStringLiteral("0")}.write(), f_context.areaId());
             // The title replays through the server's IC broadcast.
             f_context.server()->broadcastIc(l_recorder->statementAt(0)->playbackFields(), f_context.areaId());
             return;
@@ -213,7 +214,7 @@ void cmdUpdate(CommandContext &f_context)
 void cmdPause(CommandContext &f_context)
 {
     f_context.server()->areaById(f_context.areaId())->testimonyRecorder()->setState(akashi::TestimonyRecorder::State::Stopped);
-    f_context.server()->broadcast(akashi::Packet("RT", {"testimony1", "1"}), f_context.areaId());
+    f_context.server()->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("1")}.write(), f_context.areaId());
     f_context.reply("Testimony has been stopped. Use /examine to begin cross-examination.");
 }
 

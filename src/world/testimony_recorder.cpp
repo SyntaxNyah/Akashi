@@ -1,7 +1,8 @@
 #include "world/testimony_recorder.h"
 
-#include "proto/ic.h"
-#include "proto/packet.h"
+#include "protocol/ao2/ic.h"
+#include "protocol/ao2/names.h"
+#include "protocol/ao2_format.h"
 
 namespace akashi {
 
@@ -14,21 +15,21 @@ std::optional<Statement> Statement::fromSavedLine(const QString &f_line)
 {
     QStringList l_fields = f_line.split("#");
     for (QString &l_field : l_fields) {
-        l_field = Packet::unescape(l_field);
+        l_field = Ao2Format::unescape(l_field);
     }
-    if (l_fields.size() < 15) {
+    auto l_ic = ao2::IcToClient::read(Packet(ao2::HEADER_MS, l_fields));
+    if (!l_ic) {
         return std::nullopt;
     }
-    IcMessage l_ic = icMessageFromOutgoingFields(l_fields);
-    l_ic.char_id = -1;
-    return Statement(Ao2IcCodec().encode(l_ic).fields());
+    l_ic->char_id = -1;
+    return Statement(l_ic->write().fields());
 }
 
 QString Statement::toSavedLine() const
 {
     QStringList l_fields = m_ic_fields;
     for (QString &l_field : l_fields) {
-        l_field = Packet::escape(l_field);
+        l_field = Ao2Format::escape(l_field);
     }
     return l_fields.join("#");
 }

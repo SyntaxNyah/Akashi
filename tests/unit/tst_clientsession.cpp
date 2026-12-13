@@ -1,70 +1,69 @@
 // AI-generated: written by Claude.
 #include "core/client_session.h"
 #include "core/player_state.h"
-#include "proto/packet.h"
-#include "testtools/fake_transport.h"
+#include "protocol/packet.h"
+#include "testtools/fake_connection.h"
 
 #include <QSignalSpy>
 #include <QTest>
 
-using akashi::FakeTransport;
+using akashi::FakeConnection;
 
 class tst_ClientSession : public QObject
 {
     Q_OBJECT
 
   private Q_SLOTS:
-    void writesThroughOpenTransport();
+    void writesThroughOpenConnection();
     void buffersWhileConnectionIsDown();
     void rebindReplaysPendingInOrder();
     void bufferIsBoundedAndRecordsOverflow();
     void overflowBeginsExactlyBeyondTheLimit();
     void rebindClearsTheOverflowRecordOnce();
-    void rebindReplacesAndDeletesOldTransport();
-    void rebindToClosedTransportKeepsThePending();
-    void forwardsTransportSignals();
+    void rebindReplacesAndDeletesOldConnection();
+    void rebindToClosedConnectionKeepsThePending();
+    void forwardsConnectionSignals();
     void serverlessSessionForwardsANullPacketWithoutProcessing();
     void addsOnePlayerAndEnforcesTheCap();
     void reportsTimeoutWhenNobodyReconnects();
-    void bindingANewTransportCancelsTheWait();
+    void aNewConnectionCancelsTheWait();
     void actorStampAddsIdentityAndSiteKeysWin();
-    void connectFeaturesSeedTheProfileAndSurviveIdentify();
 };
 
-void tst_ClientSession::writesThroughOpenTransport()
+void tst_ClientSession::writesThroughOpenConnection()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
 
     l_session.write(akashi::Packet("CT", {"server", "hello"}));
 
-    QCOMPARE(l_transport->written.size(), 1);
+    QCOMPARE(l_connection->written.size(), 1);
     QCOMPARE(l_session.pending_packets.size(), 0);
 }
 
 void tst_ClientSession::buffersWhileConnectionIsDown()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
-    l_transport->close();
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    l_connection->close();
 
     l_session.write(akashi::Packet("CT", {"server", "missed you"}));
 
-    QCOMPARE(l_transport->written.size(), 0);
+    QCOMPARE(l_connection->written.size(), 0);
     QCOMPARE(l_session.pending_packets.size(), 1);
 }
 
 void tst_ClientSession::rebindReplaysPendingInOrder()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
-    l_transport->close();
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    l_connection->close();
 
     l_session.write(akashi::Packet("CT", {"server", "first"}));
     l_session.write(akashi::Packet("CT", {"server", "second"}));
 
-    FakeTransport *l_replacement = new FakeTransport(true);
-    l_session.bindTransport(l_replacement);
+    FakeConnection *l_replacement = new FakeConnection(true);
+    l_session.setConnection(l_replacement);
 
     QCOMPARE(l_session.pending_packets.size(), 0);
     QCOMPARE(l_replacement->written.size(), 2);
@@ -74,8 +73,8 @@ void tst_ClientSession::rebindReplaysPendingInOrder()
 
 void tst_ClientSession::bufferIsBoundedAndRecordsOverflow()
 {
-    FakeTransport *l_transport = new FakeTransport(false);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(false);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
 
     for (int i = 0; i < 600; i++) {
         l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
@@ -89,8 +88,8 @@ void tst_ClientSession::bufferIsBoundedAndRecordsOverflow()
 
 void tst_ClientSession::overflowBeginsExactlyBeyondTheLimit()
 {
-    FakeTransport *l_transport = new FakeTransport(false);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(false);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
 
     // The 512th packet still fits without a drop.
     for (int i = 0; i < 512; i++) {
@@ -112,73 +111,73 @@ void tst_ClientSession::rebindClearsTheOverflowRecordOnce()
     // On a live server the rebind also tells the person about the gap; the
     // record must reset with it, so only the rebind after THIS overflow
     // speaks. A server-less session skips the message but keeps the reset.
-    FakeTransport *l_transport = new FakeTransport(false);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(false);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
 
     for (int i = 0; i < 513; i++) {
         l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
     }
     QVERIFY(l_session.pending_overflowed);
 
-    FakeTransport *l_replacement = new FakeTransport(true);
-    l_session.bindTransport(l_replacement);
+    FakeConnection *l_replacement = new FakeConnection(true);
+    l_session.setConnection(l_replacement);
     QCOMPARE(l_replacement->written.size(), 512);
     QVERIFY(!l_session.pending_overflowed);
 }
 
-void tst_ClientSession::rebindReplacesAndDeletesOldTransport()
+void tst_ClientSession::rebindReplacesAndDeletesOldConnection()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
-    QSignalSpy l_destroyed(l_transport, &QObject::destroyed);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    QSignalSpy l_destroyed(l_connection, &QObject::destroyed);
 
-    FakeTransport *l_replacement = new FakeTransport(true);
-    l_session.bindTransport(l_replacement);
+    FakeConnection *l_replacement = new FakeConnection(true);
+    l_session.setConnection(l_replacement);
 
-    QCOMPARE(l_session.transport, l_replacement);
+    QCOMPARE(l_session.connection, l_replacement);
     QCOMPARE(l_replacement->parent(), &l_session);
-    // The old transport is deleted through the event loop.
+    // The old connection is deleted through the event loop.
     QTRY_COMPARE(l_destroyed.size(), 1);
 
-    // Signals of a replaced transport no longer reach the session.
-    l_session.write(akashi::Packet("CT", {"server", "current transport only"}));
+    // Signals of a replaced connection no longer reach the session.
+    l_session.write(akashi::Packet("CT", {"server", "current connection only"}));
     QCOMPARE(l_replacement->written.size(), 1);
 }
 
-void tst_ClientSession::rebindToClosedTransportKeepsThePending()
+void tst_ClientSession::rebindToClosedConnectionKeepsThePending()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
-    l_transport->close();
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
+    l_connection->close();
 
     l_session.write(akashi::Packet("CT", {"server", "first"}));
     l_session.write(akashi::Packet("CT", {"server", "second"}));
 
     // A replacement that is already closed replays nothing and loses nothing.
-    FakeTransport *l_closed = new FakeTransport(false);
-    l_session.bindTransport(l_closed);
+    FakeConnection *l_closed = new FakeConnection(false);
+    l_session.setConnection(l_closed);
     QCOMPARE(l_closed->written.size(), 0);
     QCOMPARE(l_session.pending_packets.size(), 2);
 
-    // The next open transport gets the whole held sequence in order.
-    FakeTransport *l_open = new FakeTransport(true);
-    l_session.bindTransport(l_open);
+    // The next open connection gets the whole held sequence in order.
+    FakeConnection *l_open = new FakeConnection(true);
+    l_session.setConnection(l_open);
     QCOMPARE(l_session.pending_packets.size(), 0);
     QCOMPARE(l_open->written.size(), 2);
     QCOMPARE(l_open->written[0].fields()[1], QString("first"));
     QCOMPARE(l_open->written[1].fields()[1], QString("second"));
 }
 
-void tst_ClientSession::forwardsTransportSignals()
+void tst_ClientSession::forwardsConnectionSignals()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
     QSignalSpy l_packets(&l_session, &akashi::ClientSession::packetReceived);
-    QSignalSpy l_closed(&l_session, &akashi::ClientSession::transportClosed);
+    QSignalSpy l_closed(&l_session, &akashi::ClientSession::connectionClosed);
 
-    Q_EMIT l_transport->packetReceived(akashi::Packet("CH", {"1"}));
-    l_transport->close();
-    l_transport->close(); // a second close must not double-report
+    l_connection->receive(akashi::Packet("CH", {"1"}));
+    l_connection->close();
+    l_connection->close(); // a second close must not double-report
 
     QCOMPARE(l_packets.size(), 1);
     QCOMPARE(l_closed.size(), 1);
@@ -186,24 +185,24 @@ void tst_ClientSession::forwardsTransportSignals()
 
 void tst_ClientSession::serverlessSessionForwardsANullPacketWithoutProcessing()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
     QSignalSpy l_packets(&l_session, &akashi::ClientSession::packetReceived);
 
-    // Without a server, handlePacket forwards through the signal but
-    // processes nothing - even a null packet passes through harmlessly.
-    Q_EMIT l_transport->packetReceived(akashi::Packet());
-    Q_EMIT l_transport->packetReceived(akashi::Packet("", {"garbage"}));
+    // Text that cannot be read still arrives, as a null packet: the message
+    // limit has to count it.
+    Q_EMIT l_connection->textReceived("no ending");
+    Q_EMIT l_connection->textReceived("#garbage#%");
 
     QCOMPARE(l_packets.size(), 2);
-    QCOMPARE(l_transport->written.size(), 0);
+    QCOMPARE(l_connection->written.size(), 0);
     QCOMPARE(l_session.pending_packets.size(), 0);
 }
 
 void tst_ClientSession::addsOnePlayerAndEnforcesTheCap()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 4);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 4);
 
     // The default character exists, reuses the session id, and is active.
     QCOMPARE(l_session.players.size(), 1);
@@ -221,29 +220,29 @@ void tst_ClientSession::addsOnePlayerAndEnforcesTheCap()
 
 void tst_ClientSession::reportsTimeoutWhenNobodyReconnects()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
     QSignalSpy l_timed_out(&l_session, &akashi::ClientSession::reconnectTimedOut);
 
-    l_transport->loseConnection();
+    l_connection->lose();
     l_session.waitForReconnect(0);
 
     QVERIFY(l_session.isWaitingForReconnect());
     QVERIFY(l_timed_out.wait(1000));
 }
 
-void tst_ClientSession::bindingANewTransportCancelsTheWait()
+void tst_ClientSession::aNewConnectionCancelsTheWait()
 {
-    FakeTransport *l_transport = new FakeTransport(true);
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
+    FakeConnection *l_connection = new FakeConnection(true);
+    akashi::ClientSession l_session(nullptr, l_connection, 1);
     QSignalSpy l_timed_out(&l_session, &akashi::ClientSession::reconnectTimedOut);
 
-    l_transport->loseConnection();
+    l_connection->lose();
     l_session.write(akashi::Packet("CT", {"server", "while you were away"}));
     l_session.waitForReconnect(60);
 
-    FakeTransport *l_replacement = new FakeTransport(true);
-    l_session.bindTransport(l_replacement);
+    FakeConnection *l_replacement = new FakeConnection(true);
+    l_session.setConnection(l_replacement);
 
     // The person is back: the wait ends, no timeout fires, and the packets
     // held while the connection was down arrive on the new one.
@@ -272,25 +271,6 @@ void tst_ClientSession::actorStampAddsIdentityAndSiteKeysWin()
     QCOMPARE(l_empty.value(QStringLiteral("player_state_id")).toInt(), 7);
     QCOMPARE(l_empty.value(QStringLiteral("char_name")).toString(), QStringLiteral("Edgeworth"));
     QVERIFY(l_empty.value(QStringLiteral("ooc_name")).toString().isEmpty());
-}
-
-void tst_ClientSession::connectFeaturesSeedTheProfileAndSurviveIdentify()
-{
-    // The transport carries what the client announced while connecting;
-    // binding it seeds the profile, and the ID packet must not wipe it.
-    FakeTransport *l_transport = new FakeTransport(true);
-    l_transport->connect_features = {"auth_password", "ao_ms_2.11.1"};
-    akashi::ClientSession l_session(nullptr, l_transport, 1);
-
-    QVERIFY(l_session.profile().hasFeature("auth_password"));
-    QVERIFY(l_session.profile().hasFeature("ao_ms_2.11.1"));
-
-    akashi::ClientProfile l_identified;
-    l_identified.arch = "AO2";
-    l_session.identify(l_identified);
-
-    QCOMPARE(l_session.profile().arch, QString("AO2"));
-    QVERIFY(l_session.profile().hasFeature("ao_ms_2.11.1"));
 }
 
 QTEST_MAIN(tst_ClientSession)

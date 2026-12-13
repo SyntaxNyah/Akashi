@@ -5,7 +5,7 @@
 #include "core/config_service.h"
 #include "core/plugin_manager.h"
 #include "core/service_registry.h"
-#include "proto/packet_service.h"
+#include "packets/packet_service.h"
 
 #include <QCoreApplication>
 #include <QDirIterator>
@@ -621,7 +621,6 @@ void tst_PluginManager::unloadLeavesNothingOfThePluginInCore()
     // strings in its log queue.
     const QString l_literal = l_rig.commands->spec(QStringLiteral("test.base"))->name;
     QVERIFY(l_packets->handlers().handler(QStringLiteral("FX")));
-    QVERIFY(l_packets->codecs().resolve({}).codecFor(QStringLiteral("FX")));
     QCOMPARE(l_config->value(QStringLiteral("plugins/test.base"), QStringLiteral("number")).toInt(), 5);
 
     QVERIFY(l_rig.manager->unloadPlugin(QStringLiteral("test.base")));
@@ -630,7 +629,6 @@ void tst_PluginManager::unloadLeavesNothingOfThePluginInCore()
     // Each of these would run or read the plugin's code if it were left.
     QCOMPARE(l_literal, QStringLiteral("test.base"));
     QVERIFY(!l_packets->handlers().handler(QStringLiteral("FX")));
-    QVERIFY(!l_packets->codecs().resolve({}).codecFor(QStringLiteral("FX")));
     const QVariantMap l_left = l_config->settings(QStringLiteral("shared"))->value(QStringLiteral("left")).toMap();
     QCOMPARE(l_left.value(QStringLiteral("text")).toString(), QStringLiteral("by the plugin"));
     l_config->reload();

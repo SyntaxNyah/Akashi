@@ -6,8 +6,10 @@
 #include "core/server_context.h"
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
-#include "proto/text_utils.h"
-#include "proto/timer_packets.h"
+#include "packets/text_utils.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/ao2/judge.h"
+#include "protocol/ao2/music.h"
 #include "world/area.h"
 #include "world/jukebox.h"
 #include "world/rule_registry.h"
@@ -333,8 +335,8 @@ AfterRuleFunction sendPenalties(ServerContext *f_server, ServiceRegistry &, cons
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (!l_client || !l_area)
             return;
-        l_client->sendPacket("HP", {"1", QString::number(l_area->defHP())});
-        l_client->sendPacket("HP", {"2", QString::number(l_area->proHP())});
+        l_client->sendPacket(ao2::PenaltyToClient{.bar = 1, .value = l_area->defHP()}.write());
+        l_client->sendPacket(ao2::PenaltyToClient{.bar = 2, .value = l_area->proHP()}.write());
     };
 }
 
@@ -344,7 +346,7 @@ AfterRuleFunction sendBackground(ServerContext *f_server, ServiceRegistry &, con
         akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (l_client && l_area)
-            l_client->sendPacket("BN", {l_area->background(), l_area->side()});
+            l_client->sendPacket(ao2::BackgroundToClient{.background = l_area->background(), .position = l_area->side()}.write());
     };
 }
 
@@ -359,11 +361,11 @@ AfterRuleFunction sendTimers(ServerContext *f_server, ServiceRegistry &, const Q
         for (QTimer *l_timer : l_timers) {
             int l_timer_id = l_timers.indexOf(l_timer) + 1;
             if (l_timer->isActive()) {
-                l_client->sendPacket(timerShow(l_timer_id));
-                l_client->sendPacket(timerValue(l_timer_id, QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_timer->remainingTime()))));
+                l_client->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_SHOW}.write());
+                l_client->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_START, .milliseconds = QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_timer->remainingTime()))}.write());
             }
             else {
-                l_client->sendPacket(timerHide(l_timer_id));
+                l_client->sendPacket(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_HIDE}.write());
             }
         }
     };
@@ -377,9 +379,9 @@ AfterRuleFunction sendSong(ServerContext *f_server, ServiceRegistry &, const QVa
         akashi::Area *l_area = areaFor(f_server, f_ctx);
         if (!l_client || !l_area)
             return;
-        l_client->sendPacket(akashi::Packet("FM", l_area->jukebox()->resolvedList()));
-        l_client->sendPacket("MC", {l_area->currentAmbience(), QString::number(-1), f_server->serverNickname(), QString::number(1), QString::number(1)});
-        l_client->sendPacket("MC", {l_area->currentMusic(), QString::number(-1), f_server->serverNickname(), QString::number(1)});
+        l_client->sendPacket(ao2::SongListToClient{.songs = l_area->jukebox()->resolvedList()}.write());
+        l_client->sendPacket(ao2::MusicToClient{.song = l_area->currentAmbience(), .showname = f_server->serverNickname(), .loops = true, .channel = 1}.write());
+        l_client->sendPacket(ao2::MusicToClient{.song = l_area->currentMusic(), .showname = f_server->serverNickname(), .loops = true}.write());
     };
 }
 
@@ -393,7 +395,7 @@ AfterRuleFunction sendFloorAreas(ServerContext *f_server, ServiceRegistry &, con
         akashi::ClientSession *l_client = clientFor(f_server, f_ctx);
         if (!l_client)
             return;
-        l_client->sendPacket(akashi::Packet("FA", l_client->floorAreaNames()));
+        l_client->sendPacket(ao2::AreaListToClient{.names = l_client->floorAreaNames()}.write());
         l_client->sendFullArup();
     };
 }

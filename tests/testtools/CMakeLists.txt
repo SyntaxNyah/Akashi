@@ -5,7 +5,7 @@
 if(TARGET Qt6::HttpServer)
     add_library(akashi_testtools STATIC
         include/testtools/fake_packet_context.h
-        include/testtools/fake_transport.h
+        include/testtools/fake_connection.h
         include/testtools/webhook_receiver.h
         webhook_receiver.cpp
     )

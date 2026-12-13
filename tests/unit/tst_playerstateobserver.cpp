@@ -2,11 +2,12 @@
 #include "core/client_session.h"
 #include "core/player_state.h"
 #include "core/player_state_observer.h"
-#include "testtools/fake_transport.h"
+#include "protocol/ao2_format.h"
+#include "testtools/fake_connection.h"
 
 #include <QTest>
 
-using akashi::FakeTransport;
+using akashi::FakeConnection;
 
 namespace tests {
 namespace unittests {
@@ -27,12 +28,12 @@ class tst_PlayerStateObserver : public QObject
 // One person with one character, watching through a fake transport.
 struct Person
 {
-    FakeTransport *transport;
+    FakeConnection *transport;
     akashi::ClientSession *session;
 
     explicit Person(int id)
     {
-        transport = new FakeTransport(true);
+        transport = new FakeConnection(true);
         session = new akashi::ClientSession(nullptr, transport, id);
     }
     ~Person() { delete session; }
@@ -41,7 +42,7 @@ struct Person
     {
         QStringList l_lines;
         for (const akashi::Packet &l_packet : transport->written) {
-            l_lines.append(l_packet.serialize());
+            l_lines.append(akashi::Ao2Format().write(l_packet));
         }
         return l_lines;
     }

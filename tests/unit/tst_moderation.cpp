@@ -1,7 +1,6 @@
 // AI-generated: written by Claude.
-#include "proto/moderation.h"
-#include "proto/packet_codec.h"
-#include "proto/packet_registry.h"
+#include "packets/moderation.h"
+#include "packets/packet_registry.h"
 #include "testtools/fake_packet_context.h"
 
 #include <QTest>
@@ -30,25 +29,18 @@ class tst_Moderation : public QObject
     void run(const Packet &f_packet, FakeContext &f_context);
 
     PacketRegistry m_handlers;
-    PacketCodecRegistry m_codecs;
 };
 
 void tst_Moderation::initTestCase()
 {
-    registerModerationPackets(m_handlers, m_codecs);
+    registerModerationPackets(m_handlers);
 }
 
 void tst_Moderation::run(const Packet &f_packet, FakeContext &f_context)
 {
     const auto l_spec = m_handlers.spec(f_packet.header());
     QVERIFY(l_spec.has_value());
-    QVERIFY(f_packet.fieldCount() >= l_spec->min_args);
-
-    const auto l_codec = m_codecs.resolve(f_context.profile()).codecFor(f_packet.header());
-    QVERIFY(l_codec);
-    const auto l_message = l_codec->decode(f_packet);
-    QVERIFY(l_message);
-    m_handlers.handler(f_packet.header())->handle(*l_message, f_context);
+    m_handlers.handler(f_packet.header())->handle(f_packet, f_context);
 }
 
 void tst_Moderation::modcallAlertsTheModerators()

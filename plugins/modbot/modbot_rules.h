@@ -62,7 +62,7 @@ struct Event
     QString message;
 };
 
-// What the analysis decided; executed on the main thread, gated by the
+// What the analysis decided; executed on the main thread, limited by the
 // bot's ACL role there.
 struct Verdict
 {

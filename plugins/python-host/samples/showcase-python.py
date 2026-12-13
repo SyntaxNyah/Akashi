@@ -82,7 +82,7 @@ def notes_command(ctx, args):
         akashi.reply(ctx, "You have no note. Leave one with /note <text>.")
 
 
-# A permission-gated command using the target verbs.
+# A command that needs a permission using the target verbs.
 def shout_command(ctx, args):
     if akashi.target_id(ctx, 0) < 0:
         akashi.reply(ctx, "No client with that ID found.")

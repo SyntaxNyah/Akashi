@@ -17,11 +17,17 @@
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "core/text_filter_registry.h"
-#include "proto/ao2_protocol.h"
-#include "proto/evidence.h"
-#include "proto/ic.h"
-#include "proto/packet.h"
-#include "proto/text_utils.h"
+#include "packets/ic.h"
+#include "packets/text_utils.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/ao2/evidence.h"
+#include "protocol/ao2/handshake.h"
+#include "protocol/ao2/judge.h"
+#include "protocol/ao2/moderation.h"
+#include "protocol/ao2/music.h"
+#include "protocol/ao2/names.h"
+#include "protocol/ao2/players.h"
+#include "protocol/packet.h"
 #include "settings/config_store.h"
 #include "world/area.h"
 #include "world/jukebox.h"
@@ -72,8 +78,8 @@ void ClientSession::write(const Packet &f_packet)
         return;
     }
 
-    if (transport->isOpen()) {
-        transport->write(l_packet);
+    if (connection->isOpen()) {
+        connection->send(m_format.write(l_packet));
         return;
     }
 
@@ -84,33 +90,25 @@ void ClientSession::write(const Packet &f_packet)
     pending_packets.enqueue(l_packet);
 }
 
-void ClientSession::bindTransport(Transport *f_transport)
+void ClientSession::setConnection(Connection *f_connection)
 {
-    if (transport) {
-        disconnect(transport, nullptr, this, nullptr);
-        transport->deleteLater();
+    if (connection) {
+        disconnect(connection, nullptr, this, nullptr);
+        connection->deleteLater();
     }
     if (waiting_for_reconnect) {
         cancelReconnectWait();
     }
 
-    transport = f_transport;
-    transport->setParent(this);
-    remote_ip = transport->peerAddress();
+    connection = f_connection;
+    connection->setParent(this);
+    remote_ip = connection->peerAddress();
 
-    // The capabilities the client announced while connecting, the header
-    // side of the FL exchange. In the profile before ID resolves codecs,
-    // so codec rules can key on them.
-    const QStringList l_announced = transport->connectTimeFeatures();
-    for (const QString &l_feature : l_announced) {
-        m_profile.features.insert(l_feature);
-    }
+    connect(connection, &Connection::textReceived, this, &ClientSession::handleText);
+    connect(connection, &Connection::closed, this, &ClientSession::connectionClosed);
 
-    connect(transport, &Transport::packetReceived, this, &ClientSession::packetReceived);
-    connect(transport, &Transport::clientDisconnected, this, &ClientSession::transportClosed);
-
-    while (!pending_packets.isEmpty() && transport->isOpen()) {
-        transport->write(pending_packets.dequeue());
+    while (!pending_packets.isEmpty() && connection->isOpen()) {
+        connection->send(m_format.write(pending_packets.dequeue()));
     }
     if (pending_overflowed) {
         pending_overflowed = false;
@@ -152,6 +150,18 @@ void ClientSession::leave()
     }
 }
 
+void ClientSession::handleText(const QString &f_text)
+{
+    const QList<Packet> l_packets = m_format.read(f_text);
+    for (const Packet &l_packet : l_packets) {
+        // One of the packets before may have ended the connection.
+        if (!connection->isOpen()) {
+            return;
+        }
+        Q_EMIT packetReceived(l_packet);
+    }
+}
+
 void ClientSession::handlePacket(const akashi::Packet &packet)
 {
 #ifdef NET_DEBUG
@@ -175,8 +185,8 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
     int soft_limit = m_server->serverSettings()->packet_rate_limit_soft();
 
     if (hard_limit > 0 && packet_count >= hard_limit) {
-        sendPacket("BD", {"You have been disconnected for sending messages too quickly."});
-        transport->close();
+        sendPacket(ao2::DisconnectToClient{.reason = "You have been disconnected for sending messages too quickly."}.write());
+        connection->close();
         return;
     }
     else if (soft_limit > 0 && packet_count >= soft_limit) {
@@ -188,13 +198,7 @@ void ClientSession::handlePacket(const akashi::Packet &packet)
         return;
     }
 
-    // Sum the field lengths instead of joining them into a throwaway string.
-    const QStringList &l_size_fields = packet.fields();
-    qsizetype l_payload_length = 0;
-    for (const QString &l_field : l_size_fields) {
-        l_payload_length += l_field.size();
-    }
-    if (l_payload_length > 16384) {
+    if (packet.contentSize() > 16384) {
         return;
     }
 
@@ -214,19 +218,7 @@ void ClientSession::handleRegisteredPacket(const akashi::Packet &f_packet, const
 
     resetAfk(f_packet.header());
 
-    if (f_packet.fieldCount() < f_spec.min_args) {
-        return;
-    }
-
-    const std::shared_ptr<akashi::Codec> l_codec = codecs.codecFor(f_packet.header());
-    if (!l_codec) {
-        return;
-    }
-    const std::unique_ptr<akashi::Message> l_message = l_codec->decode(f_packet);
-    if (!l_message) {
-        return;
-    }
-    packets->handlers().handler(f_packet.header())->handle(*l_message, *this);
+    packets->handlers().handler(f_packet.header())->handle(f_packet, *this);
 }
 
 void ClientSession::resetAfk(const QString &f_header)
@@ -301,7 +293,7 @@ void ClientSession::changeArea(int new_area)
     m_server->areaById(new_area)->addClient(player()->char_id, clientId());
     setAreaId(new_area);
     if (l_character_taken) {
-        sendPacket("DONE");
+        sendPacket(ao2::JoinToClient{}.write());
     }
     sendServerMessage("You moved to area " + m_server->areaName(areaId()));
 
@@ -460,7 +452,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
             setPairingWith(-1);
         }
         if (f_announce_done) {
-            sendPacket("DONE");
+            sendPacket(ao2::JoinToClient{}.write());
         }
         return l_refused;
     }
@@ -494,7 +486,7 @@ std::optional<QString> ClientSession::takeCharacter(int f_char_id, bool f_announ
     // The pair request was made as the previous character.
     setPairingWith(-1);
     m_server->updateCharsTaken(l_area);
-    sendPacket("PV", {QString::number(clientId()), "CID", QString::number(f_char_id)});
+    sendPacket(ao2::CharacterToClient{.player_id = clientId(), .character = f_char_id}.write());
     runAfterRule(akashi::AreaEvents::CharacterChanged, {{QStringLiteral("character"), l_char_selected}, {QStringLiteral("character_id"), f_char_id}, {QStringLiteral("from_character_id"), l_from_char_id}});
     return std::nullopt;
 }
@@ -506,7 +498,7 @@ void ClientSession::changePosition(QString f_new_pos)
     // either way, echoing what was actually stored.
     updatePosition(f_new_pos);
     sendServerMessage("Position changed to " + player()->pos + ".");
-    sendPacket("SP", {player()->pos});
+    sendPacket(ao2::PositionToClient{.position = player()->pos}.write());
 }
 
 void ClientSession::handleCommand(QString command, int argc, QStringList argv)
@@ -611,17 +603,17 @@ void ClientSession::calculateIpid()
 
 void ClientSession::sendServerMessage(const QString &message)
 {
-    sendPacket("CT", {m_server->serverNickname(), message, "1"});
+    sendPacket(ao2::ChatToClient{.name = m_server->serverNickname(), .message = message, .from_server = true}.write());
 }
 
 void ClientSession::sendServerMessageArea(QString message)
 {
-    m_server->broadcast(akashi::Packet("CT", {m_server->serverNickname(), message, "1"}), areaId());
+    m_server->broadcast(ao2::ChatToClient{.name = m_server->serverNickname(), .message = message, .from_server = true}.write(), areaId());
 }
 
 void ClientSession::sendServerBroadcast(QString message)
 {
-    m_server->broadcast(akashi::Packet("CT", {m_server->serverNickname(), message, "1"}));
+    m_server->broadcast(ao2::ChatToClient{.name = m_server->serverNickname(), .message = message, .from_server = true}.write());
 }
 
 QString ClientSession::ipid() const
@@ -725,12 +717,12 @@ void ClientSession::onAfkTimeout()
 // dead or hostile connection squatting a player slot.
 static const int IDENTIFICATION_TIMEOUT_MS = 60000;
 
-ClientSession::ClientSession(ServerContext *f_server, akashi::Transport *f_transport, int f_id, QObject *parent) :
+ClientSession::ClientSession(ServerContext *f_server, akashi::Connection *f_connection, int f_id, QObject *parent) :
     QObject(parent),
     id(f_id),
     m_server(f_server)
 {
-    bindTransport(f_transport);
+    setConnection(f_connection);
     active_player = addPlayer(f_id, 1);
 
     afk_timer = new QTimer(this);
@@ -741,19 +733,17 @@ ClientSession::ClientSession(ServerContext *f_server, akashi::Transport *f_trans
     reconnect_timer->setSingleShot(true);
     connect(reconnect_timer, &QTimer::timeout, this, &ClientSession::reconnectTimedOut);
 
-    // The session handles the packets its own transport forwards.
+    // The session handles the packets its own connection forwards.
     connect(this, &ClientSession::packetReceived, this, &ClientSession::handlePacket);
 
     QTimer::singleShot(IDENTIFICATION_TIMEOUT_MS, this, [this] {
         if (m_stage < SessionStage::Identified) {
-            transport->close();
+            connection->close();
         }
     });
 
     if (m_server) {
         packets = m_server->packets();
-        // Picked again with the real profile once the client identifies.
-        pickCodecs();
     }
 }
 
@@ -764,17 +754,12 @@ ClientSession::~ClientSession()
 
 void ClientSession::closeConnection()
 {
-    transport->close();
+    connection->close();
 }
 
 QString ClientSession::hwid() const
 {
     return session_hwid;
-}
-
-const akashi::ClientProfile &ClientSession::profile() const
-{
-    return m_profile;
 }
 
 bool ClientSession::isIdentified() const
@@ -792,22 +777,9 @@ void ClientSession::setHwid(const QString &f_hwid)
     }
 }
 
-void ClientSession::identify(const akashi::ClientProfile &f_profile)
+void ClientSession::identify()
 {
-    // ID only learns arch and version; the features announced at connect
-    // time outlive it.
-    const QSet<QString> l_announced = m_profile.features;
-    m_profile = f_profile;
-    m_profile.features.unite(l_announced);
     advanceStage(SessionStage::Identified);
-    pickCodecs();
-}
-
-void ClientSession::pickCodecs()
-{
-    if (packets) {
-        codecs = packets->codecs().resolve(m_profile);
-    }
 }
 
 void ClientSession::markJoined()
@@ -956,7 +928,7 @@ void ClientSession::runCommand(const QString &f_command, const QStringList &f_ar
 
 void ClientSession::broadcastOoc(const QString &f_message)
 {
-    m_server->broadcast(akashi::Packet("CT", {name(), f_message, "0"}), areaId());
+    m_server->broadcast(ao2::ChatToClient{.name = name(), .message = f_message, .from_server = false}.write(), areaId());
     m_server->logService()->log({.type = log_type::OOC,
                                  .area = m_server->areaById(areaId())->name(),
                                  .char_name = character() + " " + characterName(),
@@ -1227,7 +1199,7 @@ void ClientSession::clearCharCurse()
 
 void ClientSession::closeSocket()
 {
-    transport->close();
+    connection->close();
 }
 
 bool ClientSession::isIcMessageAllowed() const
@@ -1296,7 +1268,7 @@ QStringList ClientSession::applyTestimony(const QStringList &f_fields)
         if (l_recorder->statementIndex() == -1) {
             l_args[4] = "~~-- " + l_args[4] + " --";
             l_args[14] = "3";
-            m_server->broadcast(akashi::Packet("RT", {"testimony1", "0"}), areaId());
+            m_server->broadcast(ao2::SplashToClient{.splash = QStringLiteral("testimony1"), .variant = QStringLiteral("0")}.write(), areaId());
         }
         addStatement(l_args);
     }
@@ -1480,7 +1452,7 @@ bool ClientSession::isDjBlocked() const
     return !canPerform(permission::change_music);
 }
 
-std::optional<QString> ClientSession::playMusic(const QString &f_song, akashi::MusicSource f_source, const QString &f_char_id, const QString &f_effects)
+std::optional<QString> ClientSession::playMusic(const QString &f_song, akashi::MusicSource f_source, int f_char_id, int f_effects)
 {
     const QString l_source = akashi::musicSourceName(f_source);
     if (auto l_rule_block = checkBeforeRule(akashi::AreaEvents::MusicChanged, {{QStringLiteral("song"), f_song}, {QStringLiteral("source"), l_source}})) {
@@ -1520,17 +1492,17 @@ std::optional<QString> ClientSession::playMusic(const QString &f_song, akashi::M
     // An empty showname would show as "played by ." in /currentmusic.
     l_area->changeMusic(characterName().isEmpty() ? character() : characterName(), l_song);
 
-    // Both doors broadcast the same MC shape: the list door echoes the
-    // client's claimed character id and effects, /play resolves the id
-    // itself and sends no effects field.
-    QStringList l_fields = {l_song, f_char_id, characterName(), QStringLiteral("1"), QStringLiteral("0")};
+    // The music list echoes the client's claimed character and effects, /play
+    // looks the character up and sends no effects.
+    ao2::MusicToClient l_music{.song = l_song, .showname = characterName(), .loops = true, .channel = 0};
     if (f_source == akashi::MusicSource::List) {
-        l_fields.append(f_effects);
+        l_music.character = f_char_id;
+        l_music.effects = f_effects;
     }
     else {
-        l_fields[1] = QString::number(m_server->characterId(character()));
+        l_music.character = m_server->characterId(character());
     }
-    broadcastArea(akashi::Packet(QStringLiteral("MC"), l_fields));
+    broadcastArea(l_music.write());
 
     runAfterRule(akashi::AreaEvents::MusicChanged, {{QStringLiteral("song"), l_song}, {QStringLiteral("source"), l_source}});
     return std::nullopt;
@@ -1544,7 +1516,7 @@ std::optional<QString> ClientSession::playAmbience(const QString &f_song, akashi
     }
 
     m_server->areaById(areaId())->changeAmbience(f_song);
-    broadcastArea(akashi::Packet(QStringLiteral("MC"), {f_song, QStringLiteral("-1"), characterName(), QStringLiteral("1"), QStringLiteral("1")}));
+    broadcastArea(ao2::MusicToClient{.song = f_song, .showname = characterName(), .loops = true, .channel = 1}.write());
 
     runAfterRule(akashi::AreaEvents::AmbienceChanged, {{QStringLiteral("song"), f_song}, {QStringLiteral("source"), l_source}});
     return std::nullopt;
@@ -1563,7 +1535,7 @@ std::optional<QString> ClientSession::changeBackground(const QString &f_backgrou
     }
 
     l_area->setBackground(f_background);
-    broadcastArea(akashi::Packet(QStringLiteral("BN"), {f_background, l_area->side()}));
+    broadcastArea(ao2::BackgroundToClient{.background = f_background, .position = l_area->side()}.write());
 
     // The background brings its own ambience; the ambience verb owns that
     // change, so its rules see the source "background" and exactly one MC
@@ -1587,7 +1559,7 @@ std::optional<QString> ClientSession::changeBackgroundSide(const QString &f_side
 
     akashi::Area *l_area = m_server->areaById(areaId());
     l_area->setSide(f_side);
-    broadcastArea(akashi::Packet(QStringLiteral("BN"), {l_area->background(), f_side}));
+    broadcastArea(ao2::BackgroundToClient{.background = l_area->background(), .position = f_side}.write());
 
     runAfterRule(akashi::AreaEvents::BackgroundChanged, l_payload);
     return std::nullopt;
@@ -1721,11 +1693,7 @@ std::optional<QString> ClientSession::useWtce(const QString &f_splash, const std
         return l_rule_block;
     }
 
-    QStringList l_fields = {f_splash};
-    if (f_variant) {
-        l_fields.append(*f_variant);
-    }
-    broadcastArea(akashi::Packet(QStringLiteral("RT"), l_fields));
+    broadcastArea(ao2::SplashToClient{.splash = f_splash, .variant = f_variant}.write());
     updateJudgeLog(m_server->areaById(areaId()), this, QStringLiteral("WT/CE"));
 
     runAfterRule(akashi::AreaEvents::WtceUsed, l_payload);
@@ -1747,8 +1715,8 @@ std::optional<QString> ClientSession::changePenalty(int f_bar, int f_value)
     else if (f_bar == 2) {
         l_area->changeHP(akashi::Area::Side::PROSECUTOR, f_value);
     }
-    broadcastArea(akashi::Packet(QStringLiteral("HP"), {QStringLiteral("1"), QString::number(l_area->defHP())}));
-    broadcastArea(akashi::Packet(QStringLiteral("HP"), {QStringLiteral("2"), QString::number(l_area->proHP())}));
+    broadcastArea(ao2::PenaltyToClient{.bar = 1, .value = l_area->defHP()}.write());
+    broadcastArea(ao2::PenaltyToClient{.bar = 2, .value = l_area->proHP()}.write());
     updateJudgeLog(l_area, this, QStringLiteral("updated the penalties"));
 
     runAfterRule(akashi::AreaEvents::WtceUsed, l_payload);
@@ -1923,16 +1891,9 @@ void ClientSession::sendEvidenceList(akashi::Area *area) const
 
 void ClientSession::updateEvidenceList(akashi::Area *area)
 {
-    QStringList l_evidence_list;
-
     // The store applies the hidden-items rules; the same filter also drives
     // the visible-index translation, so the two can never disagree.
-    const QList<akashi::Evidence> l_visible = area->visibleEvidence(canPerform(permission::area_cm), player()->pos);
-    for (const akashi::Evidence &l_item : l_visible) {
-        l_evidence_list.append(l_item.toLeField());
-    }
-
-    sendPacket(akashi::Packet("LE", l_evidence_list));
+    sendPacket(ao2::EvidenceListToClient{.evidence = area->visibleEvidence(canPerform(permission::area_cm), player()->pos)}.write());
 }
 
 bool ClientSession::canModifyEvidence(akashi::Area *area) const
@@ -2009,19 +1970,13 @@ void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
         authenticated = true;
         acl_role_id = f_outcome.acl_role_id;
         moderator_name = f_outcome.moderator_name;
-        sendPacket("AUTH", {"1"});
-        // Clients before 2.9.1 do not display the AUTH result themselves,
-        // so they get the text notice. Compare the whole version, not each
-        // component: 2.8.4 is older than 2.9.0 even though its minor is
-        // higher.
-        if (std::tie(m_profile.version.release, m_profile.version.major, m_profile.version.minor) <= std::make_tuple(2, 9, 0))
-            sendServerMessage("Logged in as a moderator.");
+        sendPacket(ao2::LoginToClient{.result = QStringLiteral("1")}.write());
         if (!f_outcome.message.isEmpty())
             sendServerMessage(f_outcome.message);
         l_throttle->recordSuccess(session_ipid);
         break;
     case akashi::AuthOutcome::Kind::Refused:
-        sendPacket("AUTH", {"0"});
+        sendPacket(ao2::LoginToClient{.result = QStringLiteral("0")}.write());
         if (!f_outcome.message.isEmpty())
             sendServerMessage(f_outcome.message);
         l_throttle->recordFailure(session_ipid);
@@ -2029,11 +1984,11 @@ void ClientSession::onAuthOutcome(const akashi::AuthOutcome &f_outcome)
     case akashi::AuthOutcome::Kind::Challenge:
         // The hook for multi-round systems; the fields relay verbatim,
         // with no throttle record and no log - nothing was decided yet.
-        sendPacket("AUTH", QStringList{QStringLiteral("challenge")} + f_outcome.challenge);
+        sendPacket(ao2::LoginToClient{.result = QStringLiteral("challenge"), .values = f_outcome.challenge}.write());
         return;
     case akashi::AuthOutcome::Kind::Unavailable:
         // Nobody decided anything, so this is no failed attempt.
-        sendPacket("AUTH", {"0"});
+        sendPacket(ao2::LoginToClient{.result = QStringLiteral("0")}.write());
         sendServerMessage(f_outcome.message);
         return;
     }

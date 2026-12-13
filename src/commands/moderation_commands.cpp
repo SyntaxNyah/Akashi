@@ -11,6 +11,7 @@
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "core/service_registry.h"
+#include "protocol/ao2/chat.h"
 #include "shared/text.h"
 #include "world/area.h"
 #include "world/floor.h"
@@ -58,7 +59,7 @@ static void sendNotice(CommandContext &f_context, const QString &f_notice, bool 
         l_message += "server-wide ";
     l_message += "notice:\n\n" + f_notice;
     f_context.replyToArea(l_message);
-    akashi::Packet l_packet("BB", {l_message});
+    const akashi::Packet l_packet = ao2::NoticeToClient{.message = l_message}.write();
     if (f_global)
         f_context.server()->broadcast(l_packet);
     else

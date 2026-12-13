@@ -13,7 +13,7 @@
 #include "core/scheduler.h"
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
-#include "proto/packet_service.h"
+#include "packets/packet_service.h"
 #include "settings/config_store.h"
 #include "shared/convert.h"
 #include "shared/files.h"

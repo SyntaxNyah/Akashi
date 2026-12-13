@@ -27,6 +27,6 @@ add_library(akashi_world STATIC
 
 target_include_directories(akashi_world PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-target_link_libraries(akashi_world PUBLIC akashi_proto)
+target_link_libraries(akashi_world PUBLIC akashi_packets)
 target_compile_definitions(akashi_world PRIVATE akashi_core_EXPORTS)
 set_target_properties(akashi_world PROPERTIES POSITION_INDEPENDENT_CODE ON)

@@ -8,8 +8,9 @@
 #include "core/command_registry.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
-#include "proto/packet.h"
-#include "proto/timer_packets.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/ao2/judge.h"
+#include "protocol/packet.h"
 #include "shared/random.h"
 #include "world/area.h"
 
@@ -213,8 +214,8 @@ void cmdTimer(CommandContext &f_context)
         l_requested_timer->setInterval(QTime(0, 0).msecsTo(l_requested_time));
         l_requested_timer->start();
         f_context.reply("Set timer " + QString::number(l_timer_id) + " to " + f_context.argument(1) + ".");
-        l_send(akashi::timerShow(l_timer_id));
-        l_send(akashi::timerValue(l_timer_id, QTime(0, 0).msecsTo(l_requested_time)));
+        l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_SHOW}.write());
+        l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_START, .milliseconds = QTime(0, 0).msecsTo(l_requested_time)}.write());
         return;
     }
     else {
@@ -222,20 +223,20 @@ void cmdTimer(CommandContext &f_context)
         if (l_action == "start") {
             l_requested_timer->start();
             f_context.reply("Started timer " + QString::number(l_timer_id) + ".");
-            l_send(akashi::timerShow(l_timer_id));
-            l_send(akashi::timerValue(l_timer_id, QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_requested_timer->remainingTime()))));
+            l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_SHOW}.write());
+            l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_START, .milliseconds = QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_requested_timer->remainingTime()))}.write());
         }
         else if (l_action == "pause" || l_action == "stop") {
             l_requested_timer->setInterval(l_requested_timer->remainingTime());
             l_requested_timer->stop();
             f_context.reply("Stopped timer " + QString::number(l_timer_id) + ".");
-            l_send(akashi::timerValue(l_timer_id, QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_requested_timer->interval())), true));
+            l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_PAUSE, .milliseconds = QTime(0, 0).msecsTo(QTime(0, 0).addMSecs(l_requested_timer->interval()))}.write());
         }
         else if (l_action == "hide" || l_action == "unset") {
             l_requested_timer->setInterval(0);
             l_requested_timer->stop();
             f_context.reply("Hid timer " + QString::number(l_timer_id) + ".");
-            l_send(akashi::timerHide(l_timer_id));
+            l_send(ao2::TimerToClient{.timer = l_timer_id, .action = ao2::TIMER_HIDE}.write());
         }
     }
 }
@@ -292,7 +293,7 @@ void cmdSubtheme(CommandContext &f_context)
     const QVector<akashi::ClientSession *> l_clients = f_context.server()->clients();
     for (akashi::ClientSession *l_client : l_clients) {
         if (l_client->areaId() == f_context.areaId())
-            l_client->sendPacket("ST", {l_subtheme, "1"});
+            l_client->sendPacket(ao2::SubthemeToClient{.name = l_subtheme, .reload = true}.write());
     }
     f_context.replyToArea("Subtheme was set to " + l_subtheme);
 }

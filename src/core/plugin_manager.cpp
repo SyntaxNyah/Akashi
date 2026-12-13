@@ -582,7 +582,6 @@ void PluginManager::removeRegistrations(const QString &f_id)
 {
     Q_EMIT pluginAboutToUnload(f_id);
     m_services->unregisterEverythingOf(f_id);
-    Q_EMIT pluginRegistrationsRemoved(f_id);
 }
 
 // Every running plugin that needs f_id, directly or through another one, in

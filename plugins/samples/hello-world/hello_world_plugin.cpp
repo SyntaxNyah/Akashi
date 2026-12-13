@@ -4,7 +4,7 @@ bool HelloWorldPlugin::start(akashi::PluginContext &f_context)
 {
     akashi::CommandSpec l_spec;
     l_spec.name = QStringLiteral("hello");
-    l_spec.gate = {QStringLiteral("none")};
+    l_spec.permissions = {QStringLiteral("none")};
     l_spec.usage = QStringLiteral("/hello");
     l_spec.description = QStringLiteral("Says hello from the plugin system.");
 

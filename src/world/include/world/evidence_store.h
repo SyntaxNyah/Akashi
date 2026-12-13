@@ -5,12 +5,14 @@
 // server.
 
 #include "akashi_core_export.h"
-#include "proto/evidence.h"
+#include "protocol/ao2/evidence.h"
 
 #include <QList>
 #include <QString>
 
 namespace akashi {
+
+using ao2::Evidence;
 
 // The court record of one area: the ordered items people can present.
 // Today an item is the evidence triple the AO2 protocol knows (name,

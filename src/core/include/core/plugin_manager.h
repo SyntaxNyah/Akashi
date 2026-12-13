@@ -86,13 +86,6 @@ class AKASHI_CORE_EXPORT PluginManager : public QObject, public Service
     void pluginAboutToUnload(const QString &f_plugin_id);
 
     /**
-     * @brief Fires once a stopping plugin's registrations are gone, while
-     * its code is still there. Anything picked out of a registry earlier
-     * must be picked again now.
-     */
-    void pluginRegistrationsRemoved(const QString &f_plugin_id);
-
-    /**
      * @brief Fires after a plugin loaded at runtime and is running.
      */
     void pluginLoaded(const QString &f_plugin_id);

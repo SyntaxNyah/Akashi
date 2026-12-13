@@ -1,6 +1,7 @@
 #include "core/arup_broadcaster.h"
 
-#include "proto/packet.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/packet.h"
 
 namespace akashi {
 
@@ -93,7 +94,6 @@ void ArupBroadcaster::flush()
 Packet ArupBroadcaster::buildFloorArup(Type type, int floorId) const
 {
     QStringList fields;
-    fields.append(QString::number(static_cast<int>(type)));
 
     const auto &l_areas = (floorId >= 0 && floorId < m_floor_areas.size()) ? m_floor_areas[floorId] : m_areas;
     for (const Area *area : l_areas) {
@@ -113,7 +113,7 @@ Packet ArupBroadcaster::buildFloorArup(Type type, int floorId) const
         }
     }
 
-    return Packet(QStringLiteral("ARUP"), fields);
+    return ao2::AreaUpdateToClient{.type = static_cast<int>(type), .values = fields}.write();
 }
 
 QString ArupBroadcaster::formatOwners(const Area *area) const

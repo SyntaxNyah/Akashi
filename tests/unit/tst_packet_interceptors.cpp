@@ -1,5 +1,5 @@
 // AI-generated: written by Claude.
-#include "proto/packet_interceptors.h"
+#include "packets/packet_interceptors.h"
 #include "testtools/fake_packet_context.h"
 
 #include <QTest>
@@ -51,7 +51,7 @@ void tst_PacketInterceptors::interceptorsExtendPackets()
     FakeContext l_context;
 
     // The pairing case: server-side state rides into the outgoing packet as
-    // fields, growing it into a richer variant - codecs decode by count.
+    // fields, growing it into a richer variant - definitions read by count.
     l_chain.registerInterceptor(QStringLiteral("MS"), 100, [](Packet &f_packet, PacketContext &) {
         f_packet.appendField(QStringLiteral("7"));
         f_packet.appendField(QStringLiteral("120&-80"));

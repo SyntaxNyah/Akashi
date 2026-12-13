@@ -1,8 +1,8 @@
 #pragma once
 
 #include "akashi_core_export.h"
-#include "proto/ao2_protocol.h"
-#include "proto/packet.h"
+#include "protocol/ao2/names.h"
+#include "protocol/packet.h"
 
 #include <QList>
 #include <QObject>

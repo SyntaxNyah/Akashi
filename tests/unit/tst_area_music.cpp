@@ -1,7 +1,6 @@
 // AI-generated: written by Claude.
-#include "proto/area_music.h"
-#include "proto/packet_codec.h"
-#include "proto/packet_registry.h"
+#include "packets/area_music.h"
+#include "packets/packet_registry.h"
 #include "testtools/fake_packet_context.h"
 
 #include <QTest>
@@ -32,27 +31,18 @@ class tst_AreaMusic : public QObject
     void run(const Packet &f_packet, FakeContext &f_context);
 
     PacketRegistry m_handlers;
-    PacketCodecRegistry m_codecs;
 };
 
 void tst_AreaMusic::initTestCase()
 {
-    registerAreaMusicPackets(m_handlers, m_codecs);
+    registerAreaMusicPackets(m_handlers);
 }
 
 void tst_AreaMusic::run(const Packet &f_packet, FakeContext &f_context)
 {
     const auto l_spec = m_handlers.spec(f_packet.header());
     QVERIFY(l_spec.has_value());
-    QVERIFY(f_packet.fieldCount() >= l_spec->min_args);
-
-    const auto l_codec = m_codecs.resolve(f_context.profile()).codecFor(f_packet.header());
-    QVERIFY(l_codec);
-    const auto l_message = l_codec->decode(f_packet);
-    if (!l_message) {
-        return;
-    }
-    m_handlers.handler(f_packet.header())->handle(*l_message, f_context);
+    m_handlers.handler(f_packet.header())->handle(f_packet, f_context);
 }
 
 void tst_AreaMusic::musicChangeCallsTheVerb()

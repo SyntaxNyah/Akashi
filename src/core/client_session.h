@@ -1,14 +1,13 @@
 #pragma once
 
 #include "akashi_core_export.h"
+#include "connection/connection.h"
 #include "core/command_registry.h"
 #include "core/permission_registry.h"
 #include "core/player_state.h"
-#include "proto/client_profile.h"
-#include "proto/packet_codec.h"
-#include "proto/packet_context.h"
-#include "proto/packet_service.h"
-#include "proto/transport.h"
+#include "packets/packet_context.h"
+#include "packets/packet_service.h"
+#include "protocol/ao2_format.h"
 #include "world/area.h"
 
 #include <QHostAddress>
@@ -38,7 +37,7 @@ AKASHI_CORE_EXPORT void stampActorIdentity(QVariantMap &f_payload, int f_client_
                                            const QString &f_char_name, const QString &f_ooc_name);
 
 // One connection - the person behind it. A session owns 1..N PlayerStates
-// (user slots) and everything per-person: the transport, identity, auth,
+// (user slots) and everything per-person: the connection, identity, auth,
 // the rate limiter, receive-preferences, and the moderation sanctions. It
 // is also the PacketContext the packet handlers talk to, and it carries
 // the game verbs a person performs: joining areas, chatting, presenting
@@ -57,10 +56,10 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
         Joined,
     };
 
-    // Takes ownership of the transport. The session outlives any one socket:
+    // Takes ownership of the connection. The session outlives any one socket:
     // its signals are the stable surface the server connects to, so a
-    // reconnect can bind a fresh transport to the same session.
-    ClientSession(ServerContext *f_server, Transport *f_transport, int f_id, QObject *parent = nullptr);
+    // reconnect can bind a fresh connection to the same session.
+    ClientSession(ServerContext *f_server, Connection *f_connection, int f_id, QObject *parent = nullptr);
 
     // Runs leave() as a safety net; the server normally calls it explicitly.
     ~ClientSession() override;
@@ -71,16 +70,16 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     // Adopts a new connection for this session, replacing and deleting the
     // old one, and sends whatever was held while no connection was open.
-    void bindTransport(Transport *f_transport);
+    void setConnection(Connection *f_connection);
 
     // Keeps the session alive after its connection was lost: the characters
     // stay visible and outgoing packets are held, until either a new
-    // transport binds (the person came back) or the timer runs out and
+    // connection comes (the person came back) or the timer runs out and
     // reconnectTimedOut() tells the server to delete the session.
     void waitForReconnect(int f_grace_seconds);
 
     // Stops waiting, either because the person is back or because the server
-    // needs the slot. bindTransport calls this when a new connection binds.
+    // needs the slot. setConnection calls this when a new one comes.
     void cancelReconnectWait();
 
     bool isWaitingForReconnect() const { return waiting_for_reconnect; }
@@ -95,7 +94,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // The character the classic protocol addresses.
     PlayerState *active_player = nullptr;
 
-    Transport *transport = nullptr;
+    Connection *connection = nullptr;
 
     // Outgoing packets held while the connection is down, sent once a new
     // one binds. Bounded: when full the oldest is dropped, and the person
@@ -107,11 +106,8 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QString session_hwid;
     QString session_ipid;
 
-    // The server's packet pipeline and the codecs picked for this client,
-    // refreshed when it identifies and when a plugin's codecs come or go.
+    // The server's packet pipeline.
     std::shared_ptr<PacketService> packets;
-    ResolvedCodecs codecs;
-    void pickCodecs();
 
     // Authentication.
     bool authenticated = false;
@@ -228,10 +224,9 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     void closeConnection() override;
     QString hwid() const override;
-    const ClientProfile &profile() const override;
     bool isIdentified() const override;
     void setHwid(const QString &f_hwid) override;
-    void identify(const ClientProfile &f_profile) override;
+    void identify() override;
     void markJoined() override;
     void finishJoin() override;
     void logConnectionAttempt() override;
@@ -323,7 +318,7 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void broadcastIc(const QStringList &f_fields, int f_evidence_index) override;
     bool hasSong(const QString &f_name) const override;
     bool isDjBlocked() const override;
-    std::optional<QString> playMusic(const QString &f_song, MusicSource f_source, const QString &f_char_id, const QString &f_effects) override;
+    std::optional<QString> playMusic(const QString &f_song, MusicSource f_source, int f_char_id, int f_effects) override;
     // The ambience verb; commands are its only doors, so it lives off the
     // packet context. The source is PlayCommand or Background.
     std::optional<QString> playAmbience(const QString &f_song, MusicSource f_source);
@@ -392,9 +387,9 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // The person completed the join handshake.
     void joined();
 
-    // Forwarded from the owned transport, so receivers never touch the socket.
+    // Every packet that arrives, and the end of the connection.
     void packetReceived(const akashi::Packet &f_packet);
-    void transportClosed(akashi::DisconnectKind f_kind);
+    void connectionClosed(akashi::DisconnectKind f_kind);
 
     // The reconnect wait ran out with nobody coming back; the server
     // deletes the session on this.
@@ -407,9 +402,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // One layer of the shadow chain; the permission check re-runs per argument list.
     void dispatchCommand(const akashi::CommandRegistry::Resolved &f_command, QStringList f_arguments,
                          QList<akashi::CommandShadow> f_shadows);
-
-    // The person's profile as told at the handshake; profile() exposes it.
-    ClientProfile m_profile;
 
     // Where the connection stands in its lifecycle; advanceStage moves it.
     SessionStage m_stage = SessionStage::Connected;
@@ -426,6 +418,13 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     QVariantMap withActorIdentity(QVariantMap f_payload) const;
 
     ServerContext *m_server;
+
+    // Turns text from the connection into packets. Text that cannot be read
+    // becomes a null packet, so it still counts towards the message limit.
+    void handleText(const QString &f_text);
+
+    // What this client speaks.
+    Ao2Format m_format;
 
     // Runs a packet through its registered handler after the usual checks.
     void handleRegisteredPacket(const Packet &f_packet, const PacketSpec &f_spec);

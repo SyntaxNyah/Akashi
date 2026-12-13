@@ -9,7 +9,7 @@
 #include "core/server_context.h"
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
-#include "testtools/fake_transport.h"
+#include "testtools/fake_connection.h"
 #include "world/rule_registry.h"
 
 #include <QCoreApplication>
@@ -104,7 +104,7 @@ ClientSession *tst_ScriptFunctions::join()
 {
     const auto l_players = m_server->services()->resolve<PlayerDirectory>(QStringLiteral("akashi.players"));
     const int l_id = l_players->takeId();
-    auto *l_client = new ClientSession(m_server.get(), new FakeTransport, l_id);
+    auto *l_client = new ClientSession(m_server.get(), new FakeConnection, l_id);
     l_client->calculateIpid();
     l_players->addClient(l_id, l_client);
     return l_client;

@@ -9,7 +9,9 @@
 #include "core/server_context.h"
 #include "core/server_settings.h"
 #include "core/service_registry.h"
-#include "proto/packet.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/ao2/moderation.h"
+#include "protocol/packet.h"
 #include "settings/config_store.h"
 #include "shared/crypto_helper.h"
 #include "softwareinformation.h"
@@ -428,7 +430,7 @@ void ConsoleMenu::openPlayerActions(int f_client_id)
         {QStringLiteral("kick"), [this, f_client_id] {
              ClientSession *l_target = m_server->clientById(f_client_id);
              if (l_target) {
-                 l_target->sendPacket(QStringLiteral("KK"), {QStringLiteral("Kicked from the server console.")});
+                 l_target->sendPacket(ao2::KickToClient{.reason = QStringLiteral("Kicked from the server console.")}.write());
                  l_target->closeSocket();
                  printOut(QStringLiteral("Kicked."));
              }
@@ -602,7 +604,7 @@ void ConsoleMenu::openBroadcast()
 {
     m_back = [this] { openMain(); };
     openTextEntry(QStringLiteral("broadcast"), QStringLiteral("message"), false, [this](const QString &f_message) {
-        m_server->broadcast(Packet(QStringLiteral("CT"), {m_server->serverNickname(), f_message, QStringLiteral("1")}));
+        m_server->broadcast(ao2::ChatToClient{.name = m_server->serverNickname(), .message = f_message, .from_server = true}.write());
         printOut(QStringLiteral("Broadcast sent."));
         openMain();
     });

@@ -2,6 +2,7 @@
 
 #include "core/client_session.h"
 #include "core/player_state.h"
+#include "protocol/ao2/players.h"
 
 #include <QSet>
 
@@ -15,7 +16,7 @@ void PlayerStateObserver::registerPlayer(akashi::PlayerState *f_player)
 {
     Q_ASSERT(!m_players.contains(f_player));
 
-    sendToSessions(akashi::Packet("PR", {QString::number(f_player->id()), QString::number(ao2::PLAYER_LIST_ADD)}));
+    sendToSessions(ao2::PlayerListToClient{.player_id = f_player->id(), .update = ao2::PLAYER_LIST_ADD}.write());
 
     m_players.append(f_player);
 
@@ -26,12 +27,12 @@ void PlayerStateObserver::registerPlayer(akashi::PlayerState *f_player)
 
     // Catch the newcomer up on the whole roster, their own entry included.
     for (akashi::PlayerState *i_player : std::as_const(m_players)) {
-        const QString l_id = QString::number(i_player->id());
-        f_player->session()->write(akashi::Packet("PR", {l_id, QString::number(ao2::PLAYER_LIST_ADD)}));
-        f_player->session()->write(akashi::Packet("PU", {l_id, QString::number(ao2::PLAYER_DATA_NAME), i_player->oocName()}));
-        f_player->session()->write(akashi::Packet("PU", {l_id, QString::number(ao2::PLAYER_DATA_CHARACTER), i_player->character()}));
-        f_player->session()->write(akashi::Packet("PU", {l_id, QString::number(ao2::PLAYER_DATA_CHARACTER_NAME), i_player->showname()}));
-        f_player->session()->write(akashi::Packet("PU", {l_id, QString::number(ao2::PLAYER_DATA_AREA_ID), QString::number(i_player->areaId())}));
+        const int l_id = i_player->id();
+        f_player->session()->write(ao2::PlayerListToClient{.player_id = l_id, .update = ao2::PLAYER_LIST_ADD}.write());
+        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_NAME, .value = i_player->oocName()}.write());
+        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_CHARACTER, .value = i_player->character()}.write());
+        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_CHARACTER_NAME, .value = i_player->showname()}.write());
+        f_player->session()->write(ao2::PlayerDataToClient{.player_id = l_id, .type = ao2::PLAYER_DATA_AREA_ID, .value = QString::number(i_player->areaId())}.write());
     }
 }
 
@@ -46,7 +47,7 @@ void PlayerStateObserver::unregisterPlayer(akashi::PlayerState *f_player)
 
     m_players.removeAll(f_player);
 
-    sendToSessions(akashi::Packet("PR", {QString::number(f_player->id()), QString::number(ao2::PLAYER_LIST_REMOVE)}));
+    sendToSessions(ao2::PlayerListToClient{.player_id = f_player->id(), .update = ao2::PLAYER_LIST_REMOVE}.write());
 }
 
 void PlayerStateObserver::clear()
@@ -71,20 +72,20 @@ void PlayerStateObserver::sendToSessions(const akashi::Packet &f_packet)
 
 void PlayerStateObserver::notifyNameChanged(const QString &f_name)
 {
-    sendToSessions(akashi::Packet("PU", {QString::number(qobject_cast<akashi::PlayerState *>(sender())->id()), QString::number(ao2::PLAYER_DATA_NAME), f_name}));
+    sendToSessions(ao2::PlayerDataToClient{.player_id = qobject_cast<akashi::PlayerState *>(sender())->id(), .type = ao2::PLAYER_DATA_NAME, .value = f_name}.write());
 }
 
 void PlayerStateObserver::notifyCharacterChanged(const QString &f_character)
 {
-    sendToSessions(akashi::Packet("PU", {QString::number(qobject_cast<akashi::PlayerState *>(sender())->id()), QString::number(ao2::PLAYER_DATA_CHARACTER), f_character}));
+    sendToSessions(ao2::PlayerDataToClient{.player_id = qobject_cast<akashi::PlayerState *>(sender())->id(), .type = ao2::PLAYER_DATA_CHARACTER, .value = f_character}.write());
 }
 
 void PlayerStateObserver::notifyShownameChanged(const QString &f_showname)
 {
-    sendToSessions(akashi::Packet("PU", {QString::number(qobject_cast<akashi::PlayerState *>(sender())->id()), QString::number(ao2::PLAYER_DATA_CHARACTER_NAME), f_showname}));
+    sendToSessions(ao2::PlayerDataToClient{.player_id = qobject_cast<akashi::PlayerState *>(sender())->id(), .type = ao2::PLAYER_DATA_CHARACTER_NAME, .value = f_showname}.write());
 }
 
 void PlayerStateObserver::notifyAreaIdChanged(int f_area_id)
 {
-    sendToSessions(akashi::Packet("PU", {QString::number(qobject_cast<akashi::PlayerState *>(sender())->id()), QString::number(ao2::PLAYER_DATA_AREA_ID), QString::number(f_area_id)}));
+    sendToSessions(ao2::PlayerDataToClient{.player_id = qobject_cast<akashi::PlayerState *>(sender())->id(), .type = ao2::PLAYER_DATA_AREA_ID, .value = QString::number(f_area_id)}.write());
 }

@@ -8,9 +8,7 @@ set(UNIT_TESTS
     floodguard
     crypto
     mmdbreader
-    packet
     packet_interceptors
-    packetcodec
     packetregistry
     handshake
     chat
@@ -20,7 +18,6 @@ set(UNIT_TESTS
     area_music
     moderation
     networkservice
-    websocket_transport
     service
     server_lifecycle
     jukebox

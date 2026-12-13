@@ -6,7 +6,8 @@
 #include "core/client_session.h"
 #include "core/command_registry.h"
 #include "core/server_context.h"
-#include "proto/packet.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/packet.h"
 #include "world/area.h"
 
 #include <QRegularExpression>
@@ -414,7 +415,7 @@ void cmdLockBackground(CommandContext &f_context)
         l_area->toggleBgLock();
     };
 
-    f_context.server()->broadcast(akashi::Packet("CT", {f_context.server()->serverNickname(), f_context.character() + " locked the background.", "1"}), f_context.areaId());
+    f_context.server()->broadcast(ao2::ChatToClient{.name = f_context.server()->serverNickname(), .message = f_context.character() + " locked the background.", .from_server = true}.write(), f_context.areaId());
 }
 
 void cmdUnlockBackground(CommandContext &f_context)
@@ -425,7 +426,7 @@ void cmdUnlockBackground(CommandContext &f_context)
         l_area->toggleBgLock();
     };
 
-    f_context.server()->broadcast(akashi::Packet("CT", {f_context.server()->serverNickname(), f_context.character() + " unlocked the background.", "1"}), f_context.areaId());
+    f_context.server()->broadcast(ao2::ChatToClient{.name = f_context.server()->serverNickname(), .message = f_context.character() + " unlocked the background.", .from_server = true}.write(), f_context.areaId());
 }
 
 void cmdStatus(CommandContext &f_context)

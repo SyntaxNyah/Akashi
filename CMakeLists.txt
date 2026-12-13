@@ -126,12 +126,9 @@ set(AKASHI_SOURCES
   src/core/server_settings.h
   src/core/server_context.cpp
   src/core/server_context.h
-  src/core/websocket_receiver.cpp
-  src/core/websocket_receiver.h
   src/core/discord_hook.cpp
   src/core/include/core/discord_hook.h
   src/include/akashi/discord_message.h
-  src/core/include/core/client_receiver.h
   src/commands/area_commands.cpp
   src/commands/area_commands.h
   src/commands/authentication_commands.cpp
@@ -186,15 +183,18 @@ target_link_libraries(akashi_sdk INTERFACE Qt6::Core)
 # The whole project uses Q_EMIT/Q_SIGNALS/Q_SLOTS instead of the lowercase keywords.
 target_compile_definitions(akashi_sdk INTERFACE QT_NO_KEYWORDS AKASHI_CORE_SHARED)
 
-# The protocol and world layers: static libraries folded into the
-# akashi_core library, each with its own public include directory.
+# The shared, protocol, packet and world layers: static libraries folded into the
+# akashi_core library, each with its own public include directory. Each may
+# use the ones before it.
 add_subdirectory(src/shared)
+add_subdirectory(src/protocol)
+add_subdirectory(src/connection)
 add_subdirectory(src/settings)
 # Packed into akashi_core, so plugins can reach them from there.
-foreach(library akashi_shared akashi_settings)
+foreach(library akashi_shared akashi_protocol akashi_connection akashi_settings)
   target_compile_definitions(${library} PRIVATE akashi_core_EXPORTS)
 endforeach()
-add_subdirectory(src/proto)
+add_subdirectory(src/packets)
 add_subdirectory(src/world)
 
 add_library(akashi_core SHARED ${AKASHI_SOURCES})
@@ -203,7 +203,9 @@ generate_export_header(akashi_core BASE_NAME AKASHI_CORE)
 target_include_directories(akashi_core
     PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/proto/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/packets/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/protocol/include>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
@@ -218,7 +220,9 @@ target_include_directories(akashi_core
 # and the server refuses a plugin with another stamp. Editing a header runs
 # CMake again, which refreshes it.
 file(GLOB_RECURSE _akashi_headers CONFIGURE_DEPENDS
-    src/include/*.h src/core/include/*.h src/proto/include/*.h
+    src/include/*.h src/core/include/*.h src/packets/include/*.h
+    src/protocol/include/*.h
+    src/connection/include/*.h
     src/settings/api/*.h src/settings/include/*.h
     src/world/include/*.h src/shared/include/*.h)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_akashi_headers})
@@ -251,7 +255,9 @@ add_library(akashi_internals INTERFACE)
 target_link_libraries(akashi_internals INTERFACE akashi_pluginapi)
 target_include_directories(akashi_internals INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/core/include>"
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/proto/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/packets/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/protocol/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/connection/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/settings/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/world/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/shared/include>"
@@ -277,8 +283,10 @@ target_link_libraries(akashi_core
         Qt6::WebSockets
     PRIVATE
         akashi_shared
+        akashi_protocol
+        akashi_connection
         akashi_settings
-        akashi_proto
+        akashi_packets
         akashi_world
         ${CMAKE_DL_LIBS}
 )
@@ -324,7 +332,9 @@ install(TARGETS akashi_core akashi_sdk akashi_pluginapi akashi_internals EXPORT 
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib)
 install(DIRECTORY src/include/ DESTINATION include)
-install(DIRECTORY src/proto/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/packets/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/protocol/include/ DESTINATION include/akashi-internals)
+install(DIRECTORY src/connection/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/settings/include/ DESTINATION include/akashi-internals)
 install(DIRECTORY src/settings/api/ DESTINATION include)
 install(DIRECTORY src/world/include/ DESTINATION include/akashi-internals)

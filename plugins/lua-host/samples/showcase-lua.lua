@@ -56,7 +56,7 @@ akashi.subscribe_event("music_changed", function(payload)
     last_track = payload.song
 end)
 
--- A permission-gated command using the target verbs: resolve the argument,
+-- A command that needs a permission using the target verbs: resolve the argument,
 -- inspect and toggle a sanction, and talk to the target directly.
 akashi.register_command("sparkle", "/sparkle <id>", "Toggles the sparkle curse on a client.", function(ctx, args)
     if akashi.target_id(ctx, 1) < 0 then

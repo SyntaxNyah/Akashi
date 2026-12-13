@@ -30,6 +30,7 @@
 #include "commands/plugin_commands.h"
 #include "commands/roleplay_commands.h"
 #include "commands/rule_commands.h"
+#include "connection/listener.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -54,14 +55,20 @@
 #include "core/service_registry.h"
 #include "core/text_filter_registry.h"
 #include "core/text_log_writer.h"
-#include "core/websocket_receiver.h"
-#include "proto/area_music.h"
-#include "proto/chat.h"
-#include "proto/handshake.h"
-#include "proto/ic.h"
-#include "proto/moderation.h"
-#include "proto/packet.h"
-#include "proto/packet_service.h"
+#include "packets/area_music.h"
+#include "packets/chat.h"
+#include "packets/handshake.h"
+#include "packets/ic.h"
+#include "packets/moderation.h"
+#include "packets/packet_service.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/ao2/handshake.h"
+#include "protocol/ao2/moderation.h"
+#include "protocol/ao2/music.h"
+#include "protocol/ao2/names.h"
+#include "protocol/ao2/players.h"
+#include "protocol/ao2_format.h"
+#include "protocol/packet.h"
 #include "settings/setting_notifier.h"
 #include "shared/crypto_helper.h"
 #include "shared/files.h"
@@ -83,6 +90,9 @@
 
 #include <algorithm>
 #include <utility>
+
+// The most bytes one text from a client may have.
+static const quint64 MAX_TEXT_BYTES = 30720;
 
 static bool fileExists(const QFileInfo &f) { return f.exists() && f.isFile(); }
 static bool dirExists(const QFileInfo &f) { return f.exists() && f.isDir(); }
@@ -173,11 +183,11 @@ ExitCode ServerContext::start()
     m_services->registerService(std::shared_ptr<akashi::DatabaseService>(m_database_service, [](auto *) {}));
 
     auto l_packets = std::make_shared<akashi::PacketService>();
-    akashi::registerHandshakePackets(l_packets->handlers(), l_packets->codecs());
-    akashi::registerChatPackets(l_packets->handlers(), l_packets->codecs());
-    akashi::registerIcPackets(l_packets->handlers(), l_packets->codecs());
-    akashi::registerAreaMusicPackets(l_packets->handlers(), l_packets->codecs());
-    akashi::registerModerationPackets(l_packets->handlers(), l_packets->codecs());
+    akashi::registerHandshakePackets(l_packets->handlers());
+    akashi::registerChatPackets(l_packets->handlers());
+    akashi::registerIcPackets(l_packets->handlers());
+    akashi::registerAreaMusicPackets(l_packets->handlers());
+    akashi::registerModerationPackets(l_packets->handlers());
     m_services->registerService(l_packets);
 
     m_port = resolveServerPort(m_config_store, l_server_settings);
@@ -219,8 +229,6 @@ ExitCode ServerContext::start()
     // them before the plugin object is deleted.
     connect(m_plugin_manager, &akashi::PluginManager::pluginAboutToUnload,
             this, &ServerContext::onPluginAboutToUnload);
-    connect(m_plugin_manager, &akashi::PluginManager::pluginRegistrationsRemoved,
-            this, &ServerContext::refreshSessionCodecs);
     // A plugin loaded at runtime registers commands the owner's extensions
     // may address; re-applying is idempotent.
     connect(m_plugin_manager, &akashi::PluginManager::pluginLoaded, this, &ServerContext::onPluginLoaded);
@@ -515,8 +523,6 @@ std::optional<QString> ServerContext::applyDisemvowelFilter(const QString &f_tex
 
 void ServerContext::onPluginLoaded()
 {
-    // The plugin may bring codecs for clients that are already connected.
-    refreshSessionCodecs();
     m_command_registry->applyExtensions(configPath("command_extensions.json"),
                                         std::bind_front(&akashi::PermissionRegistry::isRegistered, m_permission_registry));
     // A plugin that registered permissions changed what the catalog
@@ -775,23 +781,22 @@ ExitCode ServerContext::startListening()
             return ExitCode::InvalidBindAddress;
         }
 
-        const akashi::TrustedProxyList l_trusted_proxies =
-            akashi::WebSocketTransport::parseTrustedProxies(m_server_settings->trusted_proxies());
-        // The configured auth id stands in for the active one, which
-        // resolves only after the plugins start - a config naming an
-        // unloadable system stops the server anyway.
-        QStringList l_vocabulary = akashi::serverFeatures();
-        l_vocabulary.append(QStringLiteral("auth_") + configuredAuthSystemId());
-        m_receiver = new akashi::WebSocketReceiver(bind_addr, m_port, l_trusted_proxies, l_vocabulary, this);
-        connect(m_receiver, &akashi::ClientReceiver::inboundClient, this, &ServerContext::inboundClient);
-        if (!m_receiver->start()) {
-            qCCritical(akashiServer) << "Server error:" << m_receiver->lastError();
+        QStringList l_invalid_proxies;
+        m_listener = new akashi::Listener(this);
+        m_listener->setTrustedProxies(akashi::parseTrustedProxies(m_server_settings->trusted_proxies(), &l_invalid_proxies));
+        m_listener->setMaxTextSize(MAX_TEXT_BYTES);
+        for (const QString &l_proxy : std::as_const(l_invalid_proxies)) {
+            qCWarning(akashiServer) << "Ignoring invalid trusted proxy entry:" << l_proxy;
+        }
+        connect(m_listener, &akashi::Listener::connected, this, &ServerContext::onConnected);
+        if (!m_listener->listen(bind_addr, m_port)) {
+            qCCritical(akashiServer) << "Server error:" << m_listener->lastError();
             return ExitCode::PortUnavailable;
         }
-        qCInfo(akashiServer) << "Server listening on" << m_receiver->port();
+        qCInfo(akashiServer) << "Server listening on" << m_listener->port();
 
         // Construct modern advertiser if enabled in config
-        server_publisher = new ServerPublisher(m_receiver->port(), &m_player_count, m_server_settings, this);
+        server_publisher = new ServerPublisher(m_listener->port(), &m_player_count, m_server_settings, this);
     }
 
     m_characters = akashi::readLines(configPath("characters.txt"));
@@ -1188,15 +1193,13 @@ QVector<akashi::ClientSession *> ServerContext::clients() const
     return m_player_directory.clients();
 }
 
-void ServerContext::inboundClient(akashi::Transport *f_transport)
+void ServerContext::onConnected(akashi::Connection *f_connection)
 {
-    akashi::Transport *l_socket = f_transport;
-
     // A connection that died while queued emitted its signals before anyone
     // listened; without this check it would linger as a phantom client
     // forever, holding a player slot with no connection left to tear it down.
-    if (!l_socket->isOpen()) {
-        l_socket->deleteLater();
+    if (!f_connection->isOpen()) {
+        f_connection->deleteLater();
         return;
     }
 
@@ -1219,15 +1222,14 @@ void ServerContext::inboundClient(akashi::Transport *f_transport)
     // Too many players. Reject connection!
     // This also enforces the maximum playercount.
     if (m_player_directory.isFull()) {
-        akashi::Packet disconnect_reason("BD", {"Maximum playercount has been reached."});
-        l_socket->write(disconnect_reason);
-        connect(l_socket, &akashi::Transport::clientDisconnected, l_socket, &QObject::deleteLater);
-        l_socket->close();
+        f_connection->send(akashi::Ao2Format().write(ao2::DisconnectToClient{.reason = "Maximum playercount has been reached."}.write()));
+        connect(f_connection, &akashi::Connection::closed, f_connection, &QObject::deleteLater);
+        f_connection->close();
         return;
     }
 
     int user_id = m_player_directory.takeId();
-    akashi::ClientSession *client = new akashi::ClientSession(this, l_socket, user_id);
+    akashi::ClientSession *client = new akashi::ClientSession(this, f_connection, user_id);
 
     bool is_at_multiclient_limit = false;
     client->calculateIpid();
@@ -1243,15 +1245,15 @@ void ServerContext::inboundClient(akashi::Transport *f_transport)
 
     if (is_banned) {
         const QString ban_duration = ban.second.untilText(QStringLiteral("Permanently."));
-        akashi::Packet ban_reason("BD", {"Reason: " + ban.second.reason + "\nBan ID: " + QString::number(ban.second.id) + "\nUntil: " + ban_duration});
-        l_socket->write(ban_reason);
+        const QString l_reason = "Reason: " + ban.second.reason + "\nBan ID: " + QString::number(ban.second.id) + "\nUntil: " + ban_duration;
+        client->write(ao2::DisconnectToClient{.reason = l_reason}.write());
     }
     if (is_banned || is_at_multiclient_limit) {
         m_player_directory.returnId(user_id);
-        // The client is deleted once the transport reports the close, so the
-        // rejection message still flushes; the transport bounds the wait.
-        connect(l_socket, &akashi::Transport::clientDisconnected, client, &QObject::deleteLater);
-        l_socket->close();
+        // The client is deleted once the connection reports its end, so the
+        // rejection message still flushes; the connection bounds the wait.
+        connect(f_connection, &akashi::Connection::closed, client, &QObject::deleteLater);
+        f_connection->close();
         return;
     }
 
@@ -1261,29 +1263,26 @@ void ServerContext::inboundClient(akashi::Transport *f_transport)
     }
 
     if (isIPBanned(l_remote_ip)) {
-        QString l_reason = "Your IP has been banned by a moderator.";
-        akashi::Packet l_ban_reason("BD", {l_reason});
-        l_socket->write(l_ban_reason);
+        client->write(ao2::DisconnectToClient{.reason = "Your IP has been banned by a moderator."}.write());
         m_player_directory.returnId(user_id);
-        connect(l_socket, &akashi::Transport::clientDisconnected, client, &QObject::deleteLater);
-        l_socket->close();
+        connect(f_connection, &akashi::Connection::closed, client, &QObject::deleteLater);
+        f_connection->close();
         return;
     }
 
     m_player_directory.addClient(user_id, client);
     applyStoredSanctions(client);
-    connect(client, &akashi::ClientSession::transportClosed, this, std::bind_front(&ServerContext::onClientTransportClosed, this, client));
+    connect(client, &akashi::ClientSession::connectionClosed, this, std::bind_front(&ServerContext::onClientConnectionClosed, this, client));
     connect(client, &akashi::ClientSession::reconnectTimedOut, this, std::bind_front(&ServerContext::removeClient, this, client));
 
     // This is the infamous workaround for
     // tsuserver4. It should disable fantacrypt
     // completely in any client 2.4.3 or newer
-    akashi::Packet decryptor("decryptor", {"NOENCRYPT"});
-    client->sendPacket(decryptor);
+    client->sendPacket(ao2::DecryptorToClient{}.write());
     connect(client, &akashi::ClientSession::joined, this, &ServerContext::increasePlayerCount);
 }
 
-void ServerContext::onClientTransportClosed(akashi::ClientSession *f_client, akashi::DisconnectKind f_kind)
+void ServerContext::onClientConnectionClosed(akashi::ClientSession *f_client, akashi::DisconnectKind f_kind)
 {
     // A lost connection may be a network problem the person comes right
     // back from: keep the client and its characters for the grace
@@ -1302,13 +1301,13 @@ void ServerContext::updateCharsTaken(akashi::Area *area)
     // The roster index is the character id, so no per-name lookup is needed.
     const QList<int> l_taken_list = area->charactersTaken();
     const QSet<int> l_taken(l_taken_list.begin(), l_taken_list.end());
-    QStringList chars_taken;
+    QList<bool> chars_taken;
     chars_taken.reserve(m_characters.size());
     for (int i = 0; i < m_characters.size(); i++) {
-        chars_taken.append(l_taken.contains(i) ? QStringLiteral("-1") : QStringLiteral("0"));
+        chars_taken.append(l_taken.contains(i));
     }
 
-    akashi::Packet response_cc("CharsCheck", chars_taken);
+    const akashi::Packet response_cc = ao2::CharactersTakenToClient{.taken = chars_taken}.write();
 
     const QVector<akashi::ClientSession *> l_client_list = m_player_directory.clients();
     for (akashi::ClientSession *l_client : l_client_list) {
@@ -1316,20 +1315,18 @@ void ServerContext::updateCharsTaken(akashi::Area *area)
             if (!l_client->isCharCursed())
                 l_client->sendPacket(response_cc);
             else {
-                QStringList chars_taken_cursed = cursedCharsTaken(l_client, chars_taken);
-                akashi::Packet response_cc_cursed("CharsCheck", chars_taken_cursed);
-                l_client->sendPacket(response_cc_cursed);
+                l_client->sendPacket(ao2::CharactersTakenToClient{.taken = cursedCharsTaken(l_client, chars_taken)}.write());
             }
         }
     }
 }
 
-QStringList ServerContext::cursedCharsTaken(akashi::ClientSession *client, QStringList chars_taken) const
+QList<bool> ServerContext::cursedCharsTaken(akashi::ClientSession *client, const QList<bool> &chars_taken) const
 {
-    QStringList chars_taken_cursed;
+    QList<bool> chars_taken_cursed;
     for (int i = 0; i < chars_taken.size(); i++) {
         if (!client->charCurseList().contains(i))
-            chars_taken_cursed.append("-1");
+            chars_taken_cursed.append(true);
         else
             chars_taken_cursed.append(chars_taken.value(i));
     }
@@ -1520,11 +1517,11 @@ void ServerContext::broadcastIc(const QStringList &f_fields, int f_area_id, cons
             continue;
         }
         if (f_viewer_fields) {
-            l_client->sendPacket(akashi::Packet("MS", f_viewer_fields(l_client)));
+            l_client->sendPacket(akashi::Packet(ao2::HEADER_MS, f_viewer_fields(l_client)));
             continue;
         }
         if (!l_packet) {
-            l_packet = akashi::Packet("MS", f_fields);
+            l_packet = akashi::Packet(ao2::HEADER_MS, f_fields);
         }
         l_client->sendPacket(*l_packet);
     }
@@ -1536,7 +1533,7 @@ void ServerContext::kickClients(const QList<akashi::ClientSession *> &f_targets,
         return;
     }
     for (akashi::ClientSession *l_client : f_targets) {
-        l_client->sendPacket("KK", {f_reason});
+        l_client->sendPacket(ao2::KickToClient{.reason = f_reason}.write());
         l_client->closeSocket();
     }
     m_log_service->log({.type = akashi::log_type::Kick,
@@ -1585,7 +1582,7 @@ ServerContext::BanResult ServerContext::banPlayers(const QString &f_ipid, long l
     const int l_ban_id = db_manager->banId(l_ban.ip);
     const QString l_notice = f_notice ? f_notice(l_ban_id, l_duration_text) : f_reason;
     for (akashi::ClientSession *l_client : l_targets) {
-        l_client->sendPacket("KB", {l_notice});
+        l_client->sendPacket(ao2::BanToClient{.reason = l_notice}.write());
         l_client->closeSocket();
     }
 
@@ -1769,7 +1766,7 @@ void ServerContext::refreshFloorClients(int f_floor_id)
     const QVector<akashi::ClientSession *> l_clients = clients();
     for (akashi::ClientSession *l_client : l_clients) {
         if (l_client->isJoined() && floorIdForArea(l_client->areaId()) == f_floor_id) {
-            l_client->sendPacket(akashi::Packet("FA", l_client->floorAreaNames()));
+            l_client->sendPacket(ao2::AreaListToClient{.names = l_client->floorAreaNames()}.write());
             l_client->sendFullArup();
         }
     }
@@ -1791,14 +1788,6 @@ void ServerContext::onPluginAboutToUnload(const QString &f_plugin_id)
     }
     if (l_removed > 0) {
         qCInfo(akashiPlugins) << "Removed" << l_removed << "rule(s) that belonged to plugin" << f_plugin_id;
-    }
-}
-
-void ServerContext::refreshSessionCodecs()
-{
-    const QVector<akashi::ClientSession *> l_clients = m_player_directory.clients();
-    for (akashi::ClientSession *l_client : l_clients) {
-        l_client->pickCodecs();
     }
 }
 
@@ -1972,8 +1961,8 @@ void ServerContext::shutdown()
     m_player_state_observer.clear();
     qDeleteAll(l_clients);
 
-    delete m_receiver;
-    m_receiver = nullptr;
+    delete m_listener;
+    m_listener = nullptr;
     // The registry holds the core systems, which read the settings and the
     // database; it goes before both.
     delete m_authenticator_registry;
@@ -2262,12 +2251,12 @@ void ServerContext::onAreaBuilt(akashi::Area *f_area)
 
 void ServerContext::onJukeboxMusicListChanged(int f_area_id, akashi::Area *f_area)
 {
-    broadcast(akashi::Packet("FM", f_area->jukebox()->resolvedList()), f_area_id);
+    broadcast(ao2::SongListToClient{.songs = f_area->jukebox()->resolvedList()}.write(), f_area_id);
 }
 
 void ServerContext::onJukeboxSongStarted(akashi::Area *f_area, const akashi::JukeboxSong &f_song)
 {
-    broadcast(akashi::Packet("MC", {f_song.real_name, QString::number(-1)}), f_area->id());
+    broadcast(ao2::MusicToClient{.song = f_song.real_name}.write(), f_area->id());
 
     // A jukebox-driven change has no acting slot or session; the
     // music_changed after rules still run so reactions fire, under the

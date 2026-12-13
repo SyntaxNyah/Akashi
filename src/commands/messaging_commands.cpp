@@ -9,8 +9,9 @@
 #include "core/command_registry.h"
 #include "core/server_context.h"
 #include "core/server_settings.h"
-#include "proto/packet.h"
-#include "proto/text_utils.h"
+#include "packets/text_utils.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/packet.h"
 #include "shared/random.h"
 #include "world/area.h"
 
@@ -82,8 +83,8 @@ void cmdG(CommandContext &f_context)
     QString l_sender_name = f_context.name();
     QString l_sender_area = f_context.areaName();
     QString l_sender_message = f_context.arguments().join(" ");
-    akashi::Packet l_mod_packet("CT", {"[G][" + f_context.ipid() + "][" + l_sender_area + "]" + l_sender_name, l_sender_message});
-    akashi::Packet l_user_packet("CT", {"[G][" + l_sender_area + "]" + l_sender_name, l_sender_message});
+    const akashi::Packet l_mod_packet = ao2::ChatToClient{.name = "[G][" + f_context.ipid() + "][" + l_sender_area + "]" + l_sender_name, .message = l_sender_message}.write();
+    const akashi::Packet l_user_packet = ao2::ChatToClient{.name = "[G][" + l_sender_area + "]" + l_sender_name, .message = l_sender_message}.write();
     f_context.server()->broadcast(l_user_packet, l_mod_packet, ServerContext::TARGET_TYPE::AUTHENTICATED);
     announceGlobalMessage(f_context, QStringLiteral("global"), l_sender_message);
 }
@@ -92,7 +93,7 @@ void cmdNeed(CommandContext &f_context)
 {
     QString l_sender_area = f_context.areaName();
     QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(akashi::Packet("CT", {f_context.server()->serverNickname(), "=== Advert ===\n[" + l_sender_area + "] needs " + l_sender_message + "."}), ServerContext::TARGET_TYPE::ADVERT);
+    f_context.server()->broadcast(ao2::ChatToClient{.name = f_context.server()->serverNickname(), .message = "=== Advert ===\n[" + l_sender_area + "] needs " + l_sender_message + "."}.write(), ServerContext::TARGET_TYPE::ADVERT);
     announceGlobalMessage(f_context, QStringLiteral("advert"), l_sender_message);
 }
 
@@ -172,7 +173,7 @@ void cmdM(CommandContext &f_context)
 {
     QString l_sender_name = f_context.name();
     QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(akashi::Packet("CT", {"[M]" + l_sender_name, l_sender_message}), ServerContext::TARGET_TYPE::MODCHAT);
+    f_context.server()->broadcast(ao2::ChatToClient{.name = "[M]" + l_sender_name, .message = l_sender_message}.write(), ServerContext::TARGET_TYPE::MODCHAT);
 }
 
 void cmdGM(CommandContext &f_context)
@@ -180,14 +181,14 @@ void cmdGM(CommandContext &f_context)
     QString l_sender_name = f_context.name();
     QString l_sender_area = f_context.areaName();
     QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(akashi::Packet("CT", {"[G][" + l_sender_area + "]" + "[" + l_sender_name + "][M]", l_sender_message}), ServerContext::TARGET_TYPE::MODCHAT);
+    f_context.server()->broadcast(ao2::ChatToClient{.name = "[G][" + l_sender_area + "]" + "[" + l_sender_name + "][M]", .message = l_sender_message}.write(), ServerContext::TARGET_TYPE::MODCHAT);
 }
 
 void cmdLM(CommandContext &f_context)
 {
     QString l_sender_name = f_context.name();
     QString l_sender_message = f_context.arguments().join(" ");
-    f_context.server()->broadcast(akashi::Packet("CT", {"[" + l_sender_name + "][M]", l_sender_message}), f_context.areaId());
+    f_context.server()->broadcast(ao2::ChatToClient{.name = "[" + l_sender_name + "][M]", .message = l_sender_message}.write(), f_context.areaId());
 }
 
 void cmdGimp(CommandContext &f_context)
@@ -397,7 +398,7 @@ void cmdA(CommandContext &f_context)
     l_argv.removeAt(0);
     QString l_sender_name = f_context.name();
     QString l_ooc_message = l_argv.join(" ");
-    f_context.server()->broadcast(akashi::Packet("CT", {"[CM]" + l_sender_name, l_ooc_message}), l_area_id);
+    f_context.server()->broadcast(ao2::ChatToClient{.name = "[CM]" + l_sender_name, .message = l_ooc_message}.write(), l_area_id);
     announceGlobalMessage(f_context, QStringLiteral("cm"), l_ooc_message);
 }
 
@@ -409,7 +410,7 @@ void cmdS(CommandContext &f_context)
 
     for (int i = 0; i <= l_all_areas; i++) {
         if (f_context.server()->areaById(i)->owners().contains(f_context.clientId()))
-            f_context.server()->broadcast(akashi::Packet("CT", {"[CM]" + l_sender_name, l_ooc_message}), i);
+            f_context.server()->broadcast(ao2::ChatToClient{.name = "[CM]" + l_sender_name, .message = l_ooc_message}.write(), i);
     }
     announceGlobalMessage(f_context, QStringLiteral("cm"), l_ooc_message);
 }

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "akashi_core_export.h"
-#include "proto/packet.h"
+#include "protocol/packet.h"
 #include "world/area.h"
 
 #include <QObject>

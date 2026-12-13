@@ -29,7 +29,7 @@ void cmdPlay(CommandContext &f_context)
         return;
     }
     // Free play is checked by the check_free_play floor rule.
-    if (auto l_refusal = l_self->playMusic(l_song, akashi::MusicSource::PlayCommand, {}, {})) {
+    if (auto l_refusal = l_self->playMusic(l_song, akashi::MusicSource::PlayCommand, -1, 0)) {
         f_context.reply(*l_refusal);
     }
 }

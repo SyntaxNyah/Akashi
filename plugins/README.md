@@ -53,7 +53,7 @@ it.
 ## The server's internals
 
 With `internals` in `uses`, a native plugin also gets the server's own
-headers (`core/`, `world/`, `proto/`, `shared/`). They can change with any
+headers (`core/`, `world/`, `packets/`, `protocol/`, `shared/`). They can change with any
 server build, so CMake warns about it, and the server only loads the plugin
 when both were built from the same headers. Set
 `AKASHI_NO_INTERNALS_WARNING` to hide the warning.

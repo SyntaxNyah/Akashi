@@ -2,7 +2,7 @@
 #pragma once
 
 #include "core/text_filter_registry.h"
-#include "proto/packet_context.h"
+#include "packets/packet_context.h"
 
 #include <QHash>
 
@@ -19,7 +19,6 @@ class FakeContext : public akashi::PacketContext
 
     int client_id = 5;
     QString stored_hwid;
-    akashi::ClientProfile stored_profile;
     bool identified = false;
     bool joined = false;
 
@@ -65,7 +64,6 @@ class FakeContext : public akashi::PacketContext
 
     int clientId() const override { return client_id; }
     QString hwid() const override { return stored_hwid; }
-    const akashi::ClientProfile &profile() const override { return stored_profile; }
     bool isIdentified() const override { return identified; }
     bool isJoined() const override { return joined; }
 
@@ -75,9 +73,8 @@ class FakeContext : public akashi::PacketContext
         calls.append("setHwid");
     }
 
-    void identify(const akashi::ClientProfile &f_profile) override
+    void identify() override
     {
-        stored_profile = f_profile;
         identified = true;
         calls.append("identify");
     }
@@ -284,9 +281,9 @@ class FakeContext : public akashi::PacketContext
     bool hasSong(const QString &f_name) const override { return music_name_list.contains(f_name); }
     bool isDjBlocked() const override { return dj_blocked; }
 
-    std::optional<QString> playMusic(const QString &f_song, akashi::MusicSource f_source, const QString &f_char_id, const QString &f_effects) override
+    std::optional<QString> playMusic(const QString &f_song, akashi::MusicSource f_source, int f_char_id, int f_effects) override
     {
-        calls.append("playMusic:" + f_song + "|" + akashi::musicSourceName(f_source) + "|" + f_char_id + "|" + f_effects);
+        calls.append("playMusic:" + f_song + "|" + akashi::musicSourceName(f_source) + "|" + QString::number(f_char_id) + "|" + QString::number(f_effects));
         if (!music_refusal.isEmpty())
             return music_refusal;
         return std::nullopt;
