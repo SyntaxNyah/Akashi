@@ -1,0 +1,1665 @@
+# A recorded conversation, see tst_recording.cpp. ">" is what a client does, the
+# lines below it are what everybody gets because of it.
+
+# Anna, Ben and Cara join, each from an address of their own.
+> Anna connects
+  Anna: decryptor#NOENCRYPT#%
+> Anna HI#ANNA#%
+  Anna: ID#0#akashi#kumquat (2.0)#%
+> Anna ID#AO2#2.10.0#%
+  Anna: PN#0#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Anna: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Anna: ASS#http://attorneyoffline.de/base/#%
+> Anna askchaa#%
+  Anna: SI#3#0#5#%
+> Anna RC#%
+  Anna: SC#Franziska#Phoenix#Edgeworth#%
+> Anna RM#%
+  Anna: SM#Basement#Courtroom 1#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+> Anna RD#%
+  Anna: CharsCheck#0#0#0#%
+  Anna: LE#%
+  Anna: HP#1#10#%
+  Anna: HP#2#10#%
+  Anna: BN#gs4##%
+  Anna: TI#1#3#%
+  Anna: TI#2#3#%
+  Anna: TI#3#3#%
+  Anna: TI#4#3#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: MC##-1#An Unnamed Server#1#1#%
+  Anna: MC##-1#An Unnamed Server#1#%
+  Anna: FA#Basement#Courtroom 1#%
+  Anna: ARUP#0#0#0#%
+  Anna: ARUP#1#IDLE#IDLE#%
+  Anna: ARUP#2#FREE#FREE#%
+  Anna: ARUP#3#FREE#FREE#%
+  Anna: TI#0#3#%
+  Anna: DONE#%
+  Anna: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Anna: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Anna: PR#0#0#%
+  Anna: PU#0#0##%
+  Anna: PU#0#1##%
+  Anna: PU#0#2##%
+  Anna: PU#0#3#0#%
+  Anna: ARUP#0#1#0#%
+> Ben connects
+  Ben: decryptor#NOENCRYPT#%
+> Ben HI#BEN#%
+  Ben: ID#1#akashi#kumquat (2.0)#%
+> Ben ID#AO2#2.10.0#%
+  Ben: PN#1#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Ben: ASS#http://attorneyoffline.de/base/#%
+> Ben askchaa#%
+  Ben: SI#3#0#5#%
+> Ben RD#%
+  Anna: CharsCheck#0#0#0#%
+  Anna: LE#%
+  Anna: PR#1#0#%
+  Anna: ARUP#0#2#0#%
+  Ben: CharsCheck#0#0#0#%
+  Ben: LE#%
+  Ben: HP#1#10#%
+  Ben: HP#2#10#%
+  Ben: BN#gs4##%
+  Ben: TI#1#3#%
+  Ben: TI#2#3#%
+  Ben: TI#3#3#%
+  Ben: TI#4#3#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Ben: MC##-1#An Unnamed Server#1#1#%
+  Ben: MC##-1#An Unnamed Server#1#%
+  Ben: FA#Basement#Courtroom 1#%
+  Ben: ARUP#0#1#0#%
+  Ben: ARUP#1#IDLE#IDLE#%
+  Ben: ARUP#2#FREE#FREE#%
+  Ben: ARUP#3#FREE#FREE#%
+  Ben: TI#0#3#%
+  Ben: DONE#%
+  Ben: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Ben: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Ben: PR#0#0#%
+  Ben: PU#0#0##%
+  Ben: PU#0#1##%
+  Ben: PU#0#2##%
+  Ben: PU#0#3#0#%
+  Ben: PR#1#0#%
+  Ben: PU#1#0##%
+  Ben: PU#1#1##%
+  Ben: PU#1#2##%
+  Ben: PU#1#3#0#%
+  Ben: ARUP#0#2#0#%
+> Cara connects
+  Cara: decryptor#NOENCRYPT#%
+> Cara HI#CARA#%
+  Cara: ID#2#akashi#kumquat (2.0)#%
+> Cara ID#AO2#2.10.0#%
+  Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: ASS#http://attorneyoffline.de/base/#%
+> Cara askchaa#%
+  Cara: SI#3#0#5#%
+> Cara RD#%
+  Anna: CharsCheck#0#0#0#%
+  Anna: LE#%
+  Anna: PR#2#0#%
+  Anna: ARUP#0#3#0#%
+  Ben: CharsCheck#0#0#0#%
+  Ben: LE#%
+  Ben: PR#2#0#%
+  Ben: ARUP#0#3#0#%
+  Cara: CharsCheck#0#0#0#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#gs4##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#2#0#%
+  Cara: ARUP#1#IDLE#IDLE#%
+  Cara: ARUP#2#FREE#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+  Cara: TI#0#3#%
+  Cara: DONE#%
+  Cara: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Cara: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Cara: PR#0#0#%
+  Cara: PU#0#0##%
+  Cara: PU#0#1##%
+  Cara: PU#0#2##%
+  Cara: PU#0#3#0#%
+  Cara: PR#1#0#%
+  Cara: PU#1#0##%
+  Cara: PU#1#1##%
+  Cara: PU#1#2##%
+  Cara: PU#1#3#0#%
+  Cara: PR#2#0#%
+  Cara: PU#2#0##%
+  Cara: PU#2#1##%
+  Cara: PU#2#2##%
+  Cara: PU#2#3#0#%
+  Cara: ARUP#0#3#0#%
+
+# Characters.
+> Anna CC#0#1#ANNA#%
+  Anna: PU#0#1#Phoenix#%
+  Anna: CharsCheck#0#-1#0#%
+  Anna: PV#0#CID#1#%
+  Ben: PU#0#1#Phoenix#%
+  Ben: CharsCheck#0#-1#0#%
+  Cara: PU#0#1#Phoenix#%
+  Cara: CharsCheck#0#-1#0#%
+> Ben CC#0#0#BEN#%
+  Anna: PU#1#1#Franziska#%
+  Anna: CharsCheck#-1#-1#0#%
+  Ben: PU#1#1#Franziska#%
+  Ben: CharsCheck#-1#-1#0#%
+  Ben: PV#1#CID#0#%
+  Cara: PU#1#1#Franziska#%
+  Cara: CharsCheck#-1#-1#0#%
+> Ben CC#0#2#BEN#%
+  Anna: PU#1#1#Edgeworth#%
+  Anna: CharsCheck#0#-1#-1#%
+  Ben: PU#1#1#Edgeworth#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: PV#1#CID#2#%
+  Cara: PU#1#1#Edgeworth#%
+  Cara: CharsCheck#0#-1#-1#%
+> Cara CC#0#0#CARA#%
+  Anna: PU#2#1#Franziska#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Ben: PU#2#1#Franziska#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Cara: PU#2#1#Franziska#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: PV#2#CID#0#%
+
+# Talking out of character.
+> Ben CT##nameless#%
+> Ben CT#Anna#taken name#%
+  Anna: PU#1#0#Anna#%
+  Anna: CT#Anna#taken name#0#%
+  Ben: PU#1#0#Anna#%
+  Ben: CT#Anna#taken name#0#%
+  Cara: PU#1#0#Anna#%
+  Cara: CT#Anna#taken name#0#%
+> Ben CT#Ben#Hello everybody#%
+  Anna: PU#1#0#Ben#%
+  Anna: CT#Ben#Hello everybody#0#%
+  Ben: PU#1#0#Ben#%
+  Ben: CT#Ben#Hello everybody#0#%
+  Cara: PU#1#0#Ben#%
+  Cara: CT#Ben#Hello everybody#0#%
+> Ben CT#Ben#/nosuchcommand#%
+  Ben: CT#An Unnamed Server#Invalid command.#1#%
+> Ben CT#Ben#/g To the whole server#%
+  Anna: CT#[G][Basement]Ben#To the whole server#%
+  Ben: CT#[G][Basement]Ben#To the whole server#%
+  Cara: CT#[G][Basement]Ben#To the whole server#%
+> Ben CT#Ben#/need a judge#%
+  Anna: CT#An Unnamed Server#=== Advert ===\n[Basement] needs a judge.#%
+  Ben: CT#An Unnamed Server#=== Advert ===\n[Basement] needs a judge.#%
+  Cara: CT#An Unnamed Server#=== Advert ===\n[Basement] needs a judge.#%
+> Ben CT#Ben#/pm 0 A secret#%
+  Anna: CT#An Unnamed Server#Message from Ben (1): A secret#1#%
+  Ben: CT#An Unnamed Server#PM sent to 0. Message: A secret#1#%
+> Ben CT#Ben#/pm 99 Nobody#%
+  Ben: CT#An Unnamed Server#No client with ID 99 found.#1#%
+> Ben CT#Ben#/about#%
+  Ben: CT#The akashi dev team#Thank you for using akashi! Made with love by scatterflower, with help from in1tiate, Salanto, and mangosarentliterature. akashi kumquat (2.0). For documentation and reporting issues, see the source: https://github.com/AttorneyOnline/akashi#%
+> Ben CT#Ben#/motd#%
+  Ben: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+> Ben CT#Ben#/mods#%
+  Ben: CT#An Unnamed Server#---\nTotal online: \n0#1#%
+> Ben CT#Ben#/help area#%
+  Ben: CT#An Unnamed Server#==Help==\n/area <id>\nMoves you to the area with the given ID.\n  id: a whole number, 0 or more#1#%
+> Ben CT#Ben#/roll x#%
+  Ben: CT#An Unnamed Server#Invalid dice notation.#1#%
+> Cara CT#Cara#/toggleglobal#%
+  Anna: PU#2#0#Cara#%
+  Ben: PU#2#0#Cara#%
+  Cara: PU#2#0#Cara#%
+  Cara: CT#An Unnamed Server#Global chat set to hidden#1#%
+> Ben CT#Ben#/g Cara does not get this#%
+  Anna: CT#[G][Basement]Ben#Cara does not get this#%
+  Ben: CT#[G][Basement]Ben#Cara does not get this#%
+> Cara CT#Cara#/toggleglobal#%
+  Cara: CT#An Unnamed Server#Global chat set to shown#1#%
+> Cara CT#Cara#/mutepm#%
+  Cara: CT#An Unnamed Server#PM's are now muted#1#%
+> Ben CT#Ben#/pm 2 Not now#%
+  Ben: CT#An Unnamed Server#That user is not receiving PMs.#1#%
+> Cara CT#Cara#/mutepm#%
+  Cara: CT#An Unnamed Server#PM's are now unmuted#1#%
+> Cara CT#Cara#/toggleadverts#%
+  Cara: CT#An Unnamed Server#Advertisements turned off#1#%
+> Ben CT#Ben#/need a detective#%
+  Anna: CT#An Unnamed Server#=== Advert ===\n[Basement] needs a detective.#%
+  Ben: CT#An Unnamed Server#=== Advert ===\n[Basement] needs a detective.#%
+> Cara CT#Cara#/toggleadverts#%
+  Cara: CT#An Unnamed Server#Advertisements turned on#1#%
+> Cara CT#Cara#/afk#%
+  Anna: PU#2#2# [AFK]#%
+  Ben: PU#2#2# [AFK]#%
+  Cara: PU#2#2# [AFK]#%
+  Cara: CT#An Unnamed Server#You are now AFK.#1#%
+> Cara CT#Cara#/afk#%
+  Anna: PU#2#2##%
+  Anna: PU#2#2# [AFK]#%
+  Ben: PU#2#2##%
+  Ben: PU#2#2# [AFK]#%
+  Cara: CT#An Unnamed Server#You are no longer AFK.#1#%
+  Cara: PU#2#2##%
+  Cara: PU#2#2# [AFK]#%
+  Cara: CT#An Unnamed Server#You are now AFK.#1#%
+
+# Logging in, with a wrong password first.
+> Anna CT#Anna#/login#%
+  Anna: PU#0#0#Anna#%
+  Anna: CT#An Unnamed Server#Entering login prompt.\nPlease enter the server modpass.#1#%
+  Ben: PU#0#0#Anna#%
+  Cara: PU#0#0#Anna#%
+> Anna CT#Anna#wrong#%
+  Anna: AUTH#0#%
+  Anna: CT#An Unnamed Server#Incorrect password.#1#%
+  Anna: CT#An Unnamed Server#Exiting login prompt.#1#%
+> Anna CT#Anna#/login#%
+  Anna: CT#An Unnamed Server#Entering login prompt.\nPlease enter the server modpass.#1#%
+> Anna CT#Anna#changeme#%
+  Anna: AUTH#1#%
+  Anna: CT#An Unnamed Server#Exiting login prompt.#1#%
+> Anna CT#Anna#/mods#%
+  Anna: CT#An Unnamed Server#---\nOOC name: Anna\nID: 0\nArea: 0\nCharacter: Phoenix\n---\nTotal online: \n1#1#%
+> Ben CT#Ben#/a 0 Not allowed#%
+  Ben: CT#An Unnamed Server#You are not CM in that area.#1#%
+> Ben CT#Ben#/kick 1 Not allowed#%
+  Ben: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+> Ben CT#Ben#/mute 0#%
+  Ben: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+
+# Talking in character.
+> Anna MS#chat#-#Phoenix#normal#Hello from Phoenix#def#1#0#1#0#0#0#0#0#0##-1#0#0#%
+  Anna: LE#%
+  Anna: MS#1#-#Phoenix#normal#Hello from Phoenix#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: MS#1#-#Phoenix#normal#Hello from Phoenix#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Cara: MS#1#-#Phoenix#normal#Hello from Phoenix#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Anna MS#chat#-#Phoenix#normal#Hello from Phoenix#def#1#0#1#0#0#0#0#0#0##-1#0#0#%
+> Ben MS#chat#-#Edgeworth#normal#My name is another#pro#1#0#2#0#0#0#0#0#0#Miles#-1#0#0#%
+  Anna: PU#1#2#Miles#%
+  Anna: MS#1#-#Edgeworth#normal#My name is another#pro#1#0#2#0#0#0#0#0#0#Miles#-1#0#0#0#0#0#0#%
+  Ben: PU#1#2#Miles#%
+  Ben: LE#%
+  Ben: MS#1#-#Edgeworth#normal#My name is another#pro#1#0#2#0#0#0#0#0#0#Miles#-1#0#0#0#0#0#0#%
+  Cara: PU#1#2#Miles#%
+  Cara: MS#1#-#Edgeworth#normal#My name is another#pro#1#0#2#0#0#0#0#0#0#Miles#-1#0#0#0#0#0#0#%
+> Cara MS#chat#-#Franziska#normal#The wrong side#nowhere#1#0#0#0#0#0#0#0#0##-1#0#0#%
+  Anna: PU#2#2##%
+  Anna: MS#1#-#Franziska#normal#The wrong side#nowhere#1#0#0#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: PU#2#2##%
+  Ben: MS#1#-#Franziska#normal#The wrong side#nowhere#1#0#0#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Cara: CT#An Unnamed Server#You are no longer AFK.#1#%
+  Cara: PU#2#2##%
+  Cara: LE#%
+  Cara: MS#1#-#Franziska#normal#The wrong side#nowhere#1#0#0#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Cara MS#chat#-#Edgeworth#normal#Not my character#def#1#0#2#0#0#0#0#0#0##-1#0#0#%
+> Ben MS#chat#-#Edgeworth#normal##def#1#0#2#0#0#0#0#0#0##-1#0#0#%
+  Anna: PU#1#2##%
+  Anna: MS#1#-#Edgeworth#normal##def#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: PU#1#2##%
+  Ben: LE#%
+  Ben: MS#1#-#Edgeworth#normal##def#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Cara: PU#1#2##%
+  Cara: MS#1#-#Edgeworth#normal##def#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+
+# A pair.
+> Anna MS#chat#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##2#0#0#%
+  Anna: MS#1#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: MS#1#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Cara: MS#1#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Ben MS#chat#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#0#0#%
+  Anna: MS#1#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#Phoenix#normal#0#0#0#0#%
+  Ben: MS#1#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#Phoenix#normal#0#0#0#0#%
+  Cara: MS#1#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#Phoenix#normal#0#0#0#0#%
+> Ben CT#Ben#/pos wit#%
+  Ben: LE#%
+  Ben: CT#An Unnamed Server#Position changed to wit.#1#%
+  Ben: SP#wit#%
+> Ben CT#Ben#/pos#%
+  Ben: CT#An Unnamed Server#The position is missing.\nThe expected syntax for this command is:\n/pos <position>#1#%
+> Ben CT#Ben#/pos nonsense#%
+  Ben: LE#%
+  Ben: CT#An Unnamed Server#Position changed to nonsense.#1#%
+  Ben: SP#nonsense#%
+> Ben MS#chat#-#Edgeworth#normal#Somewhere else now#wit#1#0#2#0#0#0#0#0#0##1#0#0#%
+  Anna: MS#1#-#Edgeworth#normal#Somewhere else now#wit#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: LE#%
+  Ben: MS#1#-#Edgeworth#normal#Somewhere else now#wit#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Cara: MS#1#-#Edgeworth#normal#Somewhere else now#wit#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+
+# Who may do what in an area.
+> Ben CT#Ben#/cm#%
+  Ben: CT#An Unnamed Server#This area does not offer CM. Ask a moderator, or check /why cm.#1#%
+> Ben CT#Ben#/area_lock#%
+  Ben: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+> Anna CT#Anna#/cm#%
+  Anna: CT#An Unnamed Server#Anna is now CM in this area.#1#%
+  Anna: ARUP#2#[0] Phoenix#FREE#%
+  Ben: CT#An Unnamed Server#Anna is now CM in this area.#1#%
+  Ben: ARUP#2#[0] Phoenix#FREE#%
+  Cara: CT#An Unnamed Server#Anna is now CM in this area.#1#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+> Anna CT#Anna#/cm 1#%
+  Anna: CT#An Unnamed Server#Ben is now CM in this area.#1#%
+  Anna: ARUP#2#[0] Phoenix, [1] Edgeworth#FREE#%
+  Ben: CT#An Unnamed Server#Ben is now CM in this area.#1#%
+  Ben: ARUP#2#[0] Phoenix, [1] Edgeworth#FREE#%
+  Cara: CT#An Unnamed Server#Ben is now CM in this area.#1#%
+  Cara: ARUP#2#[0] Phoenix, [1] Edgeworth#FREE#%
+> Anna CT#Anna#/status casing#%
+  Anna: CT#An Unnamed Server#Phoenix changed status to CASING#1#%
+  Anna: ARUP#1#CASING#IDLE#%
+  Ben: CT#An Unnamed Server#Phoenix changed status to CASING#1#%
+  Ben: ARUP#1#CASING#IDLE#%
+  Cara: CT#An Unnamed Server#Phoenix changed status to CASING#1#%
+  Cara: ARUP#1#CASING#IDLE#%
+> Anna CT#Anna#/status nonsense#%
+  Anna: CT#An Unnamed Server#That does not look like a valid status. Valid statuses are idle, rp, casing, lfp, looking-for-players, recess, gaming#1#%
+> Anna CT#Anna#/doc https://example.com#%
+  Anna: CT#An Unnamed Server#Anna changed the document.#1#%
+  Ben: CT#An Unnamed Server#Anna changed the document.#1#%
+  Cara: CT#An Unnamed Server#Anna changed the document.#1#%
+> Anna CT#Anna#/doc#%
+  Anna: CT#An Unnamed Server#Document: https://example.com#1#%
+> Anna CT#Anna#/area_lock#%
+  Anna: CT#An Unnamed Server#This area is now locked.#1#%
+  Anna: ARUP#3#LOCKED#FREE#%
+  Ben: CT#An Unnamed Server#This area is now locked.#1#%
+  Ben: ARUP#3#LOCKED#FREE#%
+  Cara: CT#An Unnamed Server#This area is now locked.#1#%
+  Cara: ARUP#3#LOCKED#FREE#%
+> Cara MC#Courtroom 1#0#%
+  Anna: PU#2#3#1#%
+  Anna: CharsCheck#0#-1#-1#%
+  Anna: ARUP#0#2#1#%
+  Ben: PU#2#3#1#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: ARUP#0#2#1#%
+  Cara: PU#2#3#1#%
+  Cara: CharsCheck#-1#0#0#%
+  Cara: CT#An Unnamed Server#You moved to area Courtroom 1#1#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#gs4##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: ARUP#0#2#1#%
+> Cara CT#Cara#/area 0#%
+  Anna: PU#2#3#0#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: LE#%
+  Anna: ARUP#0#3#0#%
+  Ben: PU#2#3#0#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: LE#%
+  Ben: ARUP#0#3#0#%
+  Cara: PU#2#3#0#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: CT#An Unnamed Server#You moved to area Basement#1#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#gs4##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: ARUP#0#3#0#%
+> Ben CT#Ben#/invite 2#%
+  Ben: CT#An Unnamed Server#That ID is already on the invite list.#1#%
+> Cara CT#Cara#/area 0#%
+  Cara: CT#An Unnamed Server#You are already in area Basement#1#%
+> Ben CT#Ben#/uninvite 2#%
+  Ben: CT#An Unnamed Server#You uninvited ID 2#1#%
+  Cara: CT#An Unnamed Server#You were uninvited from Basement#1#%
+> Cara CT#Cara#/area 1#%
+  Anna: PU#2#3#1#%
+  Anna: CharsCheck#0#-1#-1#%
+  Anna: ARUP#0#2#1#%
+  Ben: PU#2#3#1#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: ARUP#0#2#1#%
+  Cara: PU#2#3#1#%
+  Cara: CharsCheck#-1#0#0#%
+  Cara: CT#An Unnamed Server#You moved to area Courtroom 1#1#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#gs4##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: ARUP#0#2#1#%
+> Cara CT#Cara#/area 0#%
+  Cara: CT#An Unnamed Server#Area Basement is locked.#1#%
+> Ben CT#Ben#/area_spectate#%
+  Anna: CT#An Unnamed Server#This area is now spectatable.#1#%
+  Anna: ARUP#3#SPECTATABLE#FREE#%
+  Ben: CT#An Unnamed Server#This area is now spectatable.#1#%
+  Ben: ARUP#3#SPECTATABLE#FREE#%
+  Cara: ARUP#3#SPECTATABLE#FREE#%
+> Cara MS#chat#-#Franziska#normal#Only looking on#def#1#0#0#0#0#0#0#0#0##-1#0#0#%
+  Cara: CT#An Unnamed Server#The gallery is silent.#1#%
+> Ben CT#Ben#/area_unlock#%
+  Anna: CT#An Unnamed Server#This area is now unlocked.#1#%
+  Anna: ARUP#3#FREE#FREE#%
+  Ben: CT#An Unnamed Server#This area is now unlocked.#1#%
+  Ben: ARUP#3#FREE#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+> Ben CT#Ben#/uncm 0#%
+  Ben: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+> Ben CT#Ben#/uncm#%
+  Anna: ARUP#2#[0] Phoenix#FREE#%
+  Ben: CT#An Unnamed Server#You are no longer CM in this area.#1#%
+  Ben: ARUP#2#[0] Phoenix#FREE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+> Anna CT#Anna#/getarea#%
+  Anna: CT#An Unnamed Server#=== Basement ===\n[2 users][CASING]\n[CM] [0] Phoenix (<ipid>, AO2 2.10.0): Anna\n[1] Edgeworth (<ipid>, AO2 2.10.0): Ben#1#%
+> Anna CT#Anna#/getareas#%
+  Anna: CT#An Unnamed Server#\n== Currently Online: 3 ==\n=== Basement ===\n[2 users][CASING]\n[CM] [0] Phoenix (<ipid>, AO2 2.10.0): Anna\n[1] Edgeworth (<ipid>, AO2 2.10.0): Ben\n=== Courtroom 1 ===\n[1 users][IDLE]\n[2] Franziska (<ipid>, AO2 2.10.0): Cara#1#%
+> Anna CT#Anna#/areamessage Mind the step#%
+  Anna: CT#An Unnamed Server#Updated this area's message.#1#%
+> Anna CT#Anna#/togglemessage#%
+  Anna: CT#An Unnamed Server#Sending message on area join is now enabled.#1#%
+> Anna CT#Anna#/togglemessage#%
+  Anna: CT#An Unnamed Server#Sending message on area join is now disabled.#1#%
+> Anna CT#Anna#/clearmessage#%
+  Anna: CT#An Unnamed Server#Cleared this area's message.#1#%
+
+# Evidence.
+> Anna CT#Anna#/cm#%
+  Anna: CT#An Unnamed Server#You are already a CM in this area.#1#%
+> Anna CT#Anna#/evidence_mod ffa#%
+  Anna: LE#%
+  Anna: CT#An Unnamed Server#Changed evidence mod.#1#%
+  Ben: LE#%
+> Anna PE#Knife#A sharp one#knife.png#%
+  Anna: LE#Knife&A sharp one&knife.png#%
+  Ben: LE#Knife&A sharp one&knife.png#%
+> Anna PE#Paper#Torn#paper.png#%
+  Anna: LE#Knife&A sharp one&knife.png#Paper&Torn&paper.png#%
+  Ben: LE#Knife&A sharp one&knife.png#Paper&Torn&paper.png#%
+> Ben EE#0#Blunt knife#Still a knife#knife.png#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Paper&Torn&paper.png#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Paper&Torn&paper.png#%
+> Ben EE#9#None#None#none.png#%
+  Ben: CT#An Unnamed Server#There is no such evidence.#1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Paper&Torn&paper.png#%
+> Ben MS#chat#-#Edgeworth#normal#Look at this#pro#1#0#2#0#0#1#0#0#0##-1#0#0#%
+  Anna: MS#1#-#Edgeworth#normal#Look at this#pro#1#0#2#0#0#1#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Paper&Torn&paper.png#%
+  Ben: MS#1#-#Edgeworth#normal#Look at this#pro#1#0#2#0#0#1#0#0#0##-1#0#0#0#0#0#0#%
+> Anna CT#Anna#/evidence_swap 0 1#%
+  Anna: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+  Anna: CT#An Unnamed Server#The evidence 0 and 1 have been swapped.#1#%
+  Ben: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+> Anna CT#Anna#/evidence_mod hidden_cm#%
+  Anna: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+  Anna: CT#An Unnamed Server#Changed evidence mod.#1#%
+  Ben: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+> Anna PE#Secret#<owner=def>Only the defence#s.png#%
+  Anna: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+> Ben PE#Not allowed#No#n.png#%
+  Ben: CT#An Unnamed Server#You are not allowed to modify the evidence here.#1#%
+> Ben DE#0#%
+  Ben: CT#An Unnamed Server#You are not allowed to modify the evidence here.#1#%
+  Ben: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+> Ben CT#Ben#/pos def#%
+  Ben: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: CT#An Unnamed Server#Position changed to def.#1#%
+  Ben: SP#def#%
+> Ben CT#Ben#/pos pro#%
+  Ben: LE#Paper&Torn&paper.png#Blunt knife&Still a knife&knife.png#%
+  Ben: CT#An Unnamed Server#Position changed to pro.#1#%
+  Ben: SP#pro#%
+> Anna DE#0#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#%
+> Anna CT#Anna#/evidence_mod ffa#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Anna: CT#An Unnamed Server#Changed evidence mod.#1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+
+# Judging.
+> Ben CT#Ben#/pos jud#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: CT#An Unnamed Server#Position changed to jud.#1#%
+  Ben: SP#jud#%
+> Ben HP#1#5#%
+  Anna: HP#1#5#%
+  Anna: HP#2#10#%
+  Ben: HP#1#5#%
+  Ben: HP#2#10#%
+> Ben HP#2#0#%
+  Anna: HP#1#5#%
+  Anna: HP#2#0#%
+  Ben: HP#1#5#%
+  Ben: HP#2#0#%
+> Ben HP#3#1#%
+  Ben: CT#An Unnamed Server#There is no such penalty bar.#1#%
+> Ben RT#testimony1#%
+  Anna: RT#testimony1#%
+  Ben: RT#testimony1#%
+> Ben RT#judgeruling#1#%
+> Anna CT#Anna#/judgelog#%
+  Anna: CT#An Unnamed Server#[<time>]: [1] Edgeworth (<ipid>) updated the penalties\n[<time>]: [1] Edgeworth (<ipid>) updated the penalties\n[<time>]: [1] Edgeworth (<ipid>) WT/CE#1#%
+> Anna CT#Anna#/toggle_wtce#%
+  Anna: CT#An Unnamed Server#Using testimony animations is now disabled.#1#%
+> Ben RT#testimony2#%
+> Anna CT#Anna#/toggle_wtce#%
+  Anna: CT#An Unnamed Server#Using testimony animations is now enabled.#1#%
+> Anna CT#Anna#/block_wtce 1#%
+  Anna: CT#An Unnamed Server#Revoked player's access to judge controls.#1#%
+  Ben: CT#An Unnamed Server#A moderator revoked your judge controls access. Shameful.#1#%
+> Ben RT#testimony1#%
+  Ben: CT#An Unnamed Server#You are blocked from using the judge controls.#1#%
+> Anna CT#Anna#/unblock_wtce 1#%
+  Anna: CT#An Unnamed Server#Restored player's access to judge controls.#1#%
+  Ben: CT#An Unnamed Server#A moderator restored your judge controls access. Be safe!#1#%
+
+# Music and background.
+> Ben MC#[AA] Trial.opus#2#%
+  Anna: MC#[AA] Trial.opus#2##1#0#0#%
+  Ben: MC#[AA] Trial.opus#2##1#0#0#%
+> Ben MC#Not a song.opus#2#%
+> Ben MC#[AJ] Trial.opus#2#Miles#0#%
+  Anna: MC#[AJ] Trial.opus#2##1#0#0#%
+  Ben: MC#[AJ] Trial.opus#2##1#0#0#%
+> Ben CT#Ben#/play https://example.com/song.opus#%
+  Ben: CT#An Unnamed Server#Free music play is disabled in this area.#1#%
+> Ben CT#Ben#/play own.opus#%
+  Ben: CT#An Unnamed Server#Free music play is disabled in this area.#1#%
+> Ben CT#Ben#/currentmusic#%
+  Ben: CT#An Unnamed Server#The current song is [AJ] Trial.opus played by Edgeworth#1#%
+> Anna CT#Anna#/play own.opus#%
+  Anna: MC#own.opus#1##1#0#%
+  Ben: MC#own.opus#1##1#0#%
+> Anna CT#Anna#/play_ambience rain.opus#%
+  Anna: MC#rain.opus#-1##1#1#%
+  Ben: MC#rain.opus#-1##1#1#%
+> Anna CT#Anna#/block_dj 1#%
+  Anna: CT#An Unnamed Server#DJ blocked player.#1#%
+  Ben: CT#An Unnamed Server#You were blocked from changing the music by a moderator. Shameful.#1#%
+> Ben MC#[AA] Trial.opus#2#%
+  Ben: CT#An Unnamed Server#You are blocked from changing the music.#1#%
+> Anna CT#Anna#/unblock_dj 1#%
+  Anna: CT#An Unnamed Server#DJ permissions restored to player.#1#%
+  Ben: CT#An Unnamed Server#A moderator restored your music permissions. Be safe!#1#%
+> Anna CT#Anna#/background birthday#%
+  Anna: BN#birthday##%
+  Anna: CT#An Unnamed Server#Phoenix changed the background to birthday#1#%
+  Anna: MC#~stop.mp3#-1##1#1#%
+  Ben: BN#birthday##%
+  Ben: CT#An Unnamed Server#Phoenix changed the background to birthday#1#%
+  Ben: MC#~stop.mp3#-1##1#1#%
+> Anna CT#Anna#/background nowhere#%
+  Anna: CT#An Unnamed Server#Invalid background name.#1#%
+> Anna CT#Anna#/lock_background#%
+  Anna: CT#An Unnamed Server#Phoenix locked the background.#1#%
+  Ben: CT#An Unnamed Server#Phoenix locked the background.#1#%
+> Ben CT#Ben#/background gs4#%
+  Ben: CT#An Unnamed Server#This area's background is locked.#1#%
+> Anna CT#Anna#/unlock_background#%
+  Anna: CT#An Unnamed Server#Phoenix unlocked the background.#1#%
+  Ben: CT#An Unnamed Server#Phoenix unlocked the background.#1#%
+> Anna CT#Anna#/side wit#%
+  Anna: BN#birthday#wit#%
+  Anna: CT#An Unnamed Server#Phoenix locked the background side to wit#1#%
+  Ben: BN#birthday#wit#%
+  Ben: CT#An Unnamed Server#Phoenix locked the background side to wit#1#%
+> Anna CT#Anna#/side#%
+  Anna: BN#birthday##%
+  Anna: CT#An Unnamed Server#Phoenix unlocked the background side#1#%
+  Ben: BN#birthday##%
+  Ben: CT#An Unnamed Server#Phoenix unlocked the background side#1#%
+> Anna CT#Anna#/addmusiccategory Ours#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#==Ours==#%
+  Anna: CT#An Unnamed Server#Category added successfully.#1#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#==Ours==#%
+> Anna CT#Anna#/addmusic ours.opus#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#==Ours==#ours.opus#%
+  Anna: CT#An Unnamed Server#Song added successfully.#1#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#==Ours==#ours.opus#%
+> Anna CT#Anna#/removecustommusic ours.opus#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#==Ours==#%
+  Anna: CT#An Unnamed Server#The removal of the entry has succeeded.#1#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#==Ours==#%
+> Anna CT#Anna#/clearcustommusic#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: CT#An Unnamed Server#Custom songs have been cleared.#1#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+> Anna CT#Anna#/subtheme night#%
+  Anna: ST#night#1#%
+  Anna: CT#An Unnamed Server#Subtheme was set to night#1#%
+  Ben: ST#night#1#%
+  Ben: CT#An Unnamed Server#Subtheme was set to night#1#%
+
+# Testimony.
+> Anna CT#Anna#/testify#%
+  Anna: CT#An Unnamed Server#Started testimony recording. The next IC message will be a title. Use /pause to stop recording.#1#%
+> Anna MS#chat#-#Phoenix#normal#The title#wit#1#0#1#0#0#0#0#0#0##-1#0#0#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Anna: RT#testimony1#0#%
+  Anna: MS#1#-#Phoenix#normal#~~-- The title --#wit#1#0#1#0#0#0#0#0#3##-1#0#0#0#0#0#0#%
+  Ben: RT#testimony1#0#%
+  Ben: MS#1#-#Phoenix#normal#~~-- The title --#wit#1#0#1#0#0#0#0#0#3##-1#0#0#0#0#0#0#%
+> Anna MS#chat#-#Phoenix#normal#First statement#wit#1#0#1#0#0#0#0#0#0##-1#0#0#%
+  Anna: MS#1#-#Phoenix#normal#First statement#wit#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: MS#1#-#Phoenix#normal#First statement#wit#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Anna MS#chat#-#Phoenix#normal#Second statement#wit#1#0#1#0#0#0#0#0#0##-1#0#0#%
+  Anna: MS#1#-#Phoenix#normal#Second statement#wit#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: MS#1#-#Phoenix#normal#Second statement#wit#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Anna CT#Anna#/examine#%
+  Anna: RT#testimony2#0#%
+  Anna: MS#1#-#Phoenix#normal#~~-- The title --#wit#1#0#-1#0#0#0#0#0#3#Phoenix#-1#0#0#0#0#0#0#%
+  Ben: RT#testimony2#0#%
+  Ben: MS#1#-#Phoenix#normal#~~-- The title --#wit#1#0#-1#0#0#0#0#0#3#Phoenix#-1#0#0#0#0#0#0#%
+> Anna CT#Anna#/testimony#%
+  Anna: CT#An Unnamed Server#[1]First statement\n[2]Second statement\n#1#%
+> Ben MS#chat#-#Edgeworth#normal#&gt;#pro#1#0#2#0#0#0#0#0#0##-1#0#0#%
+  Anna: MS#1#-#Edgeworth#normal#<and>gt;#pro#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: MS#1#-#Edgeworth#normal#<and>gt;#pro#1#0#2#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Ben MS#chat#-#Edgeworth#normal#>#pro#1#0#2#0#0#0#0#0#0##-1#0#0#%
+  Anna: CT#An Unnamed Server#Ben moved to the next statement.#1#%
+  Anna: MS#1#-#Phoenix#normal#First statement#wit#1#0#-1#0#0#0#0#0#1#Phoenix#-1#0#0#0#0#0#0#%
+  Ben: CT#An Unnamed Server#Ben moved to the next statement.#1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: MS#1#-#Phoenix#normal#First statement#wit#1#0#-1#0#0#0#0#0#1#Phoenix#-1#0#0#0#0#0#0#%
+> Ben MS#chat#-#Edgeworth#normal#>2#pro#1#0#2#0#0#0#0#0#0##-1#0#0#%
+  Anna: CT#An Unnamed Server#Ben jumped to statement number 2.#1#%
+  Anna: MS#1#-#Phoenix#normal#Second statement#wit#1#0#-1#0#0#0#0#0#1#Phoenix#-1#0#0#0#0#0#0#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: CT#An Unnamed Server#Ben jumped to statement number 2.#1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: MS#1#-#Phoenix#normal#Second statement#wit#1#0#-1#0#0#0#0#0#1#Phoenix#-1#0#0#0#0#0#0#%
+> Anna CT#Anna#/update#%
+  Anna: CT#An Unnamed Server#The next IC-Message will replace the currently selected testimony line.#1#%
+> Anna MS#chat#-#Phoenix#normal#A better second#wit#1#0#1#0#0#0#0#0#0##-1#0#0#%
+  Anna: CT#An Unnamed Server#Updated current statement.#1#%
+  Anna: MS#1#-#Phoenix#normal#A better second#wit#1#0#1#0#0#0#0#0#1##-1#0#0#0#0#0#0#%
+  Ben: MS#1#-#Phoenix#normal#A better second#wit#1#0#1#0#0#0#0#0#1##-1#0#0#0#0#0#0#%
+> Anna CT#Anna#/add#%
+  Anna: CT#An Unnamed Server#The next IC-Message will be inserted into the testimony.#1#%
+> Anna MS#chat#-#Phoenix#normal#A third one#wit#1#0#1#0#0#0#0#0#0##-1#0#0#%
+  Anna: MS#1#-#Phoenix#normal#A third one#wit#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: MS#1#-#Phoenix#normal#A third one#wit#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+> Anna CT#Anna#/delete#%
+  Anna: CT#An Unnamed Server#The statement with id 2 has been deleted from the testimony.#1#%
+> Anna CT#Anna#/pause#%
+  Anna: RT#testimony1#1#%
+  Anna: CT#An Unnamed Server#Testimony has been stopped. Use /examine to begin cross-examination.#1#%
+  Ben: RT#testimony1#1#%
+> Anna CT#Anna#/testimony#%
+  Anna: CT#An Unnamed Server#[1]First statement\n[2]A third one\n#1#%
+
+# Punishments.
+> Anna CT#Anna#/gimp 2#%
+  Anna: CT#An Unnamed Server#Gimped player.#1#%
+  Cara: CT#An Unnamed Server#You have been gimped! Shameful.#1#%
+> Anna CT#Anna#/ungimp 2#%
+  Anna: CT#An Unnamed Server#Ungimped player.#1#%
+  Cara: CT#An Unnamed Server#A moderator has ungimped you! Be safe!#1#%
+> Anna CT#Anna#/disemvowel 2#%
+  Anna: CT#An Unnamed Server#Disemvoweled player.#1#%
+  Cara: CT#An Unnamed Server#You have been disemvoweled! Shameful.#1#%
+> Cara MS#chat#-#Franziska#normal#Can you read this?#def#1#0#0#0#0#0#0#0#0##-1#0#0#%
+  Cara: CT#An Unnamed Server#The gallery is silent.#1#%
+> Anna CT#Anna#/undisemvowel 2#%
+  Anna: CT#An Unnamed Server#Undisemvoweled player.#1#%
+  Cara: CT#An Unnamed Server#A moderator has undisemvoweled you! Be safe!#1#%
+> Anna CT#Anna#/medieval 2#%
+  Anna: CT#An Unnamed Server#It is done, sire.#1#%
+  Cara: CT#An Unnamed Server#Forsooth! Thine speech will henceforth be Ye Olde!#1#%
+> Anna CT#Anna#/unmedieval 2#%
+  Anna: CT#An Unnamed Server#Un-medieval'd player.#1#%
+  Cara: CT#An Unnamed Server#Hark! Thine speech hast been returneth to normal.#1#%
+> Anna CT#Anna#/mute 2#%
+  Anna: CT#An Unnamed Server#Muted player.#1#%
+  Cara: CT#An Unnamed Server#You were muted by a moderator. Shameful.#1#%
+> Cara MS#chat#-#Franziska#normal#Can you read this?#def#1#0#0#0#0#0#0#0#0##-1#0#0#%
+  Cara: CT#An Unnamed Server#You cannot speak while muted.#1#%
+> Anna CT#Anna#/unmute 2#%
+  Anna: CT#An Unnamed Server#Unmuted player.#1#%
+  Cara: CT#An Unnamed Server#You were unmuted by a moderator. Be safe!#1#%
+> Anna CT#Anna#/ooc_mute 2#%
+  Anna: CT#An Unnamed Server#OOC muted player.#1#%
+  Cara: CT#An Unnamed Server#You were OOC muted by a moderator. Shameful.#1#%
+> Cara CT#Cara#Can you read this?#%
+  Cara: CT#An Unnamed Server#You are OOC muted, and cannot speak.#1#%
+> Anna CT#Anna#/ooc_unmute 2#%
+  Anna: CT#An Unnamed Server#OOC unmuted player.#1#%
+  Cara: CT#An Unnamed Server#You were OOC unmuted by a moderator. Be safe!#1#%
+> Anna CT#Anna#/charcurse 2 Edgeworth#%
+  Anna: CT#An Unnamed Server#Charcursed player.#1#%
+  Cara: CharsCheck#-1#-1#0#%
+  Cara: DONE#%
+  Cara: CT#An Unnamed Server#You have been charcursed!#1#%
+> Anna CT#Anna#/uncharcurse 2#%
+  Anna: CT#An Unnamed Server#Uncharcursed player.#1#%
+  Cara: CharsCheck#-1#0#0#%
+  Cara: CT#An Unnamed Server#You were uncharcursed.#1#%
+> Anna CT#Anna#/force_charselect 2#%
+  Anna: PU#2#1##%
+  Anna: CT#An Unnamed Server#Client has been forced into character select!#1#%
+  Ben: PU#2#1##%
+  Cara: PU#2#1##%
+  Cara: CharsCheck#0#0#0#%
+  Cara: DONE#%
+> Cara CC#0#0#CARA#%
+  Anna: PU#2#1#Franziska#%
+  Ben: PU#2#1#Franziska#%
+  Cara: PU#2#1#Franziska#%
+  Cara: LE#%
+  Cara: CharsCheck#-1#0#0#%
+  Cara: PV#2#CID#0#%
+> Anna CT#Anna#/forcepos hlp 2#%
+  Anna: CT#An Unnamed Server#Forced 1 into pos hlp.#1#%
+  Cara: CT#An Unnamed Server#Position forcibly changed by CM.#1#%
+  Cara: LE#%
+  Cara: CT#An Unnamed Server#Position changed to hlp.#1#%
+  Cara: SP#hlp#%
+> Anna CT#Anna#/mute 99#%
+  Anna: CT#An Unnamed Server#No client with ID 99 found.#1#%
+
+# Between areas.
+> Cara CT#Cara#/area 1#%
+  Cara: CT#An Unnamed Server#You are already in area Courtroom 1#1#%
+> Cara CT#Cara#/area 1#%
+  Cara: CT#An Unnamed Server#You are already in area Courtroom 1#1#%
+> Cara CT#Cara#/area 99#%
+  Cara: CT#An Unnamed Server#That does not look like a valid area ID.#1#%
+> Cara MS#chat#-#Franziska#normal#The rule of this area is against it#def#1#0#0#0#0#0#0#0#0##-1#0#0#%
+  Cara: CT#An Unnamed Server#The gallery is silent.#1#%
+> Cara MC#Basement#0#%
+  Anna: PU#2#3#0#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Anna: ARUP#0#3#0#%
+  Ben: PU#2#3#0#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: ARUP#0#3#0#%
+  Cara: PU#2#3#0#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: CT#An Unnamed Server#You moved to area Basement#1#%
+  Cara: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Cara: HP#1#5#%
+  Cara: HP#2#0#%
+  Cara: BN#birthday##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC#~stop.mp3#-1#An Unnamed Server#1#1#%
+  Cara: MC#own.opus#-1#An Unnamed Server#1#%
+  Cara: ARUP#0#3#0#%
+> Anna CT#Anna#/area_kick 2#%
+  Anna: CT#An Unnamed Server#Client 2 could not be kicked to area [0] Basement: You are already in area Basement#1#%
+> Anna CT#Anna#/area_kick 1#%
+  Anna: CT#An Unnamed Server#Client 1 could not be kicked to area [0] Basement: You are already in area Basement#1#%
+> Ben CT#Ben#/area 0#%
+  Ben: CT#An Unnamed Server#You are already in area Basement#1#%
+> Ben CT#Ben#/getarea#%
+  Ben: CT#An Unnamed Server#=== Basement ===\n[3 users][CASING]\n[CM] [0] Phoenix\n[1] Edgeworth\n[2] Franziska#1#%
+> Ben MC#Courtroom 1#2#%
+  Anna: PU#1#3#1#%
+  Anna: CharsCheck#-1#-1#0#%
+  Anna: ARUP#0#2#1#%
+  Ben: PU#1#3#1#%
+  Ben: CharsCheck#0#0#-1#%
+  Ben: CT#An Unnamed Server#You moved to area Courtroom 1#1#%
+  Ben: LE#%
+  Ben: HP#1#10#%
+  Ben: HP#2#10#%
+  Ben: BN#gs4##%
+  Ben: TI#1#3#%
+  Ben: TI#2#3#%
+  Ben: TI#3#3#%
+  Ben: TI#4#3#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Ben: MC##-1#An Unnamed Server#1#1#%
+  Ben: MC##-1#An Unnamed Server#1#%
+  Ben: ARUP#0#2#1#%
+  Cara: PU#1#3#1#%
+  Cara: CharsCheck#-1#-1#0#%
+  Cara: ARUP#0#2#1#%
+> Anna CT#Anna#/lm Not here#%
+  Anna: CT#[Anna][M]#Not here#%
+  Cara: CT#[Anna][M]#Not here#%
+> Anna CT#Anna#/m To the moderators#%
+  Anna: CT#[M]Anna#To the moderators#%
+> Anna CT#Anna#/gm Officially#%
+  Anna: CT#[G][Basement][Anna][M]#Officially#%
+> Anna CT#Anna#/announce A new case#%
+  Anna: CT#An Unnamed Server#=== Announcement ===\r\nA new case\r\n=============#1#%
+  Ben: CT#An Unnamed Server#=== Announcement ===\r\nA new case\r\n=============#1#%
+  Cara: CT#An Unnamed Server#=== Announcement ===\r\nA new case\r\n=============#1#%
+> Anna CT#Anna#/notice Read this#%
+  Anna: CT#An Unnamed Server#A moderator sent this notice:\n\nRead this#1#%
+  Anna: BB#A moderator sent this notice:\n\nRead this#%
+  Cara: CT#An Unnamed Server#A moderator sent this notice:\n\nRead this#1#%
+  Cara: BB#A moderator sent this notice:\n\nRead this#%
+> Anna CT#Anna#/noticeg Everybody read this#%
+  Anna: CT#An Unnamed Server#A moderator sent this server-wide notice:\n\nEverybody read this#1#%
+  Anna: BB#A moderator sent this server-wide notice:\n\nEverybody read this#%
+  Ben: BB#A moderator sent this server-wide notice:\n\nEverybody read this#%
+  Cara: CT#An Unnamed Server#A moderator sent this server-wide notice:\n\nEverybody read this#1#%
+  Cara: BB#A moderator sent this server-wide notice:\n\nEverybody read this#%
+> Anna CT#Anna#/a 1 From next door#%
+  Anna: CT#An Unnamed Server#You are not CM in that area.#1#%
+> Anna CT#Anna#/s To my areas#%
+  Anna: CT#[CM]Anna#To my areas#%
+  Cara: CT#[CM]Anna#To my areas#%
+
+# Casing and note cards.
+> Ben SETCASE##1#0#0#0#0#0#%
+> Anna CASEA#Need a defence#1#0#0#0#0#%
+  Anna: CASEA#=== Case Announcement ===\r\nAnna needs defense attorney for Need a defence!#1#0#0#0#0#1#%
+  Ben: CASEA#=== Case Announcement ===\r\nAnna needs defense attorney for Need a defence!#1#0#0#0#0#1#%
+  Cara: CASEA#=== Case Announcement ===\r\nAnna needs defense attorney for Need a defence!#1#0#0#0#0#1#%
+> Ben CT#Ben#/area 0#%
+  Anna: PU#1#3#0#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Anna: ARUP#0#3#0#%
+  Ben: PU#1#3#0#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: CT#An Unnamed Server#You moved to area Basement#1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: HP#1#5#%
+  Ben: HP#2#0#%
+  Ben: BN#birthday##%
+  Ben: TI#1#3#%
+  Ben: TI#2#3#%
+  Ben: TI#3#3#%
+  Ben: TI#4#3#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Ben: MC#~stop.mp3#-1#An Unnamed Server#1#1#%
+  Ben: MC#own.opus#-1#An Unnamed Server#1#%
+  Ben: ARUP#0#3#0#%
+  Cara: PU#1#3#0#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Cara: ARUP#0#3#0#%
+> Anna CT#Anna#/notecard My guess#%
+  Anna: CT#An Unnamed Server#Phoenix wrote a note card.#1#%
+  Ben: CT#An Unnamed Server#Phoenix wrote a note card.#1#%
+  Cara: CT#An Unnamed Server#Phoenix wrote a note card.#1#%
+> Ben CT#Ben#/notecard Their guess#%
+  Anna: CT#An Unnamed Server#Edgeworth wrote a note card.#1#%
+  Ben: CT#An Unnamed Server#Edgeworth wrote a note card.#1#%
+  Cara: CT#An Unnamed Server#Edgeworth wrote a note card.#1#%
+> Anna CT#Anna#/notecard_reveal#%
+  Anna: CT#An Unnamed Server#Note cards have been revealed.\nEdgeworth: Their guess\nPhoenix: My guess\n#1#%
+  Ben: CT#An Unnamed Server#Note cards have been revealed.\nEdgeworth: Their guess\nPhoenix: My guess\n#1#%
+  Cara: CT#An Unnamed Server#Note cards have been revealed.\nEdgeworth: Their guess\nPhoenix: My guess\n#1#%
+> Anna CT#Anna#/notecard_clear#%
+  Anna: CT#An Unnamed Server#Phoenix erased their note card.#1#%
+  Ben: CT#An Unnamed Server#Phoenix erased their note card.#1#%
+  Cara: CT#An Unnamed Server#Phoenix erased their note card.#1#%
+> Anna CT#Anna#/mute 1#%
+  Anna: CT#An Unnamed Server#Muted player.#1#%
+  Ben: CT#An Unnamed Server#You were muted by a moderator. Shameful.#1#%
+> Anna CT#Anna#/unmute 1#%
+  Anna: CT#An Unnamed Server#Unmuted player.#1#%
+  Ben: CT#An Unnamed Server#You were unmuted by a moderator. Be safe!#1#%
+> Anna CT#Anna#/reload#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: CT#An Unnamed Server#Reloaded configurations#1#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+
+# Areas and floors.
+> Anna CT#Anna#/floors#%
+  Anna: CT#An Unnamed Server#== Floors ==\n[0] Default: Basement, Courtroom 1#1#%
+> Anna CT#Anna#/createarea Balcony#%
+  Anna: FA#Basement#Courtroom 1#Balcony#%
+  Anna: ARUP#0#3#0#0#%
+  Anna: ARUP#1#CASING#IDLE#IDLE#%
+  Anna: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Anna: ARUP#3#FREE#FREE#FREE#%
+  Anna: CT#An Unnamed Server#Created area [2] Balcony on this floor.#1#%
+  Ben: FA#Basement#Courtroom 1#Balcony#%
+  Ben: ARUP#0#3#0#0#%
+  Ben: ARUP#1#CASING#IDLE#IDLE#%
+  Ben: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Ben: ARUP#3#FREE#FREE#FREE#%
+  Cara: FA#Basement#Courtroom 1#Balcony#%
+  Cara: ARUP#0#3#0#0#%
+  Cara: ARUP#1#CASING#IDLE#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Cara: ARUP#3#FREE#FREE#FREE#%
+> Anna CT#Anna#/area 2#%
+  Anna: PU#0#3#2#%
+  Anna: CharsCheck#0#-1#0#%
+  Anna: CT#An Unnamed Server#You moved to area Balcony#1#%
+  Anna: LE#%
+  Anna: HP#1#10#%
+  Anna: HP#2#10#%
+  Anna: BN#gs4##%
+  Anna: TI#1#3#%
+  Anna: TI#2#3#%
+  Anna: TI#3#3#%
+  Anna: TI#4#3#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: MC##-1#An Unnamed Server#1#1#%
+  Anna: MC##-1#An Unnamed Server#1#%
+  Anna: ARUP#0#2#0#1#%
+  Ben: PU#0#3#2#%
+  Ben: CharsCheck#-1#0#-1#%
+  Ben: ARUP#0#2#0#1#%
+  Cara: PU#0#3#2#%
+  Cara: CharsCheck#-1#0#-1#%
+  Cara: ARUP#0#2#0#1#%
+> Anna CT#Anna#/renamearea Terrace#%
+  Anna: FA#Basement#Courtroom 1#Terrace#%
+  Anna: ARUP#0#2#0#1#%
+  Anna: ARUP#1#CASING#IDLE#IDLE#%
+  Anna: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Anna: ARUP#3#FREE#FREE#FREE#%
+  Anna: CT#An Unnamed Server#This area is now called Terrace.#1#%
+  Ben: FA#Basement#Courtroom 1#Terrace#%
+  Ben: ARUP#0#2#0#1#%
+  Ben: ARUP#1#CASING#IDLE#IDLE#%
+  Ben: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Ben: ARUP#3#FREE#FREE#FREE#%
+  Cara: FA#Basement#Courtroom 1#Terrace#%
+  Cara: ARUP#0#2#0#1#%
+  Cara: ARUP#1#CASING#IDLE#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Cara: ARUP#3#FREE#FREE#FREE#%
+> Anna CT#Anna#/area 0#%
+  Anna: PU#0#3#0#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: CT#An Unnamed Server#You moved to area Basement#1#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Anna: HP#1#5#%
+  Anna: HP#2#0#%
+  Anna: BN#birthday##%
+  Anna: TI#1#3#%
+  Anna: TI#2#3#%
+  Anna: TI#3#3#%
+  Anna: TI#4#3#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: MC#~stop.mp3#-1#An Unnamed Server#1#1#%
+  Anna: MC#own.opus#-1#An Unnamed Server#1#%
+  Anna: ARUP#0#3#0#0#%
+  Ben: PU#0#3#0#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: ARUP#0#3#0#0#%
+  Cara: PU#0#3#0#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Cara: ARUP#0#3#0#0#%
+> Anna CT#Anna#/createfloor Upstairs#%
+  Anna: CT#An Unnamed Server#Created floor Upstairs with one starter area. Use /floor Upstairs to visit it.#1#%
+> Anna CT#Anna#/floors#%
+  Anna: CT#An Unnamed Server#== Floors ==\n[0] Default: Basement, Courtroom 1, Terrace\n[1] Upstairs: Unnamed Area#1#%
+> Anna CT#Anna#/floor 1#%
+  Anna: PU#0#3#3#%
+  Anna: CharsCheck#0#-1#0#%
+  Anna: CT#An Unnamed Server#You moved to area Unnamed Area#1#%
+  Anna: LE#%
+  Anna: HP#1#10#%
+  Anna: HP#2#10#%
+  Anna: BN#gs4##%
+  Anna: TI#1#3#%
+  Anna: TI#2#3#%
+  Anna: TI#3#3#%
+  Anna: TI#4#3#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: MC##-1#An Unnamed Server#1#1#%
+  Anna: MC##-1#An Unnamed Server#1#%
+  Anna: FA#Unnamed Area#%
+  Anna: ARUP#0#1#%
+  Anna: ARUP#1#IDLE#%
+  Anna: ARUP#2#FREE#%
+  Anna: ARUP#3#FREE#%
+  Anna: ARUP#0#1#%
+  Ben: PU#0#3#3#%
+  Ben: CharsCheck#-1#0#-1#%
+  Ben: ARUP#0#2#0#0#%
+  Cara: PU#0#3#3#%
+  Cara: CharsCheck#-1#0#-1#%
+  Cara: ARUP#0#2#0#0#%
+> Anna CT#Anna#/floor 0#%
+  Anna: PU#0#3#0#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: CT#An Unnamed Server#You moved to area Basement#1#%
+  Anna: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Anna: HP#1#5#%
+  Anna: HP#2#0#%
+  Anna: BN#birthday##%
+  Anna: TI#1#3#%
+  Anna: TI#2#3#%
+  Anna: TI#3#3#%
+  Anna: TI#4#3#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: MC#~stop.mp3#-1#An Unnamed Server#1#1#%
+  Anna: MC#own.opus#-1#An Unnamed Server#1#%
+  Anna: FA#Basement#Courtroom 1#Terrace#%
+  Anna: ARUP#0#3#0#0#%
+  Anna: ARUP#1#CASING#IDLE#IDLE#%
+  Anna: ARUP#2#[0] Phoenix#FREE#FREE#%
+  Anna: ARUP#3#FREE#FREE#FREE#%
+  Anna: ARUP#0#3#0#0#%
+  Ben: PU#0#3#0#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Ben: ARUP#0#3#0#0#%
+  Cara: PU#0#3#0#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: LE#Blunt knife&Still a knife&knife.png#Secret&<owner=def>Only the defence&s.png#%
+  Cara: ARUP#0#3#0#0#%
+> Anna CT#Anna#/removearea 2#%
+  Anna: FA#Basement#Courtroom 1#%
+  Anna: ARUP#0#3#0#%
+  Anna: ARUP#1#CASING#IDLE#%
+  Anna: ARUP#2#[0] Phoenix#FREE#%
+  Anna: ARUP#3#FREE#FREE#%
+  Anna: CT#An Unnamed Server#Removed area Terrace.#1#%
+  Ben: FA#Basement#Courtroom 1#%
+  Ben: ARUP#0#3#0#%
+  Ben: ARUP#1#CASING#IDLE#%
+  Ben: ARUP#2#[0] Phoenix#FREE#%
+  Ben: ARUP#3#FREE#FREE#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#3#0#%
+  Cara: ARUP#1#CASING#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+> Anna CT#Anna#/removefloor 1#%
+  Anna: FA#Basement#Courtroom 1#%
+  Anna: ARUP#0#3#0#%
+  Anna: ARUP#1#CASING#IDLE#%
+  Anna: ARUP#2#[0] Phoenix#FREE#%
+  Anna: ARUP#3#FREE#FREE#%
+  Anna: CT#An Unnamed Server#Removed floor Upstairs and its areas.#1#%
+  Ben: FA#Basement#Courtroom 1#%
+  Ben: ARUP#0#3#0#%
+  Ben: ARUP#1#CASING#IDLE#%
+  Ben: ARUP#2#[0] Phoenix#FREE#%
+  Ben: ARUP#3#FREE#FREE#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#3#0#%
+  Cara: ARUP#1#CASING#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+> Anna CT#Anna#/floors#%
+  Anna: CT#An Unnamed Server#== Floors ==\n[0] Default: Basement, Courtroom 1#1#%
+> Anna CT#Anna#/savefloor#%
+  Anna: CT#An Unnamed Server#Saved floor Default to config/floors. Load it with /loadfloor Default.#1#%
+> Anna CT#Anna#/saveworld#%
+  Anna: CT#An Unnamed Server#Saved the floors, areas and their rules to areas.json.#1#%
+> Anna CT#Anna#/loadworld#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: LE#%
+  Anna: HP#1#10#%
+  Anna: HP#2#10#%
+  Anna: BN#birthday##%
+  Anna: TI#1#3#%
+  Anna: TI#2#3#%
+  Anna: TI#3#3#%
+  Anna: TI#4#3#%
+  Anna: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Anna: MC##-1#An Unnamed Server#1#1#%
+  Anna: MC##-1#An Unnamed Server#1#%
+  Anna: FA#Basement#Courtroom 1#%
+  Anna: ARUP#0#1#0#%
+  Anna: ARUP#1#IDLE#IDLE#%
+  Anna: ARUP#2#FREE#FREE#%
+  Anna: ARUP#3#FREE#FREE#%
+  Anna: LE#%
+  Anna: LE#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: CT#An Unnamed Server#The floors and areas were reloaded from areas.json.#1#%
+  Anna: ARUP#0#3#0#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Ben: LE#%
+  Ben: LE#%
+  Ben: HP#1#10#%
+  Ben: HP#2#10#%
+  Ben: BN#birthday##%
+  Ben: TI#1#3#%
+  Ben: TI#2#3#%
+  Ben: TI#3#3#%
+  Ben: TI#4#3#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Ben: MC##-1#An Unnamed Server#1#1#%
+  Ben: MC##-1#An Unnamed Server#1#%
+  Ben: FA#Basement#Courtroom 1#%
+  Ben: ARUP#0#2#0#%
+  Ben: ARUP#1#IDLE#IDLE#%
+  Ben: ARUP#2#FREE#FREE#%
+  Ben: ARUP#3#FREE#FREE#%
+  Ben: LE#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: CT#An Unnamed Server#The floors and areas were reloaded from areas.json.#1#%
+  Ben: ARUP#0#3#0#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: LE#%
+  Cara: LE#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#birthday##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#3#0#%
+  Cara: ARUP#1#IDLE#IDLE#%
+  Cara: ARUP#2#FREE#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+  Cara: CharsCheck#-1#-1#-1#%
+  Cara: CT#An Unnamed Server#The floors and areas were reloaded from areas.json.#1#%
+  Cara: ARUP#0#3#0#%
+> Anna CT#Anna#/getareas#%
+  Anna: CT#An Unnamed Server#\n== Currently Online: 3 ==\n=== Basement ===\n[3 users][IDLE]\n[0] Phoenix (<ipid>, AO2 2.10.0): Anna\n[1] Edgeworth (<ipid>, AO2 2.10.0): Ben\n[2] Franziska (<ipid>, AO2 2.10.0): Cara#1#%
+
+# Rules.
+> Anna CT#Anna#/rules#%
+  Anna: CT#An Unnamed Server#=== Rules in Basement ===\nic_message_sent [before] check_blankposting (floor, core)\nic_message_sent [before] check_iniswap (floor, core)\nic_message_sent [before] check_showname (floor, core)\nmusic_changed [before] check_setting (floor, core)\nmusic_changed [before] check_free_play (floor, core)\nambience_changed [before] check_free_play (floor, core)\nevidence_added [before] check_evidence_access (floor, core)\nevidence_removed [before] check_evidence_access (floor, core)\nevidence_edited [before] check_evidence_access (floor, core)\nbackground_changed [before] check_background (floor, core)\ncharacter_changed [before] check_character (floor, core)\nwtce_used [before] check_wtce (floor, core)\nplayer_joined [after] send_evidence_list (floor, core)\nplayer_joined [after] send_penalties (floor, core)\nplayer_joined [after] send_background (floor, core)\nplayer_joined [after] send_timers (floor, core)\nplayer_joined [after] send_song (floor, core)\nplayer_joined [after] send_floor_areas (floor, core)\nplayer_joined [after] send_area_description (floor, core)\nplayer_joined [after] send_lock_notice (floor, core)\nserver_joined [after] send_message (floor, config)\nic_message_sent [transform] strip_shouts (floor, core)\nic_message_sent [transform] apply_medieval (floor, core)#1#%
+> Anna CT#Anna#/addrule ic_message_sent block message="Quiet now"#%
+  Anna: CT#An Unnamed Server#Added block to ic_message_sent in this area.#1#%
+> Anna CT#Anna#/rules#%
+  Anna: CT#An Unnamed Server#=== Rules in Basement ===\nic_message_sent [before] block (area, command)\nic_message_sent [before] check_blankposting (floor, core)\nic_message_sent [before] check_iniswap (floor, core)\nic_message_sent [before] check_showname (floor, core)\nmusic_changed [before] check_setting (floor, core)\nmusic_changed [before] check_free_play (floor, core)\nambience_changed [before] check_free_play (floor, core)\nevidence_added [before] check_evidence_access (floor, core)\nevidence_removed [before] check_evidence_access (floor, core)\nevidence_edited [before] check_evidence_access (floor, core)\nbackground_changed [before] check_background (floor, core)\ncharacter_changed [before] check_character (floor, core)\nwtce_used [before] check_wtce (floor, core)\nplayer_joined [after] send_evidence_list (floor, core)\nplayer_joined [after] send_penalties (floor, core)\nplayer_joined [after] send_background (floor, core)\nplayer_joined [after] send_timers (floor, core)\nplayer_joined [after] send_song (floor, core)\nplayer_joined [after] send_floor_areas (floor, core)\nplayer_joined [after] send_area_description (floor, core)\nplayer_joined [after] send_lock_notice (floor, core)\nserver_joined [after] send_message (floor, config)\nic_message_sent [transform] strip_shouts (floor, core)\nic_message_sent [transform] apply_medieval (floor, core)#1#%
+> Ben MS#chat#-#Edgeworth#normal#May I?#pro#1#0#2#0#0#0#0#0#0##-1#0#0#%
+  Ben: CT#An Unnamed Server#"Quiet now"#1#%
+> Anna CT#Anna#/removerule ic_message_sent block#%
+  Anna: CT#An Unnamed Server#Removed 1 rule(s) from this area.#1#%
+> Anna CT#Anna#/reloadrules#%
+  Anna: CT#An Unnamed Server#Reapplied the rule and grant declarations from areas.json.#1#%
+> Anna CT#Anna#/why kick#%
+  Anna: CT#An Unnamed Server#/kick needs: kick\n[+] kick - granted by the role "SUPER" (holds every permission).#1#%
+> Anna CT#Anna#/why ic_chat#%
+  Anna: CT#An Unnamed Server#[+] ic_chat - granted by the role "SUPER" (holds every permission).#1#%
+
+# Packets that make no sense.
+> Ben MS#too#short#%
+> Ben CC#0#%
+> Ben NONSENSE#1#%
+> Ben HP#x#y#%
+  Ben: CT#An Unnamed Server#There is no such penalty bar.#1#%
+> Ben MC#%
+> Ben CT#Ben#%
+> Ben PE#only one#%
+> Ben MS#chat#-#Edgeworth#normal#Bad numbers#pro#x#y#z#0#0#0#0#0#0##-1#0#0#%
+
+# Commands as packets, and two players on one connection.
+> Cara CMD#motd#%
+> Cara CMD#area#1#%
+  Anna: PU#2#0#area#%
+  Ben: PU#2#0#area#%
+  Cara: PU#2#0#area#%
+  Cara: CT#An Unnamed Server#Invalid command.#1#%
+> Cara CMD#nosuch#%
+> Cara AP#%
+  Anna: CharsCheck#-1#-1#-1#%
+  Anna: LE#%
+  Anna: PR#3#0#%
+  Anna: ARUP#0#4#0#%
+  Ben: CharsCheck#-1#-1#-1#%
+  Ben: LE#%
+  Ben: PR#3#0#%
+  Ben: ARUP#0#4#0#%
+  Cara: @2#AP#3#%
+  Cara: @2#CharsCheck#-1#-1#-1#%
+  Cara: @3#CharsCheck#-1#-1#-1#%
+  Cara: @2#LE#%
+  Cara: @3#LE#%
+  Cara: @3#HP#1#10#%
+  Cara: @3#HP#2#10#%
+  Cara: @3#BN#birthday##%
+  Cara: @3#TI#1#3#%
+  Cara: @3#TI#2#3#%
+  Cara: @3#TI#3#3#%
+  Cara: @3#TI#4#3#%
+  Cara: @3#FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: @3#MC##-1#An Unnamed Server#1#1#%
+  Cara: @3#MC##-1#An Unnamed Server#1#%
+  Cara: @3#FA#Basement#Courtroom 1#%
+  Cara: @3#ARUP#0#3#0#%
+  Cara: @3#ARUP#1#IDLE#IDLE#%
+  Cara: @3#ARUP#2#FREE#FREE#%
+  Cara: @3#ARUP#3#FREE#FREE#%
+  Cara: @3#TI#0#3#%
+  Cara: @3#DONE#%
+  Cara: PR#3#0#%
+  Cara: PR#0#0#%
+  Cara: PU#0#0#Anna#%
+  Cara: PU#0#1#Phoenix#%
+  Cara: PU#0#2##%
+  Cara: PU#0#3#0#%
+  Cara: PR#1#0#%
+  Cara: PU#1#0#Ben#%
+  Cara: PU#1#1#Edgeworth#%
+  Cara: PU#1#2##%
+  Cara: PU#1#3#0#%
+  Cara: PR#2#0#%
+  Cara: PU#2#0#area#%
+  Cara: PU#2#1#Franziska#%
+  Cara: PU#2#2##%
+  Cara: PU#2#3#0#%
+  Cara: PR#3#0#%
+  Cara: PU#3#0##%
+  Cara: PU#3#1##%
+  Cara: PU#3#2##%
+  Cara: PU#3#3#0#%
+  Cara: @2#ARUP#0#4#0#%
+  Cara: @3#ARUP#0#4#0#%
+> Cara @3#CC#0#2#CARA#%
+> Cara @3#CT#Second#I am the second#%
+  Anna: PU#3#0#Second#%
+  Anna: CT#Second#I am the second#0#%
+  Ben: PU#3#0#Second#%
+  Ben: CT#Second#I am the second#0#%
+  Cara: PU#3#0#Second#%
+  Cara: @2#CT#Second#I am the second#0#%
+  Cara: @3#CT#Second#I am the second#0#%
+> Cara @2#CT#Cara#And I the first#%
+  Anna: PU#2#0#Cara#%
+  Anna: CT#Cara#And I the first#0#%
+  Ben: PU#2#0#Cara#%
+  Ben: CT#Cara#And I the first#0#%
+  Cara: PU#2#0#Cara#%
+  Cara: @2#CT#Cara#And I the first#0#%
+  Cara: @3#CT#Cara#And I the first#0#%
+> Cara @3#CT#Second#/area 1#%
+  Anna: PU#3#3#1#%
+  Anna: ARUP#0#3#1#%
+  Ben: PU#3#3#1#%
+  Ben: ARUP#0#3#1#%
+  Cara: PU#3#3#1#%
+  Cara: @3#CharsCheck#0#0#0#%
+  Cara: @3#CT#An Unnamed Server#You moved to area Courtroom 1#1#%
+  Cara: @3#LE#%
+  Cara: @3#HP#1#10#%
+  Cara: @3#HP#2#10#%
+  Cara: @3#BN#gs4##%
+  Cara: @3#TI#1#3#%
+  Cara: @3#TI#2#3#%
+  Cara: @3#TI#3#3#%
+  Cara: @3#TI#4#3#%
+  Cara: @3#FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: @3#MC##-1#An Unnamed Server#1#1#%
+  Cara: @3#MC##-1#An Unnamed Server#1#%
+  Cara: @2#ARUP#0#3#1#%
+  Cara: @3#ARUP#0#3#1#%
+> Cara @2#CT#Cara#/getarea#%
+  Cara: @2#CT#An Unnamed Server#=== Basement ===\n[3 users][IDLE]\n[0] Phoenix\n[1] Edgeworth\n[2] Franziska#1#%
+> Cara @9#CT#Nobody#Who is this#%
+> Cara RP#3#%
+> Cara RP#3#%
+
+# Somebody loses the connection, comes back, and finds their place.
+> Cara CT#Cara#/area 0#%
+  Cara: @2#CT#An Unnamed Server#You are already in area Basement#1#%
+> Cara CT#Cara#/cm#%
+  Cara: @2#CT#An Unnamed Server#This area does not offer CM. Ask a moderator, or check /why cm.#1#%
+> Anna CT#Anna#/cm 2#%
+  Anna: CT#An Unnamed Server#Anna is now CM in this area.#1#%
+  Anna: ARUP#2#[0] Phoenix#FREE#%
+  Ben: CT#An Unnamed Server#Anna is now CM in this area.#1#%
+  Ben: ARUP#2#[0] Phoenix#FREE#%
+  Cara: @2#CT#An Unnamed Server#Anna is now CM in this area.#1#%
+  Cara: @2#ARUP#2#[0] Phoenix#FREE#%
+  Cara: @3#ARUP#2#[0] Phoenix#FREE#%
+> Cara loses the connection
+  Cara: (disconnected)
+> Ben CT#Ben#Is Cara still here?#%
+  Anna: CT#Ben#Is Cara still here?#0#%
+  Ben: CT#Ben#Is Cara still here?#0#%
+> Ben CT#Ben#/getarea#%
+  Ben: CT#An Unnamed Server#=== Basement ===\n[3 users][IDLE]\n[CM] [0] Phoenix\n[1] Edgeworth\n[2] Franziska#1#%
+> Cara connects
+  Cara: decryptor#NOENCRYPT#%
+> Cara HI#CARA#%
+  Anna: CharsCheck#0#-1#-1#%
+  Anna: PR#2#1#%
+  Anna: PR#3#1#%
+  Anna: ARUP#0#2#0#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: PR#2#1#%
+  Ben: PR#3#1#%
+  Ben: ARUP#0#2#0#%
+  Cara: CharsCheck#0#-1#-1#%
+  Cara: ID#4#akashi#kumquat (2.0)#%
+> Cara ID#AO2#2.10.0#%
+  Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: ASS#http://attorneyoffline.de/base/#%
+> Cara askchaa#%
+  Cara: SI#3#0#5#%
+> Cara RD#%
+  Anna: CharsCheck#0#-1#-1#%
+  Anna: LE#%
+  Anna: PR#4#0#%
+  Anna: ARUP#0#3#0#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: LE#%
+  Ben: PR#4#0#%
+  Ben: ARUP#0#3#0#%
+  Cara: CharsCheck#0#-1#-1#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#birthday##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#2#0#%
+  Cara: ARUP#1#IDLE#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+  Cara: TI#0#3#%
+  Cara: DONE#%
+  Cara: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Cara: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Cara: PR#0#0#%
+  Cara: PU#0#0#Anna#%
+  Cara: PU#0#1#Phoenix#%
+  Cara: PU#0#2##%
+  Cara: PU#0#3#0#%
+  Cara: PR#1#0#%
+  Cara: PU#1#0#Ben#%
+  Cara: PU#1#1#Edgeworth#%
+  Cara: PU#1#2##%
+  Cara: PU#1#3#0#%
+  Cara: PR#4#0#%
+  Cara: PU#4#0##%
+  Cara: PU#4#1##%
+  Cara: PU#4#2##%
+  Cara: PU#4#3#0#%
+  Cara: ARUP#0#3#0#%
+> Cara CT#Cara#/area_lock#%
+  Anna: PU#4#0#Cara#%
+  Ben: PU#4#0#Cara#%
+  Cara: PU#4#0#Cara#%
+  Cara: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+> Cara CT#Cara#/area_unlock#%
+  Cara: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+> Cara leaves
+  Anna: PR#4#1#%
+  Anna: ARUP#0#2#0#%
+  Ben: PR#4#1#%
+  Ben: ARUP#0#2#0#%
+  Cara: (disconnected)
+> Ben CT#Ben#/getarea#%
+  Ben: CT#An Unnamed Server#=== Basement ===\n[2 users][IDLE]\n[CM] [0] Phoenix\n[1] Edgeworth#1#%
+
+# Calling a moderator, kicking and banning.
+> Ben ZZ#They are rude#-1#%
+  Anna: ZZ#!!!MODCALL!!!\nArea: Basement\nCaller: [1]Ben\nReason: They are rude#%
+> Cara connects
+  Cara: decryptor#NOENCRYPT#%
+> Cara HI#CARA#%
+  Cara: ID#5#akashi#kumquat (2.0)#%
+> Cara ID#AO2#2.10.0#%
+  Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: ASS#http://attorneyoffline.de/base/#%
+> Cara askchaa#%
+  Cara: SI#3#0#5#%
+> Cara RD#%
+  Anna: CharsCheck#0#-1#-1#%
+  Anna: LE#%
+  Anna: PR#5#0#%
+  Anna: ARUP#0#3#0#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: LE#%
+  Ben: PR#5#0#%
+  Ben: ARUP#0#3#0#%
+  Cara: CharsCheck#0#-1#-1#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#birthday##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#2#0#%
+  Cara: ARUP#1#IDLE#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+  Cara: TI#0#3#%
+  Cara: DONE#%
+  Cara: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Cara: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Cara: PR#0#0#%
+  Cara: PU#0#0#Anna#%
+  Cara: PU#0#1#Phoenix#%
+  Cara: PU#0#2##%
+  Cara: PU#0#3#0#%
+  Cara: PR#1#0#%
+  Cara: PU#1#0#Ben#%
+  Cara: PU#1#1#Edgeworth#%
+  Cara: PU#1#2##%
+  Cara: PU#1#3#0#%
+  Cara: PR#5#0#%
+  Cara: PU#5#0##%
+  Cara: PU#5#1##%
+  Cara: PU#5#2##%
+  Cara: PU#5#3#0#%
+  Cara: ARUP#0#3#0#%
+> Anna CT#Anna#/left#%
+  Anna: CT#An Unnamed Server#L1: Franziska (Cara), had ID 2, left <a while ago>, IPID <ipid> (they or somebody at the same address is here)\nL2: Cara, had ID 4, left <a while ago>, IPID <ipid> (they or somebody at the same address is here)\nThe L number works like an ID, for example /ban L3 1d spam.#1#%
+> Anna CT#Anna#/kick 99 Nobody#%
+  Anna: CT#An Unnamed Server#No client with ID 99 found.#1#%
+> Anna CT#Anna#/kick_uid 99 Nobody#%
+  Anna: CT#An Unnamed Server#No client with ID 99 found.#1#%
+> Anna MA#5#0#Enough#%
+  Anna: CT#An Unnamed Server#Kicked 1 client(s) with ipid <ipid> for reason: Enough#1#%
+  Anna: PR#5#1#%
+  Anna: ARUP#0#2#0#%
+  Ben: PR#5#1#%
+  Ben: ARUP#0#2#0#%
+  Cara: KK#Enough#%
+  Cara: (disconnected)
+> Cara connects
+  Cara: decryptor#NOENCRYPT#%
+> Cara HI#CARA#%
+  Cara: ID#6#akashi#kumquat (2.0)#%
+> Cara ID#AO2#2.10.0#%
+  Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: ASS#http://attorneyoffline.de/base/#%
+> Cara askchaa#%
+  Cara: SI#3#0#5#%
+> Cara RD#%
+  Anna: CharsCheck#0#-1#-1#%
+  Anna: LE#%
+  Anna: PR#6#0#%
+  Anna: ARUP#0#3#0#%
+  Ben: CharsCheck#0#-1#-1#%
+  Ben: LE#%
+  Ben: PR#6#0#%
+  Ben: ARUP#0#3#0#%
+  Cara: CharsCheck#0#-1#-1#%
+  Cara: LE#%
+  Cara: HP#1#10#%
+  Cara: HP#2#10#%
+  Cara: BN#birthday##%
+  Cara: TI#1#3#%
+  Cara: TI#2#3#%
+  Cara: TI#3#3#%
+  Cara: TI#4#3#%
+  Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Cara: MC##-1#An Unnamed Server#1#1#%
+  Cara: MC##-1#An Unnamed Server#1#%
+  Cara: FA#Basement#Courtroom 1#%
+  Cara: ARUP#0#2#0#%
+  Cara: ARUP#1#IDLE#IDLE#%
+  Cara: ARUP#2#[0] Phoenix#FREE#%
+  Cara: ARUP#3#FREE#FREE#%
+  Cara: TI#0#3#%
+  Cara: DONE#%
+  Cara: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Cara: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Cara: PR#0#0#%
+  Cara: PU#0#0#Anna#%
+  Cara: PU#0#1#Phoenix#%
+  Cara: PU#0#2##%
+  Cara: PU#0#3#0#%
+  Cara: PR#1#0#%
+  Cara: PU#1#0#Ben#%
+  Cara: PU#1#1#Edgeworth#%
+  Cara: PU#1#2##%
+  Cara: PU#1#3#0#%
+  Cara: PR#6#0#%
+  Cara: PU#6#0##%
+  Cara: PU#6#1##%
+  Cara: PU#6#2##%
+  Cara: PU#6#3#0#%
+  Cara: ARUP#0#3#0#%
+> Anna CT#Anna#/mods#%
+  Anna: CT#An Unnamed Server#---\nOOC name: Anna\nID: 0\nArea: 0\nCharacter: Phoenix\n---\nTotal online: \n1#1#%
+> Anna CT#Anna#/ban 1 1h Go away#%
+  Anna: CT#An Unnamed Server#Banned Edgeworth (Ben) (IPID <ipid>) for reason: Go away\nBan ID: 1, removed 1 client(s).#1#%
+  Anna: CharsCheck#0#-1#0#%
+  Anna: PR#1#1#%
+  Anna: ARUP#0#2#0#%
+  Ben: KB#Go away\nID: 1\nUntil: <date>#%
+  Ben: (disconnected)
+  Cara: CharsCheck#0#-1#0#%
+  Cara: PR#1#1#%
+  Cara: ARUP#0#2#0#%
+> Anna CT#Anna#/bans#%
+  Anna: CT#An Unnamed Server#Last 5 bans:\n-----\nBan ID: 1\nAffected IPID: <ipid>\nAffected HDID: BEN\nReason for ban: Go away\nDate of ban: <date>\nBan lasts until: <date>\nModerator: moderator\n-----#1#%
+> Anna CT#Anna#/baninfo 1#%
+  Anna: CT#An Unnamed Server#Ban Info for 1\n-----\nBan ID: 1\nAffected IPID: <ipid>\nAffected HDID: BEN\nReason for ban: Go away\nDate of ban: <date>\nBan lasts until: <date>\nModerator: moderator\n-----#1#%
+> Ben connects
+  Ben: BD#Reason: Go away\nBan ID: 1\nUntil: <date>#%
+  Ben: (disconnected)
+> Anna CT#Anna#/unban 1#%
+  Anna: CT#An Unnamed Server#Successfully invalidated ban 1.#1#%
+> Anna CT#Anna#/unban 99#%
+  Anna: CT#An Unnamed Server#Couldn't invalidate ban 99, are you sure it exists?#1#%
+> Ben connects
+  Ben: decryptor#NOENCRYPT#%
+> Ben HI#BEN#%
+  Ben: ID#7#akashi#kumquat (2.0)#%
+> Ben ID#AO2#2.10.0#%
+  Ben: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
+  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Ben: ASS#http://attorneyoffline.de/base/#%
+> Ben askchaa#%
+  Ben: SI#3#0#5#%
+> Ben RD#%
+  Anna: CharsCheck#0#-1#0#%
+  Anna: LE#%
+  Anna: PR#7#0#%
+  Anna: ARUP#0#3#0#%
+  Ben: CharsCheck#0#-1#0#%
+  Ben: LE#%
+  Ben: HP#1#10#%
+  Ben: HP#2#10#%
+  Ben: BN#birthday##%
+  Ben: TI#1#3#%
+  Ben: TI#2#3#%
+  Ben: TI#3#3#%
+  Ben: TI#4#3#%
+  Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
+  Ben: MC##-1#An Unnamed Server#1#1#%
+  Ben: MC##-1#An Unnamed Server#1#%
+  Ben: FA#Basement#Courtroom 1#%
+  Ben: ARUP#0#2#0#%
+  Ben: ARUP#1#IDLE#IDLE#%
+  Ben: ARUP#2#[0] Phoenix#FREE#%
+  Ben: ARUP#3#FREE#FREE#%
+  Ben: TI#0#3#%
+  Ben: DONE#%
+  Ben: CT#An Unnamed Server#=== MOTD ===\r\nMOTD is not set.\r\n=============#1#%
+  Ben: CT#An Unnamed Server#Welcome to the test server.#1#%
+  Ben: PR#0#0#%
+  Ben: PU#0#0#Anna#%
+  Ben: PU#0#1#Phoenix#%
+  Ben: PU#0#2##%
+  Ben: PU#0#3#0#%
+  Ben: PR#6#0#%
+  Ben: PU#6#0##%
+  Ben: PU#6#1##%
+  Ben: PU#6#2##%
+  Ben: PU#6#3#0#%
+  Ben: PR#7#0#%
+  Ben: PU#7#0##%
+  Ben: PU#7#1##%
+  Ben: PU#7#2##%
+  Ben: PU#7#3#0#%
+  Ben: ARUP#0#3#0#%
+  Cara: CharsCheck#0#-1#0#%
+  Cara: LE#%
+  Cara: PR#7#0#%
+  Cara: ARUP#0#3#0#%
+
+# A character number that does not exist.
+> Cara CC#0#9#CARA#%
+  Anna: PR#6#1#%
+  Anna: ARUP#0#2#0#%
+  Ben: PR#6#1#%
+  Ben: ARUP#0#2#0#%
+  Cara: KK#A protocol error has been encountered.Packet : CC\nCharacter ID out of range.#%
+  Cara: (disconnected)
+
+# Logging out.
+> Anna CT#Anna#/logout#%
+  Anna: AUTH#-1#%
+  Anna: CT#An Unnamed Server#Logged out.#1#%
+> Anna CT#Anna#/mute 1#%
+  Anna: CT#An Unnamed Server#You do not have permission to use that command.#1#%
+> Anna CT#Anna#/cm#%
+  Anna: CT#An Unnamed Server#You are already a CM in this area.#1#%
+> Anna leaves
+  Anna: (disconnected)
+  Ben: CharsCheck#0#0#0#%
+  Ben: PR#0#1#%
+  Ben: ARUP#0#1#0#%
+  Ben: ARUP#2#FREE#FREE#%
