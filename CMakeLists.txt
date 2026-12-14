@@ -163,8 +163,20 @@ set(AKASHI_SOURCES
   src/core/client_identity.cpp
   src/core/include/core/client_identity.h
   src/core/server_settings.h
-  src/core/server_context.cpp
-  src/core/server_context.h
+  src/core/server.cpp
+  src/core/server.h
+  src/core/core_text_filters.cpp
+  src/core/core_text_filters.h
+  src/core/database_tasks.cpp
+  src/core/database_tasks.h
+  src/core/login_setup.cpp
+  src/core/login_setup.h
+  src/core/network_bans.cpp
+  src/core/network_bans.h
+  src/core/permission_setup.cpp
+  src/core/permission_setup.h
+  src/core/world_editor.cpp
+  src/core/world_editor.h
   src/core/discord_hook.cpp
   src/core/include/core/discord_hook.h
   src/include/akashi/discord_message.h

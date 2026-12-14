@@ -18,9 +18,9 @@
 #include <functional>
 #include <optional>
 
-class ServerContext;
-
 namespace akashi {
+
+struct ServerParts;
 
 // The interactive menu on the server's terminal: navigable views for the
 // day-to-day operator tasks, so nothing needs a memorized command line or
@@ -33,7 +33,7 @@ class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public Service, public Ow
     Q_OBJECT
 
   public:
-    explicit ConsoleMenu(ServerContext *f_server, QObject *parent = nullptr);
+    explicit ConsoleMenu(const ServerParts &f_parts, QObject *parent = nullptr);
 
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
@@ -142,7 +142,7 @@ class AKASHI_CORE_EXPORT ConsoleMenu : public QObject, public Service, public Ow
                        std::function<void(const QString &)> f_submit);
     void submitTextEntry(const QString &f_text);
 
-    ServerContext *m_server;
+    const ServerParts &m_parts;
     // The primary menu holding the shared plugin task list; sessions point
     // at the menu they were created from, the primary points at itself.
     ConsoleMenu *m_action_source;

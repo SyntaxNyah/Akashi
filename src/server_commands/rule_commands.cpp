@@ -5,8 +5,9 @@
 #include "akashi/permissions.h"
 #include "core/command_service.h"
 #include "core/log_service.h"
-#include "core/server_context.h"
+#include "core/permission_setup.h"
 #include "core/server_parts.h"
+#include "core/world_editor.h"
 #include "world/area.h"
 #include "world/floor.h"
 #include "world/rule_registry.h"
@@ -236,8 +237,8 @@ void cmdFloorRule(CommandContext &f_context)
 
 void cmdReloadRules(CommandContext &f_context)
 {
-    f_context.server()->applyConfigRules();
-    f_context.server()->applyConfigGrants();
+    f_context.parts().world_editor->reloadRules();
+    f_context.parts().permission_setup->applyConfigGrants();
     f_context.reply("Reapplied the rule and grant declarations from areas.json.");
     logRuleChange(f_context, QStringLiteral("reloadrules"), QStringLiteral("reapplied the rule and grant declarations from areas.json"));
 }

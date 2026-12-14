@@ -23,6 +23,7 @@ class CharacterActions;
 class CharacterList;
 class CommandListSender;
 class CommandService;
+class ConfigStore;
 class CoreModerationService;
 class JudgeActions;
 class LogService;
@@ -32,6 +33,7 @@ class OocChatActions;
 class MovementActions;
 class PacketService;
 class PermissionRegistry;
+class PermissionSetup;
 class PlayerDirectory;
 class RuleRegistry;
 class ServerDatabase;
@@ -39,8 +41,9 @@ class ServiceRegistry;
 class TextFilterRegistry;
 class TextLogWriter;
 class World;
+class WorldEditor;
 
-// The parts of the server one connection works with. ServerContext owns them
+// The parts of the server one connection works with. Server owns them
 // all; a test fills in only what it needs.
 struct ServerParts
 {
@@ -48,6 +51,7 @@ struct ServerParts
     PlayerDirectory *players = nullptr;
     Broadcaster *broadcaster = nullptr;
     CharacterList *characters = nullptr;
+    ConfigStore *config = nullptr;
     ServerSettings *settings = nullptr;
     const TextData *texts = nullptr;
 
@@ -80,6 +84,9 @@ struct ServerParts
 
     ArupBroadcaster *area_updates = nullptr;
     PlayerList *player_list = nullptr;
+
+    WorldEditor *world_editor = nullptr;
+    PermissionSetup *permission_setup = nullptr;
 
     std::shared_ptr<PacketService> packets;
     ServiceRegistry *services = nullptr;

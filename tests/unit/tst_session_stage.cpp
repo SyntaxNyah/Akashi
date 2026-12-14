@@ -156,7 +156,7 @@ void tst_SessionStage::serverlessJoinedSessionLeavesSafely()
 
 void tst_SessionStage::aWorldIsEnoughToWalkAround()
 {
-    // No ServerContext here, only the parts that moving needs.
+    // No Server here, only the parts that moving needs.
     akashi::ServiceRegistry l_services;
     akashi::RuleRegistry l_rules;
     QSettings l_areas_ini(QStringLiteral("tst_session_blank_areas.ini"), QSettings::IniFormat);

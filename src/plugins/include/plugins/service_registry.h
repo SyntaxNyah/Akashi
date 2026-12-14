@@ -50,7 +50,7 @@ class AKASHI_LIBRARY_EXPORT ServiceRegistry : public QObject
     //
     // Ownership note: the returned shared_ptr does NOT guarantee the service
     // outlives it. Core services are registered non-owning (an aliasing
-    // shared_ptr over a QObject the ServerContext owns), so their real
+    // shared_ptr over a QObject the Server owns), so their real
     // lifetime is the owner's, not this pointer's. Resolve a service when you
     // need it and let the pointer go; if you must hold one across calls (a
     // member or a captured callback), drop it in your plugin's shutdown() -

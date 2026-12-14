@@ -14,10 +14,6 @@
 namespace akashi {
 class ClientIdentity;
 class ClientSession;
-}
-class ServerContext;
-
-namespace akashi {
 class Area;
 class ServiceRegistry;
 struct Person;
@@ -70,9 +66,9 @@ class AKASHI_CORE_EXPORT TargetPlayer
 class AKASHI_CORE_EXPORT CommandContext : public CommandCall
 {
   public:
-    CommandContext(ClientIdentity *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+    CommandContext(ClientIdentity &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
                    const QString &f_command_name = {});
-    CommandContext(ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+    CommandContext(ClientSession &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
                    const QString &f_command_name = {});
 
     // For the server itself. It is gone when the player leaves.
@@ -133,15 +129,13 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
 
     akashi::ServiceRegistry *services() const;
     // The parts of the server, like the players and the world.
-    const ServerParts &parts() const;
-    // Only for what concerns the whole server, like reloading its files.
-    ServerContext *server() const;
+    const ServerParts &parts() const { return m_parts; }
 
   private:
     std::optional<TargetPlayer> onlineClient(const Person &f_person);
 
     ClientIdentity *m_invoker;
-    ServerContext *m_server;
+    const ServerParts &m_parts;
 };
 
 } // namespace akashi

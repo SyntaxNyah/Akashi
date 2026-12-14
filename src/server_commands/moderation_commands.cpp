@@ -9,9 +9,9 @@
 #include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/permission_registry.h"
+#include "core/permission_setup.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
-#include "core/server_context.h"
 #include "core/server_database.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
@@ -19,6 +19,7 @@
 #include "plugins/plugin_manager.h"
 #include "plugins/service_registry.h"
 #include "protocol/ao2/chat.h"
+#include "settings/config_store.h"
 #include "shared/random.h"
 #include "shared/text.h"
 #include "world/area.h"
@@ -436,7 +437,7 @@ void cmdDumpGrants(CommandContext &f_context)
     l_lines << "== Stored grants ==";
     const QList<akashi::Grant> l_grants = f_context.parts().permissions->grants();
     for (const akashi::Grant &l_grant : l_grants)
-        l_lines << "  " + akashi::describeGrant(l_grant, f_context.server()->placeName(l_grant));
+        l_lines << "  " + akashi::describeGrant(l_grant, f_context.parts().permission_setup->placeName(l_grant));
     l_lines << "Roles worn here and live offers (ownership, the area's lock) resolve per query and are not listed.";
     f_context.reply(l_lines.join("\n"));
 }
@@ -767,7 +768,7 @@ void cmdBanInfo(CommandContext &f_context)
 
 void cmdReload(CommandContext &f_context)
 {
-    f_context.server()->reloadSettings();
+    f_context.parts().config->reload();
     f_context.reply("Reloaded configurations");
 }
 

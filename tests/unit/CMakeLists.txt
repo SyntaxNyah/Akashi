@@ -56,7 +56,7 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/src/scripts/generate.py --check ${CMAKE_SOURCE_DIR}/src/core/server_script_functions.json)
     # Files that need each other in a circle. The number only ever goes down.
     add_test(NAME no_new_circles
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/check_circles.py ${CMAKE_SOURCE_DIR} --allow 43)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/check_circles.py ${CMAKE_SOURCE_DIR} --allow 24)
 endif()
 
 # The webhook tests drive real HTTP against the webhook receiver test tool.

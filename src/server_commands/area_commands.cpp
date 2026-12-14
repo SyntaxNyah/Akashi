@@ -9,8 +9,8 @@
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/player_directory.h"
-#include "core/server_context.h"
 #include "core/server_parts.h"
+#include "core/world_editor.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
 #include "world/world.h"
@@ -422,7 +422,7 @@ void cmdCreateArea(CommandContext &f_context)
     const ServerParts &l_parts = f_context.parts();
     const QString l_name = f_context.arguments().join(" ");
     const int l_floor_id = l_parts.world->floorIdForArea(f_context.areaId());
-    const int l_area_id = f_context.server()->createArea(l_name, l_floor_id);
+    const int l_area_id = f_context.parts().world_editor->createArea(l_name, l_floor_id);
     if (l_area_id < 0) {
         f_context.reply("That does not look like a usable area name.");
         return;
@@ -433,7 +433,7 @@ void cmdCreateArea(CommandContext &f_context)
 void cmdCreateFloor(CommandContext &f_context)
 {
     const QString l_name = f_context.arguments().join(" ");
-    const int l_floor_id = f_context.server()->createFloor(l_name);
+    const int l_floor_id = f_context.parts().world_editor->createFloor(l_name);
     if (l_floor_id < 0) {
         f_context.reply("A floor with that name already exists, or the name is unusable.");
         return;
@@ -444,7 +444,7 @@ void cmdCreateFloor(CommandContext &f_context)
 void cmdRenameArea(CommandContext &f_context)
 {
     const QString l_name = f_context.arguments().join(" ");
-    if (!f_context.server()->renameArea(f_context.areaId(), l_name)) {
+    if (!f_context.parts().world_editor->renameArea(f_context.areaId(), l_name)) {
         f_context.reply("That does not look like a usable area name.");
         return;
     }
@@ -455,7 +455,7 @@ void cmdRenameFloor(CommandContext &f_context)
 {
     const ServerParts &l_parts = f_context.parts();
     const QString l_name = f_context.arguments().join(" ");
-    if (!f_context.server()->renameFloor(l_parts.world->floorIdForArea(f_context.areaId()), l_name)) {
+    if (!f_context.parts().world_editor->renameFloor(l_parts.world->floorIdForArea(f_context.areaId()), l_name)) {
         f_context.reply("A floor with that name already exists, or the name is unusable.");
         return;
     }
@@ -471,7 +471,7 @@ void cmdRemoveArea(CommandContext &f_context)
         l_area_id = l_parts.world->areaNames().indexOf(f_context.arguments().join(" "));
     }
     const QString l_name = l_parts.world->areaName(l_area_id);
-    if (auto l_error = f_context.server()->removeArea(l_area_id)) {
+    if (auto l_error = f_context.parts().world_editor->removeArea(l_area_id)) {
         f_context.reply(*l_error);
         return;
     }
@@ -489,7 +489,7 @@ void cmdRemoveFloor(CommandContext &f_context)
         return;
     }
     const QString l_name = l_floor->name;
-    if (auto l_error = f_context.server()->removeFloor(l_floor->id)) {
+    if (auto l_error = f_context.parts().world_editor->removeFloor(l_floor->id)) {
         f_context.reply(*l_error);
         return;
     }
@@ -498,7 +498,7 @@ void cmdRemoveFloor(CommandContext &f_context)
 
 void cmdSaveWorld(CommandContext &f_context)
 {
-    if (auto l_error = f_context.server()->saveWorld()) {
+    if (auto l_error = f_context.parts().world_editor->save()) {
         f_context.reply("Unable to save: " + *l_error);
         return;
     }
@@ -507,7 +507,7 @@ void cmdSaveWorld(CommandContext &f_context)
 
 void cmdLoadWorld(CommandContext &f_context)
 {
-    if (auto l_error = f_context.server()->reloadWorld()) {
+    if (auto l_error = f_context.parts().world_editor->reload()) {
         f_context.reply("Unable to reload: " + *l_error);
         return;
     }
@@ -529,7 +529,7 @@ void cmdSaveFloor(CommandContext &f_context)
         l_floor_id = l_floor->id;
     }
     const QString l_name = l_parts.world->floorById(l_floor_id)->name;
-    if (auto l_error = f_context.server()->saveFloor(l_floor_id)) {
+    if (auto l_error = f_context.parts().world_editor->saveFloor(l_floor_id)) {
         f_context.reply("Unable to save: " + *l_error);
         return;
     }
@@ -539,7 +539,7 @@ void cmdSaveFloor(CommandContext &f_context)
 void cmdLoadFloor(CommandContext &f_context)
 {
     const QString l_name = f_context.arguments().join(" ");
-    if (auto l_error = f_context.server()->loadFloor(l_name)) {
+    if (auto l_error = f_context.parts().world_editor->loadFloor(l_name)) {
         f_context.reply("Unable to load: " + *l_error);
         return;
     }

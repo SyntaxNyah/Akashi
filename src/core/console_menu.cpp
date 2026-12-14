@@ -1,10 +1,13 @@
 #include "core/console_menu.h"
 
+#include "core/authenticator_registry.h"
+#include "core/broadcaster.h"
 #include "core/client_session.h"
 #include "core/console_input.h"
 #include "core/permission_registry.h"
-#include "core/server_context.h"
+#include "core/player_directory.h"
 #include "core/server_database.h"
+#include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "plugins/plugin_manager.h"
 #include "plugins/service_registry.h"
@@ -14,6 +17,7 @@
 #include "server_commands/authentication_commands.h"
 #include "settings/config_store.h"
 #include "softwareinformation.h"
+#include "world/world.h"
 
 #include <QCoreApplication>
 
@@ -72,9 +76,9 @@ ConsoleMenu *ConsoleMenu::activeSession()
     return s_active_session;
 }
 
-ConsoleMenu::ConsoleMenu(ServerContext *f_server, QObject *parent) :
+ConsoleMenu::ConsoleMenu(const ServerParts &f_parts, QObject *parent) :
     QObject(parent),
-    m_server(f_server),
+    m_parts(f_parts),
     m_action_source(this)
 {}
 
@@ -107,7 +111,7 @@ void ConsoleMenu::setSink(std::function<void(const QByteArray &)> f_sink)
 
 ConsoleMenu *ConsoleMenu::createSession(QObject *f_parent)
 {
-    auto *l_session = new ConsoleMenu(m_server, f_parent);
+    auto *l_session = new ConsoleMenu(m_parts, f_parent);
     l_session->m_action_source = m_action_source;
     return l_session;
 }
@@ -347,7 +351,7 @@ void ConsoleMenu::openMain()
         {QStringLiteral("broadcast"), [this] { openBroadcast(); }},
         {QStringLiteral("authentication"), [this] { openAuthentication(); }},
         {QStringLiteral("reload configuration"), [this] {
-             m_server->reloadSettings();
+             m_parts.config->reload();
              printOut(QStringLiteral("Configuration reloaded."));
              render();
          }},
@@ -361,7 +365,7 @@ void ConsoleMenu::printStatus()
 {
     int l_running = 0;
     int l_total = 0;
-    if (auto l_plugins = m_server->services()->resolve<PluginManager>(QStringLiteral("akashi.plugins"))) {
+    if (auto l_plugins = m_parts.services->resolve<PluginManager>(QStringLiteral("akashi.plugins"))) {
         const auto l_list = l_plugins->plugins();
         l_total = l_list.size();
         for (const PluginInfo &l_info : l_list) {
@@ -372,16 +376,16 @@ void ConsoleMenu::printStatus()
     }
     printOut(QStringLiteral("akashi %1 | players %2/%3 | areas %4 | plugins %5 of %6 running")
                  .arg(software::fullVersion())
-                 .arg(m_server->playerCount())
-                 .arg(m_server->serverSettings()->max_players())
-                 .arg(m_server->areaNames().size())
+                 .arg(m_parts.players->joinedCount())
+                 .arg(m_parts.settings->max_players())
+                 .arg(m_parts.world->areaCount())
                  .arg(l_running)
                  .arg(l_total));
 }
 
 void ConsoleMenu::openPlayers()
 {
-    const QVector<ClientSession *> l_clients = m_server->sessions();
+    const QVector<ClientSession *> l_clients = m_parts.players->sessions();
     m_title = QStringLiteral("players (%1)").arg(l_clients.size());
     m_hint = m_interactive ? QStringLiteral("enter opens a player, esc goes back")
                            : QStringLiteral("enter a row number; 0 goes back");
@@ -395,7 +399,7 @@ void ConsoleMenu::openPlayers()
                             .arg(l_id)
                             .arg(l_client->ipid(),
                                  l_client->character().isEmpty() ? QStringLiteral("spectator") : l_client->character(),
-                                 m_server->areaName(l_client->areaId()),
+                                 m_parts.world->areaName(l_client->areaId()),
                                  l_client->name().isEmpty() ? QStringLiteral("unnamed") : l_client->name()),
                         [this, l_id] { openPlayerActions(l_id); }});
     }
@@ -408,7 +412,7 @@ void ConsoleMenu::openPlayers()
 
 void ConsoleMenu::openPlayerActions(int f_identity_id)
 {
-    ClientSession *l_client = m_server->sessionById(f_identity_id);
+    ClientSession *l_client = m_parts.players->sessionById(f_identity_id);
     if (!l_client) {
         printOut(QStringLiteral("That player is gone."));
         openPlayers();
@@ -419,7 +423,7 @@ void ConsoleMenu::openPlayerActions(int f_identity_id)
                   .arg(l_client->name().isEmpty() ? QStringLiteral("unnamed") : l_client->name(),
                        l_client->ipid(),
                        l_client->character().isEmpty() ? QStringLiteral("spectator") : l_client->character(),
-                       m_server->areaName(l_client->areaId()));
+                       m_parts.world->areaName(l_client->areaId()));
     m_hint = m_interactive ? QStringLiteral("enter selects, esc goes back")
                            : QStringLiteral("enter a number; 0 goes back");
     m_back = [this] { openPlayers(); };
@@ -427,7 +431,7 @@ void ConsoleMenu::openPlayerActions(int f_identity_id)
     m_text_entry = false;
     m_items = {
         {QStringLiteral("kick"), [this, f_identity_id] {
-             ClientSession *l_target = m_server->sessionById(f_identity_id);
+             ClientSession *l_target = m_parts.players->sessionById(f_identity_id);
              if (l_target) {
                  l_target->write(ao2::KickToClient{.reason = QStringLiteral("Kicked from the server console.")}.write());
                  l_target->closeSocket();
@@ -446,7 +450,7 @@ void ConsoleMenu::openPlayerActions(int f_identity_id)
 
 void ConsoleMenu::openPlugins()
 {
-    auto l_manager = m_server->services()->resolve<PluginManager>(QStringLiteral("akashi.plugins"));
+    auto l_manager = m_parts.services->resolve<PluginManager>(QStringLiteral("akashi.plugins"));
     QList<PluginInfo> l_plugins = l_manager ? l_manager->plugins() : QList<PluginInfo>();
     std::sort(l_plugins.begin(), l_plugins.end(), [](const PluginInfo &a, const PluginInfo &b) {
         return a.id < b.id;
@@ -479,7 +483,7 @@ void ConsoleMenu::openPlugins()
 
 void ConsoleMenu::openPluginActions(const QString &f_plugin_id)
 {
-    auto l_manager = m_server->services()->resolve<PluginManager>(QStringLiteral("akashi.plugins"));
+    auto l_manager = m_parts.services->resolve<PluginManager>(QStringLiteral("akashi.plugins"));
     const auto l_info = l_manager ? l_manager->pluginInfo(f_plugin_id) : std::nullopt;
     if (!l_info) {
         openPlugins();
@@ -603,7 +607,7 @@ void ConsoleMenu::openBroadcast()
 {
     m_back = [this] { openMain(); };
     openTextEntry(QStringLiteral("broadcast"), QStringLiteral("message"), false, [this](const QString &f_message) {
-        m_server->broadcast(ao2::ChatToClient{.name = m_server->serverNickname(), .message = f_message, .from_server = true}.write());
+        m_parts.broadcaster->toAll(ao2::ChatToClient{.name = m_parts.settings->nickname(), .message = f_message, .from_server = true}.write());
         printOut(QStringLiteral("Broadcast sent."));
         openMain();
     });
@@ -614,7 +618,7 @@ void ConsoleMenu::openBroadcast()
 // mode instead of offering to switch it.
 void ConsoleMenu::openAuthentication()
 {
-    const QString l_system_id = m_server->activeAuthSystemId();
+    const QString l_system_id = m_parts.authenticators->activeId();
     QString l_mode = l_system_id;
     if (l_system_id == QStringLiteral("password")) {
         l_mode = QStringLiteral("simple (one shared modpass)");
@@ -649,7 +653,7 @@ void ConsoleMenu::openAuthentication()
 // accounts.
 void ConsoleMenu::openListUsers()
 {
-    const AccountStore &l_accounts = m_server->database()->accounts;
+    const AccountStore &l_accounts = m_parts.database->accounts;
     const QStringList l_users = l_accounts.names();
     if (l_users.isEmpty()) {
         printOut(QStringLiteral("No users are in the database."));
@@ -668,12 +672,12 @@ void ConsoleMenu::openAddUserPrompt()
     openTextEntry(QStringLiteral("add a user"), QStringLiteral("username"), false, [this](const QString &f_username) {
         m_back = [this] { openAuthentication(); };
         openTextEntry(QStringLiteral("add a user"), QStringLiteral("password"), true, [this, f_username](const QString &f_password) {
-            if (!commands::passwordMeetsRequirements(m_server->serverSettings(), f_username, f_password)) {
+            if (!commands::passwordMeetsRequirements(m_parts.settings, f_username, f_password)) {
                 printOut(QStringLiteral("That password does not meet the server's password requirements."));
                 openAuthentication();
                 return;
             }
-            printOut(m_server->database()->accounts.create(f_username, f_password, AclRolesHandler::NONE_ID)
+            printOut(m_parts.database->accounts.create(f_username, f_password, AclRolesHandler::NONE_ID)
                          ? QStringLiteral("Created user %1. Assign a role to give them permissions.").arg(f_username)
                          : QStringLiteral("Unable to create user %1; does a user with that name already exist?").arg(f_username));
             openAuthentication();
@@ -690,7 +694,7 @@ void ConsoleMenu::openRemoveUserPrompt()
             openAuthentication();
             return;
         }
-        printOut(m_server->database()->accounts.remove(f_username)
+        printOut(m_parts.database->accounts.remove(f_username)
                      ? QStringLiteral("Removed user %1.").arg(f_username)
                      : QStringLiteral("Unable to remove user %1; does it exist?").arg(f_username));
         openAuthentication();
@@ -711,12 +715,12 @@ void ConsoleMenu::openAssignRolePrompt()
         }
         m_back = [this] { openAuthentication(); };
         openTextEntry(QStringLiteral("assign a role"), QStringLiteral("role id"), false, [this, f_username](const QString &f_role_id) {
-            if (!m_server->aclRolesHandler()->roleExists(f_role_id)) {
+            if (!m_parts.roles->roleExists(f_role_id)) {
                 printOut(QStringLiteral("That role doesn't exist!"));
                 openAuthentication();
                 return;
             }
-            printOut(m_server->database()->accounts.setRole(f_username, f_role_id)
+            printOut(m_parts.database->accounts.setRole(f_username, f_role_id)
                          ? QStringLiteral("Assigned role %1 to user %2.").arg(f_role_id, f_username)
                          : QStringLiteral("%1 wasn't found!").arg(f_username));
             openAuthentication();
@@ -732,12 +736,12 @@ void ConsoleMenu::openChangePasswordPrompt()
     openTextEntry(QStringLiteral("change a password"), QStringLiteral("username"), false, [this](const QString &f_username) {
         m_back = [this] { openAuthentication(); };
         openTextEntry(QStringLiteral("change a password"), QStringLiteral("new password"), true, [this, f_username](const QString &f_password) {
-            if (!commands::passwordMeetsRequirements(m_server->serverSettings(), f_username, f_password)) {
+            if (!commands::passwordMeetsRequirements(m_parts.settings, f_username, f_password)) {
                 printOut(QStringLiteral("That password does not meet the server's password requirements."));
                 openAuthentication();
                 return;
             }
-            printOut(m_server->database()->accounts.setPassword(f_username, f_password)
+            printOut(m_parts.database->accounts.setPassword(f_username, f_password)
                          ? QStringLiteral("Changed the password of %1.").arg(f_username)
                          : QStringLiteral("There was an error changing the password; does %1 exist?").arg(f_username));
             openAuthentication();
@@ -752,8 +756,8 @@ void ConsoleMenu::openModpassPrompt()
 {
     m_back = [this] { openAuthentication(); };
     openTextEntry(QStringLiteral("change the modpass"), QStringLiteral("new modpass"), true, [this](const QString &f_modpass) {
-        m_server->serverSettings()->modpass.set(f_modpass);
-        m_server->configStore()->settings(QStringLiteral("config"))->sync();
+        m_parts.settings->modpass.set(f_modpass);
+        m_parts.config->settings(QStringLiteral("config"))->sync();
         printOut(QStringLiteral("Modpass changed; it applies to the next login."));
         openAuthentication();
     });

@@ -3,8 +3,12 @@
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/broadcaster.h"
+#include "core/character_list.h"
 #include "core/client_identity.h"
-#include "core/server_context.h"
+#include "core/player_directory.h"
+#include "core/server_parts.h"
+#include "core/server_settings.h"
 #include "core/text_filter_registry.h"
 #include "packets/text_utils.h"
 #include "plugins/service_registry.h"
@@ -30,20 +34,20 @@ namespace {
 
 // Who the event is about. Null when nobody in particular did it; then checks
 // pass and nothing is sent.
-akashi::ClientIdentity *identityFor(ServerContext *f_server, const RuleContext &f_context)
+akashi::ClientIdentity *identityFor(const ServerParts &f_parts, const RuleContext &f_context)
 {
-    return f_server->identityById(f_context.client_identity_id);
+    return f_parts.players->identityById(f_context.client_identity_id);
 }
 
-akashi::Area *areaFor(ServerContext *f_server, const RuleContext &f_context)
+akashi::Area *areaFor(const ServerParts &f_parts, const RuleContext &f_context)
 {
-    return f_server->areaById(f_context.area_id);
+    return f_parts.world->areaById(f_context.area_id);
 }
 
 // --- Check factories. Each builds one before-rule from its arguments. ---
 
 // The unconditional "no".
-BeforeRuleFunction block(ServerContext *, ServiceRegistry &, const QVariantMap &f_args)
+BeforeRuleFunction block(const ServerParts &, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_message = f_args.value(QStringLiteral("message"), QStringLiteral("You cannot do that here.")).toString();
     return [l_message](const RuleContext &) -> RuleVerdict {
@@ -60,7 +64,7 @@ BeforeRuleFunction block(ServerContext *, ServiceRegistry &, const QVariantMap &
 // spoken taken-in-area default. Both events' payloads carry character_id.
 // The world resolves through the service registry, so the policy runs
 // wherever the world lives, servers and tests alike.
-BeforeRuleFunction checkCharacter(ServerContext *, ServiceRegistry &f_services, const QVariantMap &f_args)
+BeforeRuleFunction checkCharacter(const ServerParts &, ServiceRegistry &f_services, const QVariantMap &f_args)
 {
     std::shared_ptr<World> l_world = f_services.resolve<World>(QStringLiteral("akashi.world"));
     if (!l_world) {
@@ -105,7 +109,7 @@ BeforeRuleFunction checkCharacter(ServerContext *, ServiceRegistry &f_services, 
 // bypass permission. The setting vocabulary is Area's Q_PROPERTY surface
 // (music_allowed, wtce_allowed, ...), read through the metaobject, so a
 // new area knob can be checked with zero code here.
-BeforeRuleFunction checkSetting(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
+BeforeRuleFunction checkSetting(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_setting = f_args.value(QStringLiteral("setting")).toString();
     QString l_message = f_args.value(QStringLiteral("message"), QStringLiteral("That is disabled in this area.")).toString();
@@ -114,13 +118,13 @@ BeforeRuleFunction checkSetting(ServerContext *f_server, ServiceRegistry &, cons
     if (l_property_index < 0) {
         qCWarning(akashiConfig) << "check_setting rule references unknown setting" << l_setting << "- the rule will never block.";
     }
-    return [f_server, l_message, l_bypass, l_property_index](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts, l_message, l_bypass, l_property_index](const RuleContext &f_ctx) -> RuleVerdict {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_area || l_property_index < 0)
             return {};
         if (Area::staticMetaObject.property(l_property_index).read(l_area).toBool())
             return {};
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
             return {};
         return {false, l_message};
@@ -128,10 +132,10 @@ BeforeRuleFunction checkSetting(ServerContext *f_server, ServiceRegistry &, cons
 }
 
 // Refuses blank IC messages where the area forbids them.
-BeforeRuleFunction checkBlankposting(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+BeforeRuleFunction checkBlankposting(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> RuleVerdict {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_area || l_area->isBlankpostingAllowed())
             return {};
         if (!f_ctx.payload.contains(QStringLiteral("message")))
@@ -145,18 +149,18 @@ BeforeRuleFunction checkBlankposting(ServerContext *f_server, ServiceRegistry &,
 
 // Refuses unknown character folders where the area forbids iniswapping;
 // swapping to a listed character stays allowed, as it always was.
-BeforeRuleFunction checkIniswap(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+BeforeRuleFunction checkIniswap(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> RuleVerdict {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_area || !l_identity || l_area->isIniswapAllowed())
             return {};
         const QString l_char_name = f_ctx.payload.value(QStringLiteral("char_name")).toString();
         if (l_char_name.isEmpty() || l_char_name.compare(l_identity->character(), Qt::CaseInsensitive) == 0)
             return {};
         const QStringList l_split = l_char_name.split(QStringLiteral("/"));
-        if (!f_server->characters().contains(l_split.at(0), Qt::CaseInsensitive) || l_split.contains(QStringLiteral("..")))
+        if (!f_parts.characters->names().contains(l_split.at(0), Qt::CaseInsensitive) || l_split.contains(QStringLiteral("..")))
             return {false, QStringLiteral("Iniswapping is not allowed in this area.")};
         return {};
     };
@@ -165,11 +169,11 @@ BeforeRuleFunction checkIniswap(ServerContext *f_server, ServiceRegistry &, cons
 // Refuses a custom showname where the area forbids them. Payload-dependent,
 // so it is its own action rather than a check_setting; the handler keeps
 // the length and whitespace hygiene.
-BeforeRuleFunction checkShowname(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+BeforeRuleFunction checkShowname(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> RuleVerdict {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_area || !l_identity || l_area->isShownameAllowed())
             return {};
         const QString l_showname = stripZalgo(f_ctx.payload.value(QStringLiteral("showname")).toString().trimmed());
@@ -180,10 +184,10 @@ BeforeRuleFunction checkShowname(ServerContext *f_server, ServiceRegistry &, con
 }
 
 // Enforces the area's evidence mod (FFA/CM/mod).
-BeforeRuleFunction checkEvidenceAccess(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+BeforeRuleFunction checkEvidenceAccess(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> RuleVerdict {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (l_identity && !l_identity->canModifyEvidence())
             return {false, QStringLiteral("You are not allowed to modify the evidence here.")};
         return {};
@@ -192,11 +196,11 @@ BeforeRuleFunction checkEvidenceAccess(ServerContext *f_server, ServiceRegistry 
 
 // Holds a locked background against everyone without the named grant -
 // the formerly unnamed "is logged in" privilege, now grantable to roles.
-BeforeRuleFunction checkBackground(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+BeforeRuleFunction checkBackground(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> RuleVerdict {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> RuleVerdict {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (l_area && l_area->isBgLocked() && l_identity && !l_identity->canPerform(permission::change_locked_background))
             return {false, QStringLiteral("This area's background is locked.")};
         return {};
@@ -206,19 +210,19 @@ BeforeRuleFunction checkBackground(ServerContext *f_server, ServiceRegistry &, c
 // Blocks free /play-style music or ambience (payload source "play") while
 // the area's play command is off, unless the player owns the area or holds
 // the bypass permission.
-BeforeRuleFunction checkFreePlay(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
+BeforeRuleFunction checkFreePlay(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_message = f_args.value(QStringLiteral("message"), QStringLiteral("Free music play is disabled in this area.")).toString();
     QString l_bypass = f_args.value(QStringLiteral("bypass")).toString();
-    return [f_server, l_message, l_bypass](const RuleContext &f_ctx) -> RuleVerdict {
+    return [&f_parts, l_message, l_bypass](const RuleContext &f_ctx) -> RuleVerdict {
         if (f_ctx.payload.value(QStringLiteral("source")).toString() != QStringLiteral("play"))
             return {};
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_area || l_area->isPlayEnabled())
             return {};
         if (l_area->owners().contains(f_ctx.client_identity_id))
             return {};
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
             return {};
         return {false, l_message};
@@ -228,17 +232,17 @@ BeforeRuleFunction checkFreePlay(ServerContext *f_server, ServiceRegistry &, con
 // Blocks WT/CE splashes (payload kind "wtce") while the area's wtce setting
 // is off. Penalties (kind "penalty") were never limited by the setting and
 // pass through.
-BeforeRuleFunction checkWtce(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
+BeforeRuleFunction checkWtce(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_message = f_args.value(QStringLiteral("message"), QStringLiteral("WTCE animations have been disabled in this area.")).toString();
     QString l_bypass = f_args.value(QStringLiteral("bypass")).toString();
-    return [f_server, l_message, l_bypass](const RuleContext &f_ctx) -> RuleVerdict {
+    return [&f_parts, l_message, l_bypass](const RuleContext &f_ctx) -> RuleVerdict {
         if (f_ctx.payload.value(QStringLiteral("kind")).toString() != QStringLiteral("wtce"))
             return {};
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_area || l_area->isWtceAllowed())
             return {};
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_bypass.isEmpty() && l_identity && l_identity->canPerform(l_bypass))
             return {};
         return {false, l_message};
@@ -250,15 +254,15 @@ BeforeRuleFunction checkWtce(ServerContext *f_server, ServiceRegistry &, const Q
 
 // Downgrades shouts to plain messages where the area's shout knob is off.
 // The protocol hygiene (custom "4", [0,4] range) stays with the handler.
-TransformRuleFunction stripShouts(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+TransformRuleFunction stripShouts(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> QVariantMap {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> QVariantMap {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_area || l_area->isShoutAllowed())
             return {};
         if (f_ctx.payload.value(QStringLiteral("objection_mod")).toString() == QStringLiteral("0"))
             return {};
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (l_identity)
             l_identity->sendServerMessage(QStringLiteral("Shouts have been disabled in this area."));
         return {{QStringLiteral("objection_mod"), QStringLiteral("0")}};
@@ -267,16 +271,16 @@ TransformRuleFunction stripShouts(ServerContext *f_server, ServiceRegistry &, co
 
 // Runs one named text filter over the payload's message. Transforms
 // rewrite, they never refuse: a filter that drops leaves the message alone.
-TransformRuleFunction applyFilter(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
+TransformRuleFunction applyFilter(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_filter = f_args.value(QStringLiteral("filter")).toString();
     if (l_filter.isEmpty()) {
         qCWarning(akashiConfig) << "apply_filter rule names no filter - the rule will never rewrite.";
     }
-    return [f_server, l_filter](const RuleContext &f_ctx) -> QVariantMap {
+    return [&f_parts, l_filter](const RuleContext &f_ctx) -> QVariantMap {
         if (l_filter.isEmpty() || !f_ctx.payload.contains(QStringLiteral("message")))
             return {};
-        const auto l_result = f_server->textFilterRegistry()->applyFilter(l_filter, f_ctx.payload.value(QStringLiteral("message")).toString());
+        const auto l_result = f_parts.text_filters->applyFilter(l_filter, f_ctx.payload.value(QStringLiteral("message")).toString());
         if (!l_result)
             return {};
         return {{QStringLiteral("message"), *l_result}};
@@ -286,13 +290,13 @@ TransformRuleFunction applyFilter(ServerContext *f_server, ServiceRegistry &, co
 // Medieval-izes the message while the area's medieval knob is on. Dedicated
 // knob-reading action, same shape as check_blankposting, so /medievalmode
 // keeps working with no rule edits.
-TransformRuleFunction applyMedieval(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+TransformRuleFunction applyMedieval(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) -> QVariantMap {
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) -> QVariantMap {
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_area || !l_area->isMedievalMode() || !f_ctx.payload.contains(QStringLiteral("message")))
             return {};
-        const auto l_result = f_server->textFilterRegistry()->applyFilter(QStringLiteral("medieval"), f_ctx.payload.value(QStringLiteral("message")).toString());
+        const auto l_result = f_parts.text_filters->applyFilter(QStringLiteral("medieval"), f_ctx.payload.value(QStringLiteral("message")).toString());
         if (!l_result)
             return {};
         return {{QStringLiteral("message"), *l_result}};
@@ -302,29 +306,29 @@ TransformRuleFunction applyMedieval(ServerContext *f_server, ServiceRegistry &, 
 // --- Reaction factories. Each builds one after-rule. ---
 
 // A server OOC message to the player, or to the whole area.
-AfterRuleFunction sendMessage(ServerContext *f_server, ServiceRegistry &, const QVariantMap &f_args)
+AfterRuleFunction sendMessage(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &f_args)
 {
     QString l_message = f_args.value(QStringLiteral("message")).toString();
     bool l_to_area = f_args.value(QStringLiteral("target")).toString() == QStringLiteral("area");
-    return [f_server, l_message, l_to_area](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+    return [&f_parts, l_message, l_to_area](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_identity || l_message.isEmpty())
             return;
         if (l_to_area)
-            f_server->broadcast(serverMessage(*f_server->serverSettings(), l_message), l_identity->areaId());
+            f_parts.broadcaster->toArea(serverMessage(*f_parts.settings, l_message), l_identity->areaId());
         else
             l_identity->sendServerMessage(l_message);
     };
 }
 
-AfterRuleFunction sendEvidenceList(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendEvidenceList(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_identity || !l_area)
             return;
-        const QList<akashi::ClientIdentity *> l_identities = f_server->identities();
+        const QList<akashi::ClientIdentity *> l_identities = f_parts.players->identities();
         for (akashi::ClientIdentity *l_other : l_identities) {
             if (l_other->areaId() == l_identity->areaId())
                 l_other->updateEvidenceList();
@@ -332,11 +336,11 @@ AfterRuleFunction sendEvidenceList(ServerContext *f_server, ServiceRegistry &, c
     };
 }
 
-AfterRuleFunction sendPenalties(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendPenalties(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_identity || !l_area)
             return;
         l_identity->sendPacket(ao2::PenaltyToClient{.bar = 1, .value = l_area->defHP()}.write());
@@ -344,21 +348,21 @@ AfterRuleFunction sendPenalties(ServerContext *f_server, ServiceRegistry &, cons
     };
 }
 
-AfterRuleFunction sendBackground(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendBackground(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (l_identity && l_area)
             l_identity->sendPacket(ao2::BackgroundToClient{.background = l_area->background(), .position = l_area->side()}.write());
     };
 }
 
-AfterRuleFunction sendTimers(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendTimers(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_identity || !l_area)
             return;
         for (int i = 1; const Countdown *l_timer = l_area->timer(i); ++i) {
@@ -374,27 +378,27 @@ AfterRuleFunction sendTimers(ServerContext *f_server, ServiceRegistry &, const Q
 }
 
 // The music list, the ambience, and the current song.
-AfterRuleFunction sendSong(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendSong(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (!l_identity || !l_area)
             return;
         l_identity->sendPacket(ao2::SongListToClient{.songs = l_area->jukebox()->resolvedList()}.write());
-        l_identity->sendPacket(ao2::MusicToClient{.song = l_area->currentAmbience(), .showname = f_server->serverNickname(), .loops = true, .channel = 1}.write());
-        l_identity->sendPacket(ao2::MusicToClient{.song = l_area->currentMusic(), .showname = f_server->serverNickname(), .loops = true}.write());
+        l_identity->sendPacket(ao2::MusicToClient{.song = l_area->currentAmbience(), .showname = f_parts.settings->nickname(), .loops = true, .channel = 1}.write());
+        l_identity->sendPacket(ao2::MusicToClient{.song = l_area->currentMusic(), .showname = f_parts.settings->nickname(), .loops = true}.write());
     };
 }
 
 // The floor's area list and a full ARUP, only when the floor changed.
-AfterRuleFunction sendFloorAreas(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendFloorAreas(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
+    return [&f_parts](const RuleContext &f_ctx) {
         int l_from_floor = f_ctx.payload.value(QStringLiteral("from_floor"), -1).toInt();
         if (l_from_floor == f_ctx.floor_id)
             return;
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_identity)
             return;
         l_identity->sendPacket(ao2::AreaListToClient{.names = l_identity->floorAreaNames()}.write());
@@ -402,11 +406,11 @@ AfterRuleFunction sendFloorAreas(ServerContext *f_server, ServiceRegistry &, con
     };
 }
 
-AfterRuleFunction sendAreaDescription(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendAreaDescription(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (l_identity && l_area && l_area->sendAreaMessageOnJoin())
             l_identity->sendServerMessage(l_area->areaMessage());
     };
@@ -414,31 +418,31 @@ AfterRuleFunction sendAreaDescription(ServerContext *f_server, ServiceRegistry &
 
 // Leaving an area takes the invitation with it, unless the player owns the
 // area they left.
-AfterRuleFunction revokeInvite(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction revokeInvite(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
+    return [&f_parts](const RuleContext &f_ctx) {
         const int l_from = f_ctx.payload.value(QStringLiteral("from_area"), -1).toInt();
-        akashi::Area *l_area = f_server->areaById(l_from);
+        akashi::Area *l_area = f_parts.world->areaById(l_from);
         if (l_area && !l_area->owners().contains(f_ctx.client_identity_id))
             l_area->uninvite(f_ctx.client_identity_id);
     };
 }
 
-AfterRuleFunction sendLockNotice(ServerContext *f_server, ServiceRegistry &, const QVariantMap &)
+AfterRuleFunction sendLockNotice(const ServerParts &f_parts, ServiceRegistry &, const QVariantMap &)
 {
-    return [f_server](const RuleContext &f_ctx) {
-        akashi::ClientIdentity *l_identity = identityFor(f_server, f_ctx);
-        akashi::Area *l_area = areaFor(f_server, f_ctx);
+    return [&f_parts](const RuleContext &f_ctx) {
+        akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
+        akashi::Area *l_area = areaFor(f_parts, f_ctx);
         if (l_identity && l_area && l_area->lockState() == akashi::Area::LockState::Spectatable)
-            l_identity->sendServerMessage(QStringLiteral("Area ") + f_server->areaName(f_ctx.area_id) + QStringLiteral(" is spectate-only; to chat IC you will need to be invited by the CM."));
+            l_identity->sendServerMessage(QStringLiteral("Area ") + f_parts.world->areaName(f_ctx.area_id) + QStringLiteral(" is spectate-only; to chat IC you will need to be invited by the CM."));
     };
 }
 
 // --- The catalog. Registration walks these tables. ---
 
-using BeforeFactory = BeforeRuleFunction (*)(ServerContext *, ServiceRegistry &, const QVariantMap &);
-using AfterFactory = AfterRuleFunction (*)(ServerContext *, ServiceRegistry &, const QVariantMap &);
-using TransformFactory = TransformRuleFunction (*)(ServerContext *, ServiceRegistry &, const QVariantMap &);
+using BeforeFactory = BeforeRuleFunction (*)(const ServerParts &, ServiceRegistry &, const QVariantMap &);
+using AfterFactory = AfterRuleFunction (*)(const ServerParts &, ServiceRegistry &, const QVariantMap &);
+using TransformFactory = TransformRuleFunction (*)(const ServerParts &, ServiceRegistry &, const QVariantMap &);
 
 struct CheckDef
 {
@@ -492,17 +496,17 @@ constexpr ReactionDef s_reactions[] = {
 
 } // namespace
 
-void registerCoreRuleActions(ServerContext *f_server, RuleRegistry *f_registry)
+void registerCoreRuleActions(const ServerParts &f_parts, RuleRegistry &f_registry)
 {
     const QString l_owner = QStringLiteral("core");
     for (const CheckDef &l_check : s_checks) {
-        f_registry->registerBeforeAction(QLatin1String(l_check.name), std::bind_front(l_check.build, f_server), l_owner);
+        f_registry.registerBeforeAction(QLatin1String(l_check.name), std::bind_front(l_check.build, std::cref(f_parts)), l_owner);
     }
     for (const TransformDef &l_transform : s_transforms) {
-        f_registry->registerTransformAction(QLatin1String(l_transform.name), std::bind_front(l_transform.build, f_server), l_owner);
+        f_registry.registerTransformAction(QLatin1String(l_transform.name), std::bind_front(l_transform.build, std::cref(f_parts)), l_owner);
     }
     for (const ReactionDef &l_reaction : s_reactions) {
-        f_registry->registerAfterAction(QLatin1String(l_reaction.name), std::bind_front(l_reaction.build, f_server), l_owner);
+        f_registry.registerAfterAction(QLatin1String(l_reaction.name), std::bind_front(l_reaction.build, std::cref(f_parts)), l_owner);
     }
 }
 

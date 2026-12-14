@@ -79,16 +79,16 @@ bool TargetPlayer::isPmMuted() const { return m_identity->isPmMuted(); }
 
 // -- CommandContext --
 
-CommandContext::CommandContext(ClientIdentity *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+CommandContext::CommandContext(ClientIdentity &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
                                const QString &f_command_name) :
     CommandCall(f_command_name, f_arguments),
-    m_invoker(f_invoker),
-    m_server(f_server)
+    m_invoker(&f_invoker),
+    m_parts(f_parts)
 {}
 
-CommandContext::CommandContext(ClientSession *f_invoker, ServerContext *f_server, const QStringList &f_arguments,
+CommandContext::CommandContext(ClientSession &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
                                const QString &f_command_name) :
-    CommandContext(f_invoker->active_identity, f_server, f_arguments, f_command_name)
+    CommandContext(*f_invoker.active_identity, f_parts, f_arguments, f_command_name)
 {}
 
 int CommandContext::identityId() const { return m_invoker->id(); }
@@ -227,13 +227,6 @@ int CommandContext::genRand(int f_min, int f_max)
 akashi::ServiceRegistry *CommandContext::services() const
 {
     return parts().services;
-}
-
-const ServerParts &CommandContext::parts() const { return m_invoker->parts(); }
-
-ServerContext *CommandContext::server() const
-{
-    return m_server;
 }
 
 } // namespace akashi

@@ -14,11 +14,10 @@
 #include <QString>
 #include <QStringList>
 
-class ServerContext;
-
 namespace akashi {
 
 class ClientIdentity;
+struct ServerParts;
 
 // The server's commands, as a service. Plugins can also put functions in front
 // of a command here.
@@ -26,8 +25,8 @@ class AKASHI_CORE_EXPORT CommandService : public CommandRegistry, public Service
 {
   public:
     // The commands may use the whole server.
-    explicit CommandService(ServerContext *f_server = nullptr) :
-        m_server(f_server) {}
+    explicit CommandService(const ServerParts *f_parts = nullptr) :
+        m_parts(f_parts) {}
 
     // Runs a command somebody typed, with the functions that plugins put in
     // front of it.
@@ -53,7 +52,7 @@ class AKASHI_CORE_EXPORT CommandService : public CommandRegistry, public Service
   private:
     void runFrom(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const;
 
-    ServerContext *m_server;
+    const ServerParts *m_parts;
     QHash<QString, QList<CommandShadow>> m_shadows;
 };
 

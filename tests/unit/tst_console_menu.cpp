@@ -1,5 +1,6 @@
 // AI-generated: written by Claude.
 #include "core/console_menu.h"
+#include "core/server_parts.h"
 
 #include <QTest>
 
@@ -18,16 +19,18 @@ class tst_ConsoleMenu : public QObject
 
   private:
     // The menu is driven through its sink; the tasks view needs no server.
-    // Limitation: this menu runs without a ServerContext, so the rebuilt
+    // Limitation: this menu runs without a Server, so the rebuilt
     // authentication views (user management, the modpass entry) are not
     // drivable here - they read the server on open. The protocol suite and
     // the live playtests cover them.
     ConsoleMenu *makeMenu(QByteArray *f_capture, bool f_vt);
+
+    const ServerParts m_parts;
 };
 
 ConsoleMenu *tst_ConsoleMenu::makeMenu(QByteArray *f_capture, bool f_vt)
 {
-    auto *l_menu = new ConsoleMenu(nullptr, this);
+    auto *l_menu = new ConsoleMenu(m_parts, this);
     l_menu->setSink([f_capture](const QByteArray &f_bytes) { f_capture->append(f_bytes); });
     // VT sequences only exist together with the interactive repaint mode.
     l_menu->setInteractive(f_vt, f_vt);

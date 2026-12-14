@@ -3,7 +3,6 @@
 #include "akashi/logging_categories.h"
 #include "core/console_input.h"
 #include "core/console_menu.h"
-#include "core/server_context.h"
 
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -13,9 +12,9 @@
 
 namespace akashi {
 
-ConsolePanelServer::ConsolePanelServer(ServerContext *f_server, QObject *parent) :
+ConsolePanelServer::ConsolePanelServer(ConsoleMenu &f_console, QObject *parent) :
     QObject(parent),
-    m_server(f_server)
+    m_console(f_console)
 {}
 
 bool ConsolePanelServer::listen(const QString &f_socket_name)
@@ -41,7 +40,7 @@ bool ConsolePanelServer::listen(const QString &f_socket_name)
 void ConsolePanelServer::acceptConnection()
 {
     while (QLocalSocket *l_socket = m_socket_server->nextPendingConnection()) {
-        new ConsolePanelSession(l_socket, m_server->consoleMenu(), this);
+        new ConsolePanelSession(l_socket, &m_console, this);
     }
 }
 

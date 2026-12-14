@@ -1,0 +1,867 @@
+//////////////////////////////////////////////////////////////////////////////////////
+//    akashi - a server for Attorney Online 2                                       //
+//    Copyright (C) 2020  scatterflower                                             //
+//                                                                                  //
+//    This program is free software: you can redistribute it and/or modify          //
+//    it under the terms of the GNU Affero General Public License as                //
+//    published by the Free Software Foundation, either version 3 of the            //
+//    License, or (at your option) any later version.                               //
+//                                                                                  //
+//    This program is distributed in the hope that it will be useful,               //
+//    but WITHOUT ANY WARRANTY; without even the implied warranty of                //
+//    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the                 //
+//    GNU Affero General Public License for more details.                           //
+//                                                                                  //
+//    You should have received a copy of the GNU Affero General Public License      //
+//    along with this program.  If not, see <https://www.gnu.org/licenses/>.        //
+//////////////////////////////////////////////////////////////////////////////////////
+
+#include "core/server.h"
+
+#include "akashi/event.h"
+#include "akashi/log_event.h"
+#include "akashi/logging_categories.h"
+#include "connection/listener.h"
+#include "core/actions/area_actions.h"
+#include "core/actions/background_actions.h"
+#include "core/actions/character_actions.h"
+#include "core/actions/evidence_actions.h"
+#include "core/actions/ic_chat_actions.h"
+#include "core/actions/judge_actions.h"
+#include "core/actions/movement_actions.h"
+#include "core/actions/music_actions.h"
+#include "core/actions/notecard_actions.h"
+#include "core/actions/ooc_chat_actions.h"
+#include "core/actions/testimony_actions.h"
+#include "core/actions/timer_actions.h"
+#include "core/arup_broadcaster.h"
+#include "core/auth_throttle.h"
+#include "core/authenticator_registry.h"
+#include "core/broadcaster.h"
+#include "core/client_session.h"
+#include "core/command_list_sender.h"
+#include "core/command_service.h"
+#include "core/config_service.h"
+#include "core/console_menu.h"
+#include "core/core_authenticators.h"
+#include "core/core_text_filters.h"
+#include "core/database_service.h"
+#include "core/database_tasks.h"
+#include "core/discord_hook.h"
+#include "core/ipid.h"
+#include "core/log_service.h"
+#include "core/login_setup.h"
+#include "core/moderation_service.h"
+#include "core/network_service.h"
+#include "core/permission_registry.h"
+#include "core/permission_setup.h"
+#include "core/rule_actions.h"
+#include "core/scheduler.h"
+#include "core/server_database.h"
+#include "core/server_plugins.h"
+#include "core/server_publisher.h"
+#include "core/server_settings.h"
+#include "core/text_filter_registry.h"
+#include "core/world_editor.h"
+#include "log/text_log_writer.h"
+#include "packets/area_music.h"
+#include "packets/chat.h"
+#include "packets/handshake.h"
+#include "packets/ic.h"
+#include "packets/moderation.h"
+#include "packets/packet_service.h"
+#include "plugins/plugin_manager.h"
+#include "plugins/service_registry.h"
+#include "protocol/ao2/chat.h"
+#include "protocol/ao2/handshake.h"
+#include "protocol/ao2/moderation.h"
+#include "protocol/ao2/music.h"
+#include "protocol/ao2/players.h"
+#include "protocol/ao2_format.h"
+#include "protocol/packet.h"
+#include "server_commands/area_commands.h"
+#include "server_commands/argument_types.h"
+#include "server_commands/authentication_commands.h"
+#include "server_commands/casing_commands.h"
+#include "server_commands/messaging_commands.h"
+#include "server_commands/moderation_commands.h"
+#include "server_commands/music_commands.h"
+#include "server_commands/plugin_commands.h"
+#include "server_commands/roleplay_commands.h"
+#include "server_commands/rule_commands.h"
+#include "settings/setting_notifier.h"
+#include "shared/files.h"
+#include "shared/thread_assert.h"
+#include "world/area.h"
+#include "world/config_loading.h"
+#include "world/floor.h"
+#include "world/jukebox.h"
+#include "world/rule_registry.h"
+#include "world/world.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
+
+#include <algorithm>
+#include <functional>
+#include <utility>
+
+namespace akashi {
+
+// The most bytes one text from a client may have.
+static const quint64 MAX_TEXT_BYTES = 30720;
+
+// Long enough for a moderator to look at what somebody did and type a command
+// with their ID, without hitting a newcomer.
+static const int FREED_ID_REST_MS = 120000;
+
+// What the text log writes in each logging mode. Anything else, like "modcall"
+// or a plugin's mode, leaves it to write reports only.
+static TextLogWriter::Mode textLogMode(const QString &f_logging_mode)
+{
+    if (f_logging_mode == QStringLiteral("full")) {
+        return TextLogWriter::Mode::OneFile;
+    }
+    if (f_logging_mode == QStringLiteral("fullarea")) {
+        return TextLogWriter::Mode::FilePerGroup;
+    }
+    return TextLogWriter::Mode::Off;
+}
+
+static bool fileExists(const QFileInfo &f) { return f.exists() && f.isFile(); }
+static bool dirExists(const QFileInfo &f) { return f.exists() && f.isDir(); }
+
+static bool verifyServerConfig(ConfigStore *f_store, ServerSettings *f_settings)
+{
+    auto path = [&](const QString &f) { return f_store->filePath(f); };
+
+    QStringList l_dirs{path(""), path("text/")};
+    for (const QString &d : l_dirs) {
+        if (!dirExists(QFileInfo(d))) {
+            qCCritical(akashiServer) << d + " does not exist!";
+            return false;
+        }
+    }
+
+    // Trigger ini-to-json migration before checking file existence.
+    QSettings *l_areas = f_store->settings("areas");
+
+    QStringList l_files{path("config.json"), path("areas.json"), path("backgrounds.txt"),
+                        path("characters.txt"), path("music.json"),
+                        path("text/8ball.txt"), path("text/gimp.txt"), path("text/praise.txt"),
+                        path("text/reprimands.txt"), path("text/cdns.txt"), path("ipbans.json")};
+    for (const QString &f : l_files) {
+        if (!fileExists(QFileInfo(f))) {
+            qCCritical(akashiServer) << f + " does not exist!";
+            return false;
+        }
+    }
+
+    if (l_areas->childGroups().size() < 1) {
+        qCCritical(akashiServer) << "areas.json is invalid!";
+        return false;
+    }
+
+    const int l_soft = f_settings->packet_rate_limit_soft();
+    const int l_hard = f_settings->packet_rate_limit_hard();
+    if (l_soft > 0 && l_hard <= l_soft) {
+        qCritical("packet_rate_limit_hard must be greater than packet_rate_limit_soft!");
+        return false;
+    }
+    if (l_soft <= 0)
+        qWarning("packet_rate_limit_soft is 0 or less, warning threshold is disabled!");
+    if (l_hard <= 0)
+        qWarning("packet_rate_limit_hard is 0 or less, rate limiting is disabled!");
+
+    return true;
+}
+
+static int resolveServerPort(ConfigStore *f_store, ServerSettings *f_settings)
+{
+    if (f_store->settings("config")->contains("Options/webao_port")) {
+        qWarning("webao_port is deprecated, use port instead");
+        return f_settings->webao_port();
+    }
+    return f_settings->port();
+}
+
+// Reads and checks everything, but lets nobody in.
+static bool isCheckOnly() { return QCoreApplication::arguments().contains(QStringLiteral("--check-config")); }
+
+Server::Server(QObject *parent) :
+    QObject(parent)
+{}
+
+Server::~Server() { shutdown(); }
+
+void Server::setStage(Stage f_stage)
+{
+    if (m_stage != f_stage) {
+        m_stage = f_stage;
+        Q_EMIT stageChanged(m_stage);
+    }
+}
+
+QString Server::configPath(const QString &f_file) const { return m_config_store->filePath(f_file); }
+
+ExitCode Server::start()
+{
+    AKASHI_ASSERT_THREAD_AFFINITY();
+    setStage(Stage::Configuring);
+    auto *l_config_service = new ConfigService(ConfigStore::resolveRootPath(), this);
+    m_config_store = l_config_service;
+
+    auto l_server_settings = new ServerSettings(m_config_store);
+    const bool l_valid = l_server_settings->declare();
+    if (l_valid) {
+        convertWebaoEnable(*m_config_store);
+    }
+
+    // The roles file lives at permissions.json now; a leftover acl_roles
+    // file (INI or JSON) migrates itself once and stays behind as a backup.
+    m_config_store->migrateConfigFile(QStringLiteral("acl_roles"), QStringLiteral("json"), QStringLiteral("permissions"));
+
+    if (!l_valid || !verifyServerConfig(m_config_store, l_server_settings)) {
+        qCCritical(akashiServer) << "The server configuration is invalid!";
+        delete l_server_settings;
+        return ExitCode::InvalidConfig;
+    }
+
+    m_database_service = new DatabaseService(QStringLiteral("data"), this);
+    if (!m_database_service->open(m_config_store->filePath("akashi.db"))) {
+        delete l_server_settings;
+        return ExitCode::DatabaseError;
+    }
+
+    m_services = new ServiceRegistry(this);
+    m_services->registerService(std::make_shared<NetworkService>());
+    m_services->registerService(std::shared_ptr<ConfigService>(l_config_service, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<DatabaseService>(m_database_service, [](auto *) {}));
+
+    auto l_packets = std::make_shared<PacketService>();
+    registerHandshakePackets(l_packets->handlers());
+    registerChatPackets(l_packets->handlers());
+    registerIcPackets(l_packets->handlers());
+    registerAreaMusicPackets(l_packets->handlers());
+    registerModerationPackets(l_packets->handlers());
+    m_services->registerService(l_packets);
+
+    m_port = resolveServerPort(m_config_store, l_server_settings);
+    // buildCore constructs its own settings object.
+    delete l_server_settings;
+
+    buildCore();
+    if (!m_database->isReady()) {
+        qCCritical(akashiServer) << "The database could not be updated for this version. Server not starting; the messages above say what failed.";
+        return ExitCode::DatabaseError;
+    }
+    setStage(Stage::ServicesConstructed);
+
+    const ExitCode l_code = listen();
+    if (l_code != ExitCode::Ok) {
+        return l_code;
+    }
+    loadContent();
+    connectReload();
+    registerCommands();
+
+    connect(m_database_service, &DatabaseService::maintenanceTriggered, m_log_service, &Log::runMaintenance);
+    m_database_tasks->schedule();
+    m_database_tasks->addTo(*m_console_menu);
+    m_moderation->armStoredSanctions();
+    setStage(Stage::ContentLoaded);
+
+    startPlugins();
+    setStage(Stage::PluginsLoaded);
+
+    // After the plugins, because one of them can provide the way to log in. The
+    // port is open already, but nobody is let in before this function is done.
+    if (!m_login_setup->choose()) {
+        return ExitCode::InvalidConfig;
+    }
+    // Looking at the configuration must not create an account or write into it.
+    if (!isCheckOnly()) {
+        m_login_setup->createFirstLogin();
+    }
+
+    setStage(Stage::Listening);
+    setStage(Stage::Running);
+    return ExitCode::Ok;
+}
+
+void Server::buildCore()
+{
+    m_settings = new ServerSettings(m_config_store);
+
+    m_texts = TextData::read(*m_config_store);
+
+    m_database = new ServerDatabase(m_database_service->database());
+    m_roles = new AclRolesHandler(this);
+
+    m_permissions = new PermissionRegistry;
+    m_commands = new CommandService(&m_parts);
+    m_command_lists = new CommandListSender(*m_commands, this);
+    m_permissions->setGrantsChanged(std::bind_front(&CommandListSender::checkEverybody, m_command_lists));
+    // Before anything that uses them, plugins included.
+    commands::registerArgumentTypes(*m_commands);
+    m_rules = new RuleRegistry;
+    registerCoreRuleActions(m_parts, *m_rules);
+
+    m_console_menu = new ConsoleMenu(m_parts, this);
+    m_services->registerService(std::shared_ptr<ConsoleMenu>(m_console_menu, [](auto *) {}));
+
+    m_scheduler = new Scheduler(this);
+    m_services->registerService(std::shared_ptr<Scheduler>(m_scheduler, [](auto *) {}));
+
+    auto l_network_service = m_services->resolve<NetworkService>(QStringLiteral("akashi.network"));
+    auto *l_discord_hook = new DiscordHook(l_network_service ? l_network_service->networkManager() : nullptr, this);
+    m_services->registerService(std::shared_ptr<DiscordHook>(l_discord_hook, [](auto *) {}));
+
+    m_world = new World(m_rules, m_services, m_config_store->settings(QStringLiteral("areas")), this);
+    m_services->registerService(std::shared_ptr<World>(m_world, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<PlayerDirectory>(&m_players, [](auto *) {}));
+    connect(m_world, &World::areaBuilt, this, &Server::onAreaBuilt);
+    connect(m_world, &World::areaAboutToBeRemoved, this, &Server::onAreaAboutToBeRemoved);
+
+    m_text_filters = new TextFilterRegistry;
+
+    m_core_text_filters = std::make_unique<CoreTextFilters>(m_texts);
+    m_core_text_filters->loadMedievalWords(configPath("text/autorp.json"));
+    m_core_text_filters->registerIn(*m_text_filters);
+
+    m_auth_throttle = new AuthThrottle(m_settings->max_login_attempts(),
+                                       m_settings->login_lockout_seconds());
+
+    // Every authentication system the server could run; plugins add their
+    // own before the launch-time resolution picks the one active system.
+    m_logins = new AuthenticatorRegistry;
+    m_logins->registerAuthenticator(
+        std::make_shared<PasswordAuthenticator>(m_settings), QStringLiteral("core"));
+    m_logins->registerAuthenticator(
+        std::make_shared<UsernameAuthenticator>(m_database->accounts), QStringLiteral("core"));
+
+    m_log_service = new LogService(m_config_store, m_settings->logbuffer(), this);
+
+    m_text_writer = std::make_shared<TextLogWriter>(m_log_service, textLogMode(m_settings->loggingMode()), QStringLiteral("logs"));
+    m_log_service->addWriter(m_text_writer, QStringLiteral("core"));
+    m_log_service->setLoggingMode(m_settings->loggingMode());
+
+    m_services->registerService(std::shared_ptr<CommandService>(m_commands, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<PermissionRegistry>(m_permissions, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<LogService>(m_log_service, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<TextFilterRegistry>(m_text_filters, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<RuleRegistry>(m_rules, [](auto *) {}));
+    m_actions = new Actions(*m_world, m_players, *m_rules, *m_log_service, m_services);
+    m_services->registerService(std::shared_ptr<Actions>(m_actions, [](auto *) {}));
+    m_services->registerService(std::shared_ptr<AuthenticatorRegistry>(m_logins, [](auto *) {}));
+
+    m_area_updates = new ArupBroadcaster(this);
+    m_area_updates->setOwnerFormatter(std::bind_front(&Server::formatAreaOwner, this));
+    connect(m_area_updates, &ArupBroadcaster::arupFloorBroadcast, this, &Server::onAreaUpdate);
+    connect(m_area_updates, &ArupBroadcaster::arupUnicast, this, [this](const Packet &f_packet, int f_identity_id) {
+        if (ClientIdentity *l_identity = m_players.identityById(f_identity_id)) {
+            l_identity->sendPacket(f_packet);
+        }
+    });
+    createActions();
+    m_moderation = std::make_shared<CoreModerationService>(*m_database, m_players, m_characters, *m_scheduler, *m_log_service, *m_rules, m_services);
+    m_services->registerService(m_moderation);
+
+    m_login_setup = std::make_unique<LoginSetup>(*m_settings, *m_config_store, *m_logins, m_database->accounts);
+    m_permission_setup = std::make_unique<PermissionSetup>(*m_permissions, *m_roles, *m_world, *m_config_store);
+    m_world_editor = std::make_unique<WorldEditor>(*m_world, m_players, m_characters, *m_broadcaster, *m_area_updates, *m_config_store, *m_permissions, *m_permission_setup);
+    m_database_tasks = std::make_unique<DatabaseTasks>(*m_database_service, *m_database, *m_scheduler, *m_settings, m_players);
+
+    m_parts = {.world = m_world,
+               .players = &m_players,
+               .broadcaster = m_broadcaster.get(),
+               .characters = &m_characters,
+               .config = m_config_store,
+               .settings = m_settings,
+               .texts = &m_texts,
+               .area_actions = m_area_actions.get(),
+               .background_actions = m_background_actions.get(),
+               .notecard_actions = m_notecard_actions.get(),
+               .testimony_actions = m_testimony_actions.get(),
+               .timer_actions = m_timer_actions.get(),
+               .music_actions = m_music_actions.get(),
+               .ic_chat_actions = m_ic_chat_actions.get(),
+               .ooc_chat_actions = m_ooc_chat_actions.get(),
+               .evidence_actions = m_evidence_actions.get(),
+               .judge_actions = m_judge_actions.get(),
+               .movement_actions = m_movement_actions.get(),
+               .character_actions = m_character_actions.get(),
+               .rules = m_rules,
+               .text_filters = m_text_filters,
+               .permissions = m_permissions,
+               .roles = m_roles,
+               .commands = m_commands,
+               .command_lists = m_command_lists,
+               .moderation = m_moderation.get(),
+               .database = m_database,
+               .authenticators = m_logins,
+               .auth_throttle = m_auth_throttle,
+               .log = m_log_service,
+               .text_log = m_text_writer.get(),
+               .area_updates = m_area_updates,
+               .player_list = &m_player_list,
+               .world_editor = m_world_editor.get(),
+               .permission_setup = m_permission_setup.get(),
+               .packets = m_services->resolve<PacketService>(QStringLiteral("akashi.packets")),
+               .services = m_services};
+}
+
+void Server::createActions()
+{
+    // Those that others use come first.
+    m_music_actions = std::make_unique<MusicActions>(*m_actions, *m_world);
+    m_background_actions = std::make_unique<BackgroundActions>(*m_actions, *m_music_actions, *m_config_store, *m_settings);
+    m_ic_chat_actions = std::make_unique<IcChatActions>(*m_actions, m_players, *m_settings, m_message_floodguard);
+    m_ooc_chat_actions = std::make_unique<OocChatActions>(*m_actions, *m_world, m_players, *m_settings);
+    m_evidence_actions = std::make_unique<EvidenceActions>(*m_actions, m_players);
+    m_area_actions = std::make_unique<AreaActions>(*m_actions, m_players, *m_settings);
+    m_notecard_actions = std::make_unique<NotecardActions>(*m_actions, *m_settings);
+    m_testimony_actions = std::make_unique<TestimonyActions>(*m_actions, *m_settings);
+    m_timer_actions = std::make_unique<TimerActions>(*m_actions, *m_world);
+    m_judge_actions = std::make_unique<JudgeActions>(*m_actions, m_players);
+    m_broadcaster = std::make_unique<Broadcaster>(*m_world, m_players, m_characters);
+    m_movement_actions = std::make_unique<MovementActions>(*m_actions, m_players, *m_world, m_characters, *m_broadcaster, *m_settings);
+    m_character_actions = std::make_unique<CharacterActions>(*m_actions, m_players, m_characters, *m_broadcaster);
+}
+
+ExitCode Server::listen()
+{
+    if (isCheckOnly()) {
+        qCInfo(akashiServer) << "--check-config: skipping the socket and advertiser.";
+        return ExitCode::Ok;
+    }
+    QString bind_ip = m_settings->bind_ip();
+    QHostAddress bind_addr;
+    if (bind_ip == "all")
+        bind_addr = QHostAddress::Any;
+    else
+        bind_addr = QHostAddress(bind_ip);
+    if (bind_addr.protocol() != QAbstractSocket::IPv4Protocol && bind_addr.protocol() != QAbstractSocket::IPv6Protocol && bind_addr != QHostAddress::Any) {
+        qCCritical(akashiServer) << bind_ip << "is an invalid IP address to listen on! Server not starting, check your config.";
+        return ExitCode::InvalidBindAddress;
+    }
+
+    QStringList l_invalid_proxies;
+    m_listener = new Listener(this);
+    m_listener->setTrustedProxies(parseTrustedProxies(m_settings->trusted_proxies(), &l_invalid_proxies), m_settings->proxy_header().trimmed().toLatin1());
+    connect(m_listener, &Listener::proxyHeaderUnsure, this, [] {
+        qCWarning(akashiServer) << "Your proxy sends x-real-ip but not x-forwarded-for, so a client could make up its address. Set proxy_header to x-real-ip in config.json and restart.";
+    });
+    m_listener->setMaxTextSize(MAX_TEXT_BYTES);
+    for (const QString &l_proxy : std::as_const(l_invalid_proxies)) {
+        qCWarning(akashiServer) << "Ignoring invalid trusted proxy entry:" << l_proxy;
+    }
+    connect(m_listener, &Listener::connected, this, &Server::onConnected);
+    if (!m_listener->listen(bind_addr, m_port)) {
+        qCCritical(akashiServer) << "Server error:" << m_listener->lastError();
+        return ExitCode::PortUnavailable;
+    }
+    qCInfo(akashiServer) << "Server listening on" << m_listener->port();
+
+    // Construct modern advertiser if enabled in config
+    m_publisher = new ServerPublisher(m_listener->port(), &m_players, m_settings, this);
+    return ExitCode::Ok;
+}
+
+void Server::loadContent()
+{
+    m_characters = CharacterList(readLines(configPath("characters.txt")));
+    m_background_actions->setNames(readLines(configPath("backgrounds.txt")));
+    readMusic();
+    m_world->buildFromConfig(QFileInfo(configPath("areas.json")).absoluteFilePath());
+    m_network_bans.load(configPath("ipbans.json"));
+
+    m_players.setCapacity(m_settings->max_players());
+    m_players.setIdRest(FREED_ID_REST_MS);
+    applyIdAssignment();
+    connect(m_settings->id_assignment.notifier(), &SettingNotifier::changed, this, &Server::applyIdAssignment);
+
+    m_permission_setup->registerCorePermissions();
+}
+
+// What happens when the files are read again, in this order. The area rules are
+// left alone, because somebody may have changed them with a command; those have
+// /reloadrules.
+void Server::connectReload()
+{
+    const auto l_then = [this](auto f_function) { connect(m_config_store, &ConfigStore::configReloaded, this, f_function); };
+    l_then(&Server::reloadBackgrounds);
+    // The texts have the addresses that songs may come from.
+    l_then(&Server::reloadTexts);
+    l_then([this] {
+        readMusic();
+        const QVector<Area *> l_areas = m_world->areas();
+        for (const Area *l_area : l_areas) {
+            l_area->jukebox()->setFloorCatalog(&m_world->defaultFloor());
+        }
+    });
+    l_then([this] { m_network_bans.load(configPath("ipbans.json")); });
+    l_then([this] { m_log_service->reloadTemplates(); });
+    l_then(&Server::reloadPermissions);
+    l_then([this] { m_auth_throttle->setLimits(m_settings->max_login_attempts(), m_settings->login_lockout_seconds()); });
+    l_then([this] { m_login_setup->warnAboutChange(); });
+    l_then(&Server::applyLoggingMode);
+    // Plugins hear of it last.
+    l_then([this] { m_rules->publish(ConfigReloadedEvent::id, {}, m_services); });
+}
+
+void Server::registerCommands()
+{
+    commands::registerAreaCommands(*m_commands);
+    commands::registerAuthenticationCommands(*m_commands);
+    commands::registerModerationCommands(*m_commands);
+    commands::registerCasingCommands(*m_commands);
+    commands::registerMusicCommands(*m_commands);
+    commands::registerRoleplayCommands(*m_commands);
+    commands::registerMessagingCommands(*m_commands);
+    commands::registerPluginCommands(*m_commands);
+    commands::registerRuleCommands(*m_commands);
+}
+
+void Server::startPlugins()
+{
+    const QString l_plugin_dir = QDir(m_config_store->rootPath()).absoluteFilePath(QStringLiteral("../plugins"));
+    m_plugin_manager = new PluginManager(m_services, l_plugin_dir, serverPluginSetup(), this);
+    m_services->registerService(std::make_shared<ServerPluginStarter>());
+    m_services->registerService(std::shared_ptr<PluginManager>(m_plugin_manager, [](auto *) {}));
+    // Applied rules hold functions built by plugin code; the server drops
+    // them before the plugin object is deleted.
+    connect(m_plugin_manager, &PluginManager::pluginAboutToUnload,
+            this, &Server::onPluginAboutToUnload);
+    // A plugin loaded at runtime registers commands the owner's extensions
+    // may address; re-applying is idempotent.
+    connect(m_plugin_manager, &PluginManager::pluginLoaded, this, &Server::onPluginLoaded);
+
+    const QStringList l_plugin_allowlist = readEntries(configPath("plugins.ini"));
+    m_plugin_manager->startPlugins(l_plugin_allowlist);
+    // After the plugins, so that the files can name their commands and permissions.
+    applyCommandExtensions();
+    reloadPermissions();
+}
+
+void Server::applyCommandExtensions()
+{
+    m_commands->applyExtensions(configPath("command_extensions.json"), std::bind_front(&PermissionRegistry::isRegistered, m_permissions));
+}
+
+void Server::onPluginLoaded()
+{
+    // The files may have named its commands and permissions before it was there.
+    applyCommandExtensions();
+    reloadPermissions();
+}
+
+void Server::reloadPermissions()
+{
+    m_permission_setup->reload();
+    m_command_lists->checkEverybody();
+}
+
+void Server::applyLoggingMode()
+{
+    m_text_writer->setMode(textLogMode(m_settings->loggingMode()));
+    m_log_service->setLoggingMode(m_settings->loggingMode());
+}
+
+void Server::applyIdAssignment()
+{
+    m_players.setIdAssignment(m_settings->id_assignment() == "lowest"
+                                  ? PlayerDirectory::IdAssignment::Lowest
+                                  : PlayerDirectory::IdAssignment::LastFreed);
+}
+
+void Server::reloadBackgrounds()
+{
+    m_background_actions->setNames(readLines(configPath("backgrounds.txt")));
+    // A character is known by its place in the list, and every client got the
+    // list when it joined, so it cannot change under them.
+    if (readLines(configPath("characters.txt")) != m_characters.names()) {
+        qCWarning(akashiConfig) << "characters.txt has changed; the new list is used after a restart.";
+    }
+}
+
+void Server::reloadTexts()
+{
+    m_texts = TextData::read(*m_config_store);
+    m_core_text_filters->loadMedievalWords(configPath("text/autorp.json"));
+}
+
+void Server::readMusic()
+{
+    const auto l_music = config::loadMusicList(configPath("music.json"));
+    Floor &l_floor = m_world->defaultFloor();
+    l_floor.music_ordered = l_music.ordered;
+    l_floor.approved_cdns = m_texts.cdns;
+    l_floor.music_songs.clear();
+    for (auto it = l_music.songs.constBegin(); it != l_music.songs.constEnd(); ++it) {
+        l_floor.music_songs.insert(it.key(), {it.key(), it.value().first, it.value().second});
+    }
+}
+
+void Server::onConnected(Connection *f_connection)
+{
+    // A connection that died while queued emitted its signals before anyone
+    // listened; without this check it would linger as a phantom client
+    // forever, taking up a place with no connection left to tear it down.
+    if (!f_connection->isOpen()) {
+        f_connection->deleteLater();
+        return;
+    }
+
+    // When the server is full, a client waiting on a reconnect gives up its
+    // place first: a person actually arriving beats one who may come back.
+    if (m_players.isFull()) {
+        ClientSession *l_waiting_client = nullptr;
+        const QVector<ClientSession *> l_current_clients = m_players.sessions();
+        for (ClientSession *i_client : l_current_clients) {
+            if (i_client->isWaitingForReconnect()) {
+                l_waiting_client = i_client;
+                break;
+            }
+        }
+        if (l_waiting_client) {
+            removeSession(l_waiting_client);
+        }
+    }
+
+    // Too many players. Reject connection!
+    // This also enforces the maximum playercount.
+    if (m_players.isFull()) {
+        f_connection->send(Ao2Format().write(ao2::DisconnectToClient{.reason = "Maximum playercount has been reached."}.write()));
+        connect(f_connection, &Connection::closed, f_connection, &QObject::deleteLater);
+        f_connection->close();
+        return;
+    }
+
+    int user_id = m_players.takeId();
+    ClientSession *client = new ClientSession(m_parts, f_connection, user_id);
+
+    bool is_at_multiclient_limit = false;
+    client->session_full_ipid = m_database->fullIpidOf(client->remoteIp());
+    client->session_ipid = shortIpid(client->fullIpid());
+    const std::optional<BanInfo> l_ban = m_database->bans.activeByIpid(client->fullIpid());
+    // O(1) same-origin tally from the directory: the new client is not
+    // filed yet, so +1 counts its own arrival. This replaces an O(N) scan
+    // over every connected client that made a join storm O(N^2).
+    int multiclient_count = m_players.sameIpCount(client->remoteIp()) + 1;
+
+    if (multiclient_count > m_settings->multiclient_limit() && !client->remoteIp().isLoopback())
+        is_at_multiclient_limit = true;
+
+    if (l_ban) {
+        const QString ban_duration = l_ban->untilText(QStringLiteral("Permanently."));
+        const QString l_reason = "Reason: " + l_ban->reason + "\nBan ID: " + QString::number(l_ban->id) + "\nUntil: " + ban_duration;
+        client->write(ao2::DisconnectToClient{.reason = l_reason}.write());
+    }
+    if (l_ban || is_at_multiclient_limit) {
+        m_players.returnId(user_id);
+        // The client is deleted once the connection reports its end, so the
+        // rejection message still flushes; the connection bounds the wait.
+        connect(f_connection, &Connection::closed, client, &QObject::deleteLater);
+        f_connection->close();
+        return;
+    }
+
+    if (m_network_bans.contains(client->remoteIp())) {
+        client->write(ao2::DisconnectToClient{.reason = "Your IP has been banned by a moderator."}.write());
+        m_players.returnId(user_id);
+        connect(f_connection, &Connection::closed, client, &QObject::deleteLater);
+        f_connection->close();
+        return;
+    }
+
+    m_players.addSession(client);
+    m_moderation->applyStoredSanctions(client);
+    connect(client, &ClientSession::connectionClosed, this, std::bind_front(&Server::onConnectionClosed, this, client));
+    connect(client, &ClientSession::identityKnown, this, std::bind_front(&Server::takeOldPlace, this, client));
+    connect(client, &ClientSession::reconnectTimedOut, this, std::bind_front(&Server::removeSession, this, client));
+
+    // This is the infamous workaround for
+    // tsuserver4. It should disable fantacrypt
+    // completely in any client 2.4.3 or newer
+    client->sendPacket(ao2::DecryptorToClient{}.write());
+}
+
+void Server::takeOldPlace(ClientSession *f_returning)
+{
+    const QVector<ClientSession *> l_clients = m_players.sessions();
+    for (ClientSession *l_client : l_clients) {
+        if (l_client != f_returning && l_client->isWaitingForReconnect() &&
+            l_client->ipid() == f_returning->ipid() && l_client->hwid() == f_returning->hwid()) {
+            m_movement_actions->takeOver(*l_client->active_identity, *f_returning->active_identity);
+            l_client->cancelReconnectWait();
+            removeSession(l_client);
+            // Another one may belong to their second client.
+            return;
+        }
+    }
+}
+
+void Server::onConnectionClosed(ClientSession *f_client, DisconnectKind f_kind)
+{
+    // A lost connection may be a network problem the person comes right
+    // back from: keep the client and its characters for the grace
+    // period. A clean close, a client that never joined, or no grace
+    // configured means removal right away.
+    const int l_grace_seconds = m_settings->reconnect_grace();
+    if (f_kind == DisconnectKind::Lost && l_grace_seconds > 0 && f_client->stage() == ClientSession::SessionStage::Joined) {
+        f_client->waitForReconnect(l_grace_seconds);
+        return;
+    }
+    removeSession(f_client);
+}
+
+void Server::removeSession(ClientSession *f_client)
+{
+    PlayerDisconnectedEvent l_event;
+    l_event.client_session_id = f_client->sessionId();
+    l_event.client_identity_id = f_client->active_identity->id();
+    l_event.was_joined = f_client->isJoined();
+    l_event.ipid = f_client->ipid();
+    l_event.hwid = f_client->hwid();
+    l_event.char_name = f_client->characterName();
+    l_event.ooc_name = f_client->oocName();
+
+    const bool l_was_joined = f_client->isJoined();
+    if (l_was_joined) {
+        m_moderation->rememberLeft(*f_client);
+    }
+    m_players.removeSession(f_client->sessionId());
+    // Withdraw the client's presence while it is alive, then delete it - the
+    // destructor never does the real teardown.
+    f_client->leave();
+    if (!l_was_joined) {
+        // It may have taken over the areas of a lost connection already.
+        m_movement_actions->giveUpAreas(*f_client->active_identity);
+    }
+    if (l_was_joined) {
+        for (ClientIdentity *l_identity : std::as_const(f_client->identities)) {
+            m_player_list.removeIdentity(l_identity);
+        }
+    }
+    f_client->deleteLater();
+
+    // The player is fully gone; plugins clean up whatever they keyed on them.
+    m_rules->publish(PlayerDisconnectedEvent::id, eventToMap(l_event), m_services, l_event.client_identity_id, l_event.client_session_id);
+}
+
+QString Server::formatAreaOwner(int f_owner_id) const
+{
+    const ClientIdentity *l_owner = m_players.identityById(f_owner_id);
+    if (!l_owner) {
+        return {};
+    }
+    return QStringLiteral("[") + QString::number(l_owner->id()) + QStringLiteral("] ") + l_owner->character();
+}
+
+void Server::onAreaUpdate(const Packet &f_packet, int f_floor_id)
+{
+    const Floor *l_floor = m_world->floorById(f_floor_id);
+    if (!l_floor)
+        return;
+    for (int l_aid : l_floor->area_ids) {
+        m_broadcaster->toArea(f_packet, l_aid);
+    }
+}
+
+void Server::onAreaBuilt(Area *f_area)
+{
+    connect(f_area->jukebox(), &Jukebox::musicListChanged, this, std::bind_front(&Server::onJukeboxMusicListChanged, this, f_area));
+    connect(f_area->jukebox(), &Jukebox::songStarted, this, std::bind_front(&Server::onJukeboxSongStarted, this, f_area));
+    m_area_updates->addArea(f_area, f_area->floorId());
+    m_command_lists->watchArea(f_area);
+}
+
+void Server::onAreaAboutToBeRemoved(Area *f_area) { m_area_updates->removeArea(f_area); }
+
+void Server::onJukeboxMusicListChanged(Area *f_area)
+{
+    m_broadcaster->toArea(ao2::SongListToClient{.songs = f_area->jukebox()->resolvedList()}.write(), f_area->id());
+}
+
+void Server::onJukeboxSongStarted(Area *f_area, const JukeboxSong &f_song)
+{
+    const Song l_song{.song = f_song.real_name, .source = music::Source::Jukebox, .title = f_song.name};
+    const Outcome l_outcome = m_music_actions->play(Actor::server(QStringLiteral("Jukebox")), f_area->id(), l_song);
+    if (!l_outcome.is_done) {
+        qCInfo(akashiServer).noquote() << "The jukebox could not play" << f_song.name << "in" << f_area->name() + ":" << l_outcome.text;
+    }
+}
+
+void Server::onPluginAboutToUnload(const QString &f_plugin_id)
+{
+    // Looked at when its commands are gone.
+    m_command_lists->checkEverybody();
+
+    const QStringList l_owned = m_rules->actionsOwnedBy(f_plugin_id);
+    const QSet<QString> l_actions(l_owned.begin(), l_owned.end());
+
+    int l_removed = 0;
+    for (Floor &l_floor : m_world->floors()) {
+        l_removed += RuleRegistry::removeRules(f_plugin_id, l_actions, l_floor.before_rules, l_floor.after_rules, l_floor.transform_rules);
+    }
+    const QVector<Area *> l_sweep_areas = m_world->areas();
+    for (Area *l_area : l_sweep_areas) {
+        l_removed += RuleRegistry::removeRules(f_plugin_id, l_actions, l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+        l_area->jukebox()->dropPolicyOf(f_plugin_id);
+    }
+    if (l_removed > 0) {
+        qCInfo(akashiPlugins) << "Removed" << l_removed << "rule(s) that belonged to plugin" << f_plugin_id;
+    }
+}
+
+void Server::shutdown()
+{
+    if (m_stage == Stage::Stopped) {
+        return;
+    }
+    setStage(Stage::Draining);
+    const QVector<ClientSession *> l_connected = m_players.sessions();
+    for (ClientSession *l_client : l_connected) {
+        if (l_client->isJoined()) {
+            l_client->sendServerMessage(QStringLiteral("The server is shutting down."));
+        }
+    }
+    if (m_plugin_manager) {
+        m_plugin_manager->shutdownAll();
+    }
+    for (ClientSession *l_client : l_connected) {
+        l_client->closeSocket();
+    }
+
+    // Empty the roster first so no teardown broadcast writes to a neighbour
+    // mid-destruction, then delete synchronously - a deleteLater posted here
+    // never runs, because the event loop is already gone at this point.
+    const QVector<ClientSession *> l_clients = m_players.sessions();
+    m_players.clear();
+    // Drop the observer's player pointers too: deleting the sessions below
+    // destroys their ClientIdentity children, and the observer would otherwise be
+    // left holding dangling references for the rest of its life.
+    m_player_list.clear();
+    qDeleteAll(l_clients);
+
+    delete m_listener;
+    m_listener = nullptr;
+    // The registry holds the core systems, which read the settings and the
+    // database; it goes before both.
+    delete m_logins;
+    delete m_roles;
+    delete m_database;
+    delete m_auth_throttle;
+    delete m_commands;
+    delete m_permissions;
+    delete m_actions;
+    delete m_rules;
+    delete m_text_filters;
+    delete m_settings;
+    setStage(Stage::Stopped);
+}
+
+} // namespace akashi

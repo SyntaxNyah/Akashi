@@ -3,7 +3,8 @@
 #include "core/console_log.h"
 #include "core/console_menu.h"
 #include "core/console_panel.h"
-#include "core/server_context.h"
+#include "core/permission_setup.h"
+#include "core/server.h"
 #include "core/server_settings.h"
 #include "shared/stop_signals.h"
 #include "softwareinformation.h"
@@ -70,16 +71,16 @@ int main(int argc, char *argv[])
 
     akashi::quitOnStopSignals();
 
-    ServerContext context;
+    akashi::Server server;
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &limitShutdownTime);
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &context, &ServerContext::shutdown);
-    ExitCode code = context.start();
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &server, &akashi::Server::shutdown);
+    ExitCode code = server.start();
     if (code != ExitCode::Ok) {
         return static_cast<int>(code);
     }
 
     if (l_check_only) {
-        context.printCompiledOffers();
+        server.parts().permission_setup->print();
         QTextStream l_out(stdout);
         if (s_config_problems > 0) {
             l_out << "--check-config: " << s_config_problems << " problem(s) found - see the warnings above.\n";
@@ -88,24 +89,24 @@ int main(int argc, char *argv[])
             l_out << "--check-config: clean.\n";
         }
         l_out.flush();
-        context.shutdown();
+        server.shutdown();
         return s_config_problems > 0 ? static_cast<int>(ExitCode::InvalidConfig) : static_cast<int>(ExitCode::Ok);
     }
 
     // The menu is also attachable over a local socket, for servers running
     // without a terminal of their own.
-    akashi::ConsolePanelServer panel(&context);
-    panel.listen(context.serverSettings()->console_socket());
+    akashi::ConsolePanelServer panel(*server.console());
+    panel.listen(server.parts().settings->console_socket());
 
     // The operator menu on the server's own terminal.
     akashi::ConsoleInput console;
-    context.consoleMenu()->setInteractive(console.isInteractive());
+    server.console()->setInteractive(console.isInteractive());
     QObject::connect(&console, &akashi::ConsoleInput::keyPressed,
-                     context.consoleMenu(), &akashi::ConsoleMenu::handleKey);
+                     server.console(), &akashi::ConsoleMenu::handleKey);
     QObject::connect(&console, &akashi::ConsoleInput::lineEntered,
-                     context.consoleMenu(), &akashi::ConsoleMenu::handleLine);
+                     server.console(), &akashi::ConsoleMenu::handleLine);
     console.start();
-    context.consoleMenu()->show();
+    server.console()->show();
 
     return app.exec();
 }

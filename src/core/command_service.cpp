@@ -27,7 +27,7 @@ void CommandService::runFor(ClientIdentity &f_caller, const QString &f_command, 
 
 void CommandService::runFrom(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const
 {
-    CommandContext l_context(&f_caller, m_server, f_arguments, f_command);
+    CommandContext l_context(f_caller, *m_parts, f_arguments, f_command);
     if (f_shadows.isEmpty()) {
         run(l_context);
         return;

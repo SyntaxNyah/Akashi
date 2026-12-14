@@ -7,7 +7,6 @@
 #include <QString>
 #include <QStringDecoder>
 
-class ServerContext;
 class QLocalServer;
 class QLocalSocket;
 class QTimer;
@@ -26,7 +25,7 @@ class AKASHI_CORE_EXPORT ConsolePanelServer : public QObject
     Q_OBJECT
 
   public:
-    explicit ConsolePanelServer(ServerContext *f_server, QObject *parent = nullptr);
+    explicit ConsolePanelServer(ConsoleMenu &f_console, QObject *parent = nullptr);
 
     // Starts listening under the given socket name; empty leaves the
     // panel off. Returns whether the socket opened.
@@ -35,7 +34,7 @@ class AKASHI_CORE_EXPORT ConsolePanelServer : public QObject
   private:
     void acceptConnection();
 
-    ServerContext *m_server;
+    ConsoleMenu &m_console;
     QLocalServer *m_socket_server = nullptr;
 };
 
