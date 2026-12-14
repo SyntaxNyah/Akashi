@@ -23,7 +23,6 @@
 #include "core/network_bans.h"
 #include "core/player_directory.h"
 #include "core/player_list.h"
-#include "core/server_parts.h"
 #include "core/text_data.h"
 #include "world/floodguard.h"
 
@@ -34,25 +33,59 @@
 #include <memory>
 
 class ServerPublisher;
+class ServerSettings;
 
 namespace akashi {
 
+class AclRolesHandler;
 class Actions;
 class Area;
+class AreaActions;
+class AreaRules;
+class ArupBroadcaster;
+class AuthThrottle;
+class AuthenticatorRegistry;
+class BackgroundActions;
+class Broadcaster;
+class CharacterActions;
+class ClientLogin;
+class ClientSession;
+class CommandListSender;
+class CommandService;
+class ConfigStore;
 class Connection;
 class ConsoleMenu;
-class AreaRules;
-class ClientSession;
+class CoreModerationService;
 class CoreTextFilters;
 class DatabaseService;
 class DatabaseTasks;
-enum class DisconnectKind;
+class EvidenceActions;
+class IcChatActions;
+class JudgeActions;
 struct JukeboxSong;
 class Listener;
-class LoginSetup;
 class LogPluginStarter;
+class LogService;
+class LoginSetup;
+class MovementActions;
+class MusicActions;
+class NotecardActions;
+class OocChatActions;
+class PacketService;
+class PermissionRegistry;
+class PermissionSetup;
 class PluginManager;
+class RuleRegistry;
 class Scheduler;
+class ServerDatabase;
+class ServiceRegistry;
+class TestimonyActions;
+class TextFilterRegistry;
+class TextLogWriter;
+class TimerActions;
+class World;
+class WorldEditor;
+enum class DisconnectKind;
 
 // The server: creates all of its parts and connects them, starts, lets people
 // in and out, and stops. What it can do is in the parts. Nothing else knows
@@ -90,7 +123,9 @@ class AKASHI_CORE_EXPORT Server : public QObject
     Stage stage() const { return m_stage; }
 
     // Only complete after start().
-    const ServerParts &parts() const { return m_parts; }
+    ServiceRegistry *services() const { return m_services; }
+    const ServerSettings &settings() const { return *m_settings; }
+    const PermissionSetup &permissionSetup() const { return *m_permission_setup; }
     ConsoleMenu *console() const { return m_console_menu; }
 
   Q_SIGNALS:
@@ -108,6 +143,7 @@ class AKASHI_CORE_EXPORT Server : public QObject
     void loadContent();
     void connectReload();
     void registerCommands();
+    void registerPackets();
     // Opens the port. Not with --check-config.
     ExitCode listen();
     void startPlugins();
@@ -175,8 +211,6 @@ class AKASHI_CORE_EXPORT Server : public QObject
     AuthThrottle *m_auth_throttle = nullptr;
     TextFilterRegistry *m_text_filters = nullptr;
     CommandService *m_commands = nullptr;
-    // The registry calls these, so they have to stay.
-    QList<std::shared_ptr<void>> m_core_commands;
     CommandListSender *m_command_lists = nullptr;
     ArupBroadcaster *m_area_updates = nullptr;
     std::unique_ptr<AreaRules> m_area_rules;
@@ -192,6 +226,12 @@ class AKASHI_CORE_EXPORT Server : public QObject
     QList<ClientSession *> m_sessions;
     PlayerList m_player_list;
 
+    std::shared_ptr<PacketService> m_packets;
+    // The classes with the commands and the packets. The registries call them,
+    // so they have to stay.
+    QList<std::shared_ptr<void>> m_core_handlers;
+
+    std::unique_ptr<ClientLogin> m_login;
     std::unique_ptr<LoginSetup> m_login_setup;
     std::unique_ptr<PermissionSetup> m_permission_setup;
     std::unique_ptr<WorldEditor> m_world_editor;
@@ -212,8 +252,6 @@ class AKASHI_CORE_EXPORT Server : public QObject
     std::unique_ptr<JudgeActions> m_judge_actions;
     std::unique_ptr<MovementActions> m_movement_actions;
     std::unique_ptr<CharacterActions> m_character_actions;
-
-    ServerParts m_parts;
 };
 
 } // namespace akashi

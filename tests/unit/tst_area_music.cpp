@@ -1,7 +1,8 @@
 // AI-generated: written by Claude.
-#include "packets/area_music.h"
-#include "packets/packet_registry.h"
-#include "testtools/fake_packet_context.h"
+#include "packet_rig.h"
+#include "server_packets/evidence_packets.h"
+#include "server_packets/judge_packets.h"
+#include "server_packets/music_packets.h"
 
 #include <QTest>
 
@@ -10,92 +11,114 @@ namespace unittests {
 
 using namespace akashi;
 
+// Anna plays Phoenix. What the actions do has tests of its own; this is about
+// what the packets ask of them.
+struct Rig : PacketRig
+{
+    packets::MusicPackets music_packets{music, movement, world};
+    packets::JudgePackets judge_packets{judge};
+    packets::EvidencePackets evidence_packets{evidence};
+    // The values of every action that was asked for, like "song1.opus|0".
+    QStringList asked;
+
+    Rig()
+    {
+        music_packets.registerIn(packets.handlers());
+        judge_packets.registerIn(packets.handlers());
+        evidence_packets.registerIn(packets.handlers());
+        joinOne("Anna");
+        player().setCharacter("Phoenix");
+        player().char_id = 0;
+        player().spectator = false;
+    }
+
+    // Notes these values of an action and refuses it.
+    void watch(const QString &f_action, const QStringList &f_values)
+    {
+        const auto l_check = [this, f_values](const ActionInfo &f_info) -> Refusal {
+            QStringList l_values;
+            for (const QString &l_value : f_values) {
+                l_values.append(f_info.original[l_value].toString());
+            }
+            asked.append(l_values.join('|'));
+            return QStringLiteral("Not now.");
+        };
+        actions.addCheck(f_action, 0, l_check, "test");
+    }
+};
+
 class tst_AreaMusic : public QObject
 {
     Q_OBJECT
 
   private Q_SLOTS:
-    void initTestCase();
-
-    void musicChangeCallsTheVerb();
-    void unknownArgumentMovesToTheNamedArea();
+    void aSongFromTheListIsPlayed();
+    void anAreaFromTheListIsEntered();
     void judgeControlsReachTheAction();
     void evidenceReachesTheAction();
-
-  private:
-    void run(const Packet &f_packet, FakeContext &f_context);
-
-    PacketRegistry m_handlers;
 };
 
-void tst_AreaMusic::initTestCase()
+void tst_AreaMusic::aSongFromTheListIsPlayed()
 {
-    registerAreaMusicPackets(m_handlers);
+    Rig l_rig;
+    l_rig.watch("play_music", {"song", "effects"});
+    l_rig.send("MC", {"song1.opus", "0"});
+    l_rig.send("MC", {"song1.opus", "0", "", "5"});
+    QCOMPARE(l_rig.asked, QStringList({"song1.opus|0", "song1.opus|5"}));
+    QCOMPARE(l_rig.got(), QStringList({l_rig.fromServer("Not now."), l_rig.fromServer("Not now.")}));
 }
 
-void tst_AreaMusic::run(const Packet &f_packet, FakeContext &f_context)
+void tst_AreaMusic::anAreaFromTheListIsEntered()
 {
-    const auto l_spec = m_handlers.spec(f_packet.header());
-    QVERIFY(l_spec.has_value());
-    m_handlers.handler(f_packet.header())->handle(f_packet, f_context);
-}
+    Rig l_rig;
+    l_rig.send("MC", {"Courtroom", "0"});
+    QCOMPARE(l_rig.player().areaId(), 1);
+    l_rig.got();
 
-void tst_AreaMusic::musicChangeCallsTheVerb()
-{
-    // The verb receives the raw list argument, the client's claimed
-    // character id, and a defaulted effects field.
-    FakeContext l_context;
-    run(Packet("MC", {"song1.opus", "2"}), l_context);
-    QCOMPARE(l_context.calls, QStringList({"pickSong:song1.opus|0"}));
-
-    // The effects field passes through when the client sends one.
-    FakeContext l_effects;
-    run(Packet("MC", {"song1.opus", "2", "", "5"}), l_effects);
-    QCOMPARE(l_effects.calls, QStringList({"pickSong:song1.opus|5"}));
-
-    // A category pick reaches the verb unnormalized; stopping the music
-    // is the verb's job now.
-    FakeContext l_category;
-    l_category.music_name_list << "== Music ==";
-    run(Packet("MC", {"== Music ==", "0"}), l_category);
-    QCOMPARE(l_category.calls, QStringList({"pickSong:== Music ==|0"}));
-}
-
-void tst_AreaMusic::unknownArgumentMovesToTheNamedArea()
-{
-    FakeContext l_context;
-    run(Packet("MC", {"Courtroom", "0"}), l_context);
-    QCOMPARE(l_context.changed_area, 1);
-
-    // No area of that name either; nothing happens - no move, no verb,
-    // no message back.
-    FakeContext l_nowhere;
-    run(Packet("MC", {"The Moon", "0"}), l_nowhere);
-    QVERIFY(l_nowhere.calls.isEmpty());
-    QCOMPARE(l_nowhere.changed_area, -100);
+    // No area of that name either; nothing happens.
+    l_rig.send("MC", {"The Moon", "0"});
+    QCOMPARE(l_rig.player().areaId(), 1);
+    QVERIFY(l_rig.got().isEmpty());
 }
 
 void tst_AreaMusic::judgeControlsReachTheAction()
 {
-    // Who may use them is tested with JudgeActions.
-    FakeContext l_context;
-    run(Packet("RT", {"testimony1"}), l_context);
-    run(Packet("RT", {"judgeruling", "1"}), l_context);
-    run(Packet("HP", {"1", "5"}), l_context);
-    run(Packet("HP", {"3", "5"}), l_context);
-    QCOMPARE(l_context.calls, QStringList({"showSplash:testimony1|", "showSplash:judgeruling|1", "changePenalty:1|5", "changePenalty:3|5"}));
+    Rig l_rig;
+    l_rig.watch("show_splash", {"splash", "variant"});
+    l_rig.watch("change_penalty", {"bar", "value"});
+    l_rig.send("RT", {"testimony1"});
+    l_rig.send("RT", {"judgeruling", "1"});
+    l_rig.send("HP", {"1", "5"});
+    QCOMPARE(l_rig.asked, QStringList({"testimony1|", "judgeruling|1", "1|5"}));
+    QCOMPARE(l_rig.got().size(), 3);
 }
 
 void tst_AreaMusic::evidenceReachesTheAction()
 {
-    FakeContext l_context;
-    run(Packet("PE", {"Knife", "<owner=def>\nA bloody knife.", "knife.png"}), l_context);
-    QCOMPARE(l_context.calls, QStringList({"addEvidence:Knife|<owner=def>\nA bloody knife.|knife.png"}));
+    Rig l_rig;
+    const Area &l_area = *l_rig.world.areaById(0);
+    l_rig.send("PE", {"Knife", "Sharp.", "knife.png"});
+    l_rig.send("PE", {"Badge", "Shiny.", "badge.png"});
+    QCOMPARE(l_area.evidence().size(), 2);
+
+    // The number counts from 0, and what is no number is not the first one.
+    l_rig.send("EE", {"1", "Old badge", "Dull.", "badge.png"});
+    QCOMPARE(l_area.evidence()[1].name, QString("Old badge"));
+    l_rig.send("EE", {"first", "Fork", "Sharp.", "fork.png"});
+    QCOMPARE(l_area.evidence()[0].name, QString("Knife"));
+    l_rig.got();
+    l_rig.send("DE", {"first"});
+    QCOMPARE(l_area.evidence().size(), 2);
+    // The client may show the change already, so it gets the list again.
+    QVERIFY(l_rig.got().last().startsWith("LE|"));
+    l_rig.send("DE", {"0"});
+    QCOMPARE(l_area.evidence().size(), 1);
+    QCOMPARE(l_area.evidence()[0].name, QString("Old badge"));
 }
 
 }
 }
 
-QTEST_GUILESS_MAIN(tests::unittests::tst_AreaMusic)
+QTEST_MAIN(tests::unittests::tst_AreaMusic)
 
 #include "tst_area_music.moc"

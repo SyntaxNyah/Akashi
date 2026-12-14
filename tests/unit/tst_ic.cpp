@@ -1,51 +1,53 @@
 // AI-generated: written by Claude.
-#include "packets/ic.h"
-#include "packets/packet_registry.h"
-#include "testtools/fake_packet_context.h"
+#include "packet_rig.h"
+#include "server_packets/ic_packets.h"
 
 #include <QTest>
 
 namespace tests {
 namespace unittests {
 
-using akashi::FakeContext;
-using akashi::Packet;
+using namespace akashi;
 
-// What happens with a message is in tst_ic_chat.cpp.
 class tst_Ic : public QObject
 {
     Q_OBJECT
 
   private Q_SLOTS:
     void passesOnWhatThePlayerSays();
-
-  private:
-    static void run(const QStringList &f_fields, FakeContext &f_context)
-    {
-        akashi::PacketRegistry l_handlers;
-        akashi::registerIcPackets(l_handlers);
-        l_handlers.handler("MS")->handle(Packet("MS", f_fields), f_context);
-    }
 };
 
 void tst_Ic::passesOnWhatThePlayerSays()
 {
+    PacketRig l_rig;
+    packets::IcPackets l_packets(l_rig.ic_chat);
+    l_packets.registerIn(l_rig.packets.handlers());
+    QStringList l_said;
+    const auto l_check = [&l_said](const ActionInfo &f_info) -> Refusal {
+        l_said.append(f_info.original["message"].toString());
+        return QStringLiteral("Not now.");
+    };
+    l_rig.actions.addCheck("say_ic", 0, l_check, "test");
+    l_rig.joinOne("Nick");
+    l_rig.player().setCharacter("Phoenix");
+    l_rig.player().char_id = 0;
+    l_rig.player().spectator = false;
+
     QStringList l_fields = {"1", "-", "Phoenix", "normal", "Hello there", "def", "1", "0", "0", "0", "0", "0", "0", "0", "0"};
-    FakeContext l_context;
-    run(l_fields, l_context);
-    QCOMPARE(l_context.ic_messages.size(), 1);
-    QCOMPARE(l_context.ic_messages.first().message_text, QString("Hello there"));
+    l_rig.send("MS", l_fields);
+    QCOMPARE(l_said, QStringList("Hello there"));
+    QCOMPARE(l_rig.got(), QStringList(l_rig.fromServer("Not now.")));
 
     // Not as the character of somebody else, and not with half a packet.
     l_fields[8] = "2";
-    run(l_fields, l_context);
-    run({"1", "-"}, l_context);
-    QCOMPARE(l_context.ic_messages.size(), 1);
+    l_rig.send("MS", l_fields);
+    l_rig.send("MS", {"1", "-"});
+    QCOMPARE(l_said.size(), 1);
 }
 
-} // namespace unittests
-} // namespace tests
+}
+}
 
-QTEST_GUILESS_MAIN(tests::unittests::tst_Ic)
+QTEST_MAIN(tests::unittests::tst_Ic)
 
 #include "tst_ic.moc"

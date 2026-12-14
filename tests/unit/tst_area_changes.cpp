@@ -85,7 +85,7 @@ struct Rig
             return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.client_identity_id) : !blocked.contains(f_query.client_identity_id);
         };
         permissions.registerGrantSource("test", "test", l_grants, "test", {akashi::permission::area_cm, akashi::permission::use_wtce, akashi::permission::change_music});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .rules = &rules, .area_rules = &area_rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ClientSession::Parts l_parts{.identity = {.world = &world, .characters = &characters, .permissions = &permissions, .authenticators = &authenticators, .settings = &settings}};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();
@@ -104,7 +104,7 @@ struct Rig
     // A second character for somebody, with the next number.
     akashi::ClientIdentity &addIdentity(int f_client, int f_area)
     {
-        akashi::ClientIdentity *l_identity = clients[f_client]->addIdentity(players.takeId());
+        akashi::ClientIdentity *l_identity = &clients[f_client]->identity().addAnother(players.takeId());
         l_identity->setOocName("Second");
         l_identity->setAreaId(f_area);
         l_identity->spectator = false;
@@ -118,7 +118,7 @@ struct Rig
     akashi::Actor actor(int f_client = 0) const
     {
         const akashi::ClientSession *l_client = clients[f_client];
-        return {.client_session_id = f_client, .client_identity_id = f_client, .character = l_client->character(), .ooc_name = l_client->oocName(), .ipid = "ip"};
+        return {.client_session_id = f_client, .client_identity_id = f_client, .character = l_client->identity().character(), .ooc_name = l_client->identity().oocName(), .ipid = "ip"};
     }
     Area &area() { return *world.areaById(0); }
     void addRule(const QString &f_event, const QString &f_reason)
@@ -210,7 +210,7 @@ void tst_AreaChanges::everyIdentityStandsForItself()
     QVERIFY(l_rig.controls.changeOwner(l_actor, 0, {l_second.id(), true}).is_done);
     QCOMPARE(l_rig.area().owners(), QList<int>({3}));
     QVERIFY(l_second.canPerform(akashi::permission::area_cm));
-    QVERIFY(!l_rig.clients[0]->canPerform(akashi::permission::area_cm));
+    QVERIFY(!l_rig.clients[0]->identity().canPerform(akashi::permission::area_cm));
     QVERIFY(l_rig.evidence.edit(l_actor, 0, {1, "Letter", "<owner=pro>", ""}).is_done);
     QCOMPARE(l_rig.area().evidence().at(0).name, QString("Letter"));
     QVERIFY(l_rig.evidence.edit(l_rig.actor(), 0, {1, "Spoon", "<owner=all>", ""}).is_done);
@@ -233,7 +233,9 @@ void tst_AreaChanges::leavingTakesAllIdentitiesAlong()
     l_other.addOwner(l_second.id());
     l_rig.area().addOwner(0);
     l_rig.clients[0]->person().advanceStage(akashi::ClientPerson::Stage::Joined);
-    l_rig.clients[0]->leave();
+    for (akashi::ClientIdentity *l_identity : l_rig.clients[0]->person().identities) {
+        l_rig.movement.leave(*l_identity);
+    }
     QCOMPARE(l_rig.area().identities(), QVector<int>({1}));
     QCOMPARE(l_other.identities(), QVector<int>({2}));
     QVERIFY(l_other.owners().isEmpty() && l_other.invited().isEmpty() && l_rig.area().owners().isEmpty());
@@ -248,7 +250,7 @@ void tst_AreaChanges::eventsSayWhoItWas()
     QCOMPARE(l_rig.events, QStringList({"0", "3", "", "Second"}));
     // What the event itself says wins, like the character of an IC message.
     l_rig.events.clear();
-    l_rig.clients[0]->runAfterRule("test", {{"char_name", "Shown"}});
+    l_rig.area_rules.tell(l_rig.clients[0]->identity(), "test", {{"char_name", "Shown"}});
     QCOMPARE(l_rig.events, QStringList({"0", "0", "Shown", "Anna"}));
 }
 
@@ -574,8 +576,8 @@ void tst_AreaChanges::theTimerOfTheServerReachesEverybody()
 {
     using Step = akashi::TimerChange::Step;
     Rig l_rig;
-    l_rig.clients[0]->markJoined();
-    l_rig.clients[2]->markJoined();
+    l_rig.clients[0]->person().advanceStage(akashi::ClientPerson::Stage::Joined);
+    l_rig.clients[2]->person().advanceStage(akashi::ClientPerson::Stage::Joined);
     QVERIFY(l_rig.timers.change(l_rig.actor(), 0, {0, Step::Set, 60000}).is_done);
     QVERIFY(l_rig.world.timer().isRunning());
     QVERIFY(l_rig.received(2).contains("TI:0|2"));

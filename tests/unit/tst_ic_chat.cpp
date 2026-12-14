@@ -70,7 +70,7 @@ struct Rig
         }
         // Who is muted says the test.
         permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.client_identity_id); }, "test", {akashi::permission::ic_chat});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .area_rules = &area_rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ClientSession::Parts l_parts{.identity = {.world = &world, .characters = &characters, .permissions = &permissions, .authenticators = &authenticators, .settings = &settings}};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             connections.last()->setPeerAddress(QHostAddress(QStringLiteral("10.0.0.%1").arg(connections.size())));
@@ -104,7 +104,7 @@ struct Rig
         l_line.char_name = characters.nameOf(f_client);
         l_line.emote = "normal";
         l_line.side = "def";
-        l_line.showname = clients[f_client]->oocName();
+        l_line.showname = clients[f_client]->identity().oocName();
         return l_line;
     }
     akashi::Outcome say(const IcLine &f_line, int f_client = 0)

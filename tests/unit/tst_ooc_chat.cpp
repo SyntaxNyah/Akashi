@@ -66,7 +66,7 @@ struct Rig
         }
         // Who is muted says the test.
         permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.client_identity_id); }, "test", {akashi::permission::ooc_chat});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .area_rules = &area_rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ClientSession::Parts l_parts{.identity = {.world = &world, .characters = &characters, .permissions = &permissions, .authenticators = &authenticators, .settings = &settings}};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             connections.last()->setPeerAddress(QHostAddress(QStringLiteral("10.0.0.%1").arg(connections.size())));
@@ -134,7 +134,7 @@ void tst_OocChat::theAreaHearsPlainChat()
 void tst_OocChat::severalIdentitiesHearItOnce()
 {
     Rig l_rig;
-    akashi::ClientIdentity *l_second = l_rig.clients[0]->addIdentity(l_rig.players.takeId());
+    akashi::ClientIdentity *l_second = &l_rig.clients[0]->identity().addAnother(l_rig.players.takeId());
     l_second->setAreaId(1);
     l_rig.players.addIdentity(l_second);
     l_rig.world.areaById(1)->enter(-1, l_second->id());

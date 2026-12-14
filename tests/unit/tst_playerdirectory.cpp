@@ -132,7 +132,7 @@ void tst_PlayerDirectory::everyIdentityHasItsOwnId()
     l_directory.setCapacity(2);
     akashi::ClientSession *l_client = makeClient(l_directory.takeId());
     l_directory.addClient(&l_client->person());
-    akashi::ClientIdentity *l_second = l_client->addIdentity(l_directory.takeId());
+    akashi::ClientIdentity *l_second = &l_client->identity().addAnother(l_directory.takeId());
     l_directory.addIdentity(l_second);
 
     QVERIFY(l_directory.isFull());
@@ -274,7 +274,7 @@ void tst_PlayerDirectory::countsConnectionsPerIp()
     QCOMPARE(l_directory.sameIpCount(l_b), 1);
 
     // Another player of the same client counts too, until it leaves.
-    akashi::ClientIdentity *l_second = l_b1->addIdentity(l_directory.takeId());
+    akashi::ClientIdentity *l_second = &l_b1->identity().addAnother(l_directory.takeId());
     l_directory.addIdentity(l_second);
     QCOMPARE(l_directory.sameIpCount(l_b), 2);
     l_directory.removeIdentity(l_second);

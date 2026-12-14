@@ -69,7 +69,7 @@ struct Rig
         players.setCapacity(5);
         permissions.registerPermission({.id = akashi::permission::area_enter});
         permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &) { return is_open; }, "test", {akashi::permission::area_enter});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .character_actions = &character, .rules = &rules, .area_rules = &area_rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ClientSession::Parts l_parts{.identity = {.world = &world, .characters = &characters, .permissions = &permissions, .authenticators = &authenticators, .settings = &settings}};
         for (const int l_character : {0, 1, 0}) {
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();

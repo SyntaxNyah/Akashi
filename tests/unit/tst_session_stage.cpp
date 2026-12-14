@@ -34,11 +34,6 @@ class tst_SessionStage : public QObject
     void neverMovesBackward();
     void equalStageIsANoOp();
     void skipsStraightToJoined();
-    void identifyAdvancesToIdentified();
-    void markJoinedAdvancesToJoined();
-    void doubleMarkJoinedIsANoOp();
-    void identifyAfterJoinedKeepsTheStage();
-    void serverlessJoinedSessionLeavesSafely();
     void aWorldIsEnoughToWalkAround();
 };
 
@@ -47,8 +42,8 @@ void tst_SessionStage::startsConnected()
     akashi::ClientSession l_session({}, new FakeConnection(true), 1);
 
     QCOMPARE(l_session.person().stage(), Stage::Connected);
-    QVERIFY(!l_session.isIdentified());
-    QVERIFY(!l_session.isJoined());
+    QVERIFY(!l_session.person().isIdentified());
+    QVERIFY(!l_session.person().isJoined());
 }
 
 void tst_SessionStage::advancesForward()
@@ -57,13 +52,13 @@ void tst_SessionStage::advancesForward()
 
     l_session.person().advanceStage(Stage::Identified);
     QCOMPARE(l_session.person().stage(), Stage::Identified);
-    QVERIFY(l_session.isIdentified());
-    QVERIFY(!l_session.isJoined());
+    QVERIFY(l_session.person().isIdentified());
+    QVERIFY(!l_session.person().isJoined());
 
     l_session.person().advanceStage(Stage::Joined);
     QCOMPARE(l_session.person().stage(), Stage::Joined);
-    QVERIFY(l_session.isIdentified());
-    QVERIFY(l_session.isJoined());
+    QVERIFY(l_session.person().isIdentified());
+    QVERIFY(l_session.person().isJoined());
 }
 
 void tst_SessionStage::neverMovesBackward()
@@ -76,8 +71,8 @@ void tst_SessionStage::neverMovesBackward()
 
     l_session.person().advanceStage(Stage::Connected);
     QCOMPARE(l_session.person().stage(), Stage::Joined);
-    QVERIFY(l_session.isIdentified());
-    QVERIFY(l_session.isJoined());
+    QVERIFY(l_session.person().isIdentified());
+    QVERIFY(l_session.person().isJoined());
 }
 
 void tst_SessionStage::equalStageIsANoOp()
@@ -95,64 +90,8 @@ void tst_SessionStage::skipsStraightToJoined()
 
     l_session.person().advanceStage(Stage::Joined);
     QCOMPARE(l_session.person().stage(), Stage::Joined);
-    QVERIFY(l_session.isIdentified());
-    QVERIFY(l_session.isJoined());
-}
-
-void tst_SessionStage::identifyAdvancesToIdentified()
-{
-    akashi::ClientSession l_session({}, new FakeConnection(true), 1);
-
-    l_session.identify("AO2", "2.10.0");
-    QCOMPARE(l_session.person().stage(), Stage::Identified);
-    QVERIFY(l_session.isIdentified());
-    QVERIFY(!l_session.isJoined());
-}
-
-void tst_SessionStage::markJoinedAdvancesToJoined()
-{
-    akashi::ClientSession l_session({}, new FakeConnection(true), 1);
-    l_session.identify("AO2", "2.10.0");
-
-    l_session.markJoined();
-    QCOMPARE(l_session.person().stage(), Stage::Joined);
-    QVERIFY(l_session.isJoined());
-}
-
-void tst_SessionStage::doubleMarkJoinedIsANoOp()
-{
-    akashi::ClientSession l_session({}, new FakeConnection(true), 1);
-    l_session.markJoined();
-
-    l_session.markJoined();
-    QCOMPARE(l_session.person().stage(), Stage::Joined);
-    QVERIFY(l_session.isJoined());
-}
-
-void tst_SessionStage::identifyAfterJoinedKeepsTheStage()
-{
-    akashi::ClientSession l_session({}, new FakeConnection(true), 1);
-    l_session.identify("AO2", "2.10.0");
-    l_session.markJoined();
-
-    // A second ID packet after the join must not drag the session back
-    // to Identified.
-    l_session.identify("AO2", "2.10.0");
-
-    QCOMPARE(l_session.person().stage(), Stage::Joined);
-    QVERIFY(l_session.isJoined());
-}
-
-void tst_SessionStage::serverlessJoinedSessionLeavesSafely()
-{
-    // A Joined session without a server has no world to withdraw from;
-    // leave() must notice the null server instead of dereferencing it,
-    // both when called directly and again from the destructor.
-    auto *l_session = new akashi::ClientSession({}, new FakeConnection(true), 1);
-    l_session->person().advanceStage(Stage::Joined);
-
-    l_session->leave();
-    delete l_session;
+    QVERIFY(l_session.person().isIdentified());
+    QVERIFY(l_session.person().isJoined());
 }
 
 void tst_SessionStage::aWorldIsEnoughToWalkAround()
@@ -179,7 +118,7 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     akashi::Actions l_actions(l_world, l_players, l_area_rules, l_log);
     akashi::MovementActions l_movement(l_actions, l_players, l_world, l_characters, l_area_rules, l_broadcaster, l_settings);
 
-    const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .movement_actions = &l_movement, .rules = &l_rules, .area_rules = &l_area_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
+    const akashi::ClientSession::Parts l_parts{.identity = {.world = &l_world, .characters = &l_characters, .permissions = &l_permissions, .authenticators = &l_authenticators, .settings = &l_settings}};
     auto *l_connection = new FakeConnection(true);
     akashi::ClientSession l_session(l_parts, l_connection, l_players.takeId());
     l_players.addClient(&l_session.person());
@@ -188,19 +127,19 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     l_session.person().advanceStage(Stage::Joined);
     QCOMPARE(l_players.joinedCount(), 1);
 
-    l_session.changeArea(l_second);
+    const akashi::Outcome l_refused = l_movement.changeArea(l_session.identity().actor(), {l_second});
     QCOMPARE(l_session.identity().areaId(), 0);
-    QVERIFY(l_connection->written.last().field(1).contains("is locked"));
+    QVERIFY(l_refused.text.contains("is locked"));
 
     QVERIFY(l_permissions.registerPermission({.id = akashi::permission::area_enter}));
     QVERIFY(l_permissions.addGrant({akashi::permission::area_enter, akashi::Audience::everyone(), akashi::GrantScope::Server, -1, "core"}));
-    l_session.changeArea(l_second);
+    l_movement.changeArea(l_session.identity().actor(), {l_second});
     QCOMPARE(l_session.identity().areaId(), l_second);
     QVERIFY(l_world.areaById(0)->identities().isEmpty());
     QCOMPARE(l_world.areaById(l_second)->identities(), QVector<int>{0});
     QVERIFY(l_connection->written.last().field(1).contains("Second"));
 
-    l_session.leave();
+    l_movement.leave(l_session.identity());
     QVERIFY(l_world.areaById(l_second)->identities().isEmpty());
 }
 

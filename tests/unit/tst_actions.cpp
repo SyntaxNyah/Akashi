@@ -64,7 +64,7 @@ struct Rig
         players.setCapacity(5);
         for (int i = 0; i < 2; ++i) {
             connections.append(new akashi::FakeConnection(true));
-            clients.append(new akashi::ClientSession({.world = &world, .characters = &characters}, connections.last(), players.takeId()));
+            clients.append(new akashi::ClientSession({.identity = {.world = &world, .characters = &characters}}, connections.last(), players.takeId()));
             clients.last()->identity().setAreaId(0);
             world.areaById(0)->enter(-1, i);
             players.addClient(&clients.last()->person());
@@ -74,9 +74,9 @@ struct Rig
 
     void moveTo(int f_area, akashi::ClientSession *f_client)
     {
-        world.areaById(f_client->identity().areaId())->leave(-1, f_client->sessionId());
+        world.areaById(f_client->identity().areaId())->leave(-1, f_client->identity().id());
         f_client->identity().setAreaId(f_area);
-        world.areaById(f_area)->enter(-1, f_client->sessionId());
+        world.areaById(f_area)->enter(-1, f_client->identity().id());
     }
 
     // Runs once while the area is changed, and can still refuse.

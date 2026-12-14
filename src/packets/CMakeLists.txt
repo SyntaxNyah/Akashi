@@ -1,26 +1,15 @@
-# What the server does with each packet: the handlers behind PacketContext and
-# the registries they plug into. What a packet looks like is in the protocol
-# library. Nothing here may include core or world headers - the compiler
-# enforces it, because only this include directory and the libraries below are
-# visible. The objects ship inside the akashi_core library, so exported
-# classes use the core export macro.
+# Where the handler of each packet is registered, and what may look at packets
+# on their way out. What the handlers do is in src/server_packets, and what a
+# packet looks like is in the protocol library. Nothing here may include core
+# or world headers - the compiler enforces it, because only this include
+# directory and the libraries below are visible. The objects ship inside the
+# akashi_core library, so exported classes use the core export macro.
 add_library(akashi_packets STATIC
-    include/packets/area_music.h
-    include/packets/chat.h
-    include/packets/handshake.h
-    include/packets/ic.h
-    include/packets/moderation.h
-    include/packets/packet_context.h
     include/packets/packet_handler.h
     include/packets/packet_interceptors.h
     include/packets/packet_registry.h
     include/packets/packet_service.h
     include/packets/text_utils.h
-    area_music.cpp
-    chat.cpp
-    handshake.cpp
-    ic.cpp
-    moderation.cpp
     packet_interceptors.cpp
     packet_registry.cpp
     packet_service.cpp

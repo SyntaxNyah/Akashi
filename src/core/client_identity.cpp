@@ -22,6 +22,12 @@ ClientIdentity::ClientIdentity(int f_id, ClientPerson &f_person, const Parts &f_
     connect(&m_person, &ClientPerson::afkChanged, this, &ClientIdentity::showAfk);
 }
 
+ClientIdentity &ClientIdentity::addAnother(int f_id) const
+{
+    m_person.identities.append(new ClientIdentity(f_id, m_person, m_parts));
+    return *m_person.identities.last();
+}
+
 void ClientIdentity::showAfk(bool f_is_afk)
 {
     static const QString s_mark = QStringLiteral(" [AFK]");

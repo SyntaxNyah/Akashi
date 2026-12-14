@@ -50,6 +50,9 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     // The number that players see and type. Areas, CMs and invitations use it.
     int id() const { return m_id; }
     ClientPerson &person() const { return m_person; }
+    // One more for the same person. PlayerDirectory has the numbers and has to
+    // know it.
+    ClientIdentity &addAnother(int f_id) const;
     // Who this is, for an action.
     Actor actor() const;
 

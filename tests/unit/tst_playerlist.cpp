@@ -137,7 +137,7 @@ void tst_PlayerList::multiCharacterSessionHearsBroadcastsOnce()
 {
     PlayerList observer;
     Person alice(0);
-    akashi::ClientIdentity *l_second = alice.session->addIdentity(7);
+    akashi::ClientIdentity *l_second = &alice.session->identity().addAnother(7);
 
     observer.addIdentity(alice.player());
     observer.addIdentity(l_second);

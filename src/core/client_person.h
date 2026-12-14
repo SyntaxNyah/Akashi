@@ -58,6 +58,8 @@ class AKASHI_CORE_EXPORT ClientPerson : public QObject
     // Only for storing and checking. People and plugins get the short one.
     QString full_ipid;
     QString hwid;
+    // The client says it once, before it joins.
+    void setHwid(const QString &f_hwid);
     // The program and its version, like "AO2 2.10.0", as the client says itself.
     QString software;
 
@@ -94,6 +96,8 @@ class AKASHI_CORE_EXPORT ClientPerson : public QObject
     void setAfk(bool f_is_afk);
 
   Q_SIGNALS:
+    // The hardware id came in, so now it is certain who this is.
+    void identityKnown();
     // After a login or a punishment, which change what they may do.
     void permissionsChanged();
     void afkChanged(bool f_is_afk);

@@ -39,11 +39,12 @@ struct Rig
         const int l_id = players.takeId();
         connections.append(new akashi::FakeConnection(true));
         connections.last()->setPeerAddress(QHostAddress(f_ip));
-        auto *l_client = new akashi::ClientSession({.players = &players, .moderation = service.get()}, connections.last(), l_id);
+        auto *l_client = new akashi::ClientSession({}, connections.last(), l_id);
         l_client->person().full_ipid = db.fullIpidOf(QHostAddress(f_ip));
         l_client->person().ipid = akashi::shortIpid(l_client->person().full_ipid);
         players.addClient(&l_client->person());
-        l_client->setHwid(f_hwid);
+        l_client->person().setHwid(f_hwid);
+        service->applyStoredSanctions(l_client->person());
         clients.append(l_client);
         return &l_client->person();
     }

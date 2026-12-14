@@ -81,7 +81,6 @@ set(AKASHI_SOURCES
   src/core/broadcaster.h
   src/core/character_list.cpp
   src/core/character_list.h
-  src/core/server_parts.h
   src/core/actions/music_actions.cpp
   src/core/actions/music_actions.h
   src/core/include/core/config_service.h
@@ -134,7 +133,9 @@ set(AKASHI_SOURCES
   src/include/akashi/schedule.h
   src/core/client_person.cpp
   src/core/client_person.h
+  src/core/client_login.cpp
   src/core/client_session.cpp
+  src/core/client_login.h
   src/core/client_session.h
   src/core/command_context.cpp
   src/include/akashi/command_context.h
@@ -224,6 +225,28 @@ set(AKASHI_SOURCES
   src/server_commands/world_commands.h
   src/server_commands/argument_types.cpp
   src/server_commands/argument_types.h
+  src/server_packets/casing_packets.cpp
+  src/server_packets/casing_packets.h
+  src/server_packets/chat_packets.cpp
+  src/server_packets/chat_packets.h
+  src/server_packets/evidence_packets.cpp
+  src/server_packets/evidence_packets.h
+  src/server_packets/handshake_packets.cpp
+  src/server_packets/handshake_packets.h
+  src/server_packets/ic_packets.cpp
+  src/server_packets/ic_packets.h
+  src/server_packets/join_packets.cpp
+  src/server_packets/join_packets.h
+  src/server_packets/judge_packets.cpp
+  src/server_packets/judge_packets.h
+  src/server_packets/modcall_packets.cpp
+  src/server_packets/modcall_packets.h
+  src/server_packets/moderation_packets.cpp
+  src/server_packets/moderation_packets.h
+  src/server_packets/music_packets.cpp
+  src/server_packets/music_packets.h
+  src/server_packets/packet_helpers.cpp
+  src/server_packets/packet_helpers.h
   src/include/akashi/area_rule.h
   src/core/include/core/database_service.h
   src/include/akashi/grants.h

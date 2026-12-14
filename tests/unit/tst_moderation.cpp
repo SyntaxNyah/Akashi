@@ -1,7 +1,8 @@
 // AI-generated: written by Claude.
-#include "packets/moderation.h"
-#include "packets/packet_registry.h"
-#include "testtools/fake_packet_context.h"
+#include "akashi/event.h"
+#include "packet_rig.h"
+#include "server_packets/modcall_packets.h"
+#include "server_packets/moderation_packets.h"
 
 #include <QTest>
 
@@ -10,153 +11,144 @@ namespace unittests {
 
 using namespace akashi;
 
+// Anna, number 0, and Bob, number 1.
+struct Rig : PacketRig
+{
+    packets::ModcallPackets modcalls{settings, players, log, text_log, rules, &services};
+    packets::ModerationPackets moderation_packets{settings, players, authenticators, moderation, login};
+
+    Rig()
+    {
+        modcalls.registerIn(packets.handlers());
+        moderation_packets.registerIn(packets.handlers());
+        joinOne();
+        joinOne("Bob");
+        player(0).setCharacter("Phoenix");
+    }
+};
+
 class tst_Moderation : public QObject
 {
     Q_OBJECT
 
   private Q_SLOTS:
-    void initTestCase();
-
     void modcallAlertsTheModerators();
     void modcallNamesItsTarget();
-    void modcallHandlerLeavesPreJoinGatingToTheDispatcher();
     void modActionNeedsLoginAndPermission();
     void modActionKicksAndBans();
     void authRoutesArgsToTheActiveSystem();
+    void failedLoginsHaveToWait();
     void authRefusesAMismatchedSystemId();
-
-  private:
-    void run(const Packet &f_packet, FakeContext &f_context);
-
-    PacketRegistry m_handlers;
 };
-
-void tst_Moderation::initTestCase()
-{
-    registerModerationPackets(m_handlers);
-}
-
-void tst_Moderation::run(const Packet &f_packet, FakeContext &f_context)
-{
-    const auto l_spec = m_handlers.spec(f_packet.header());
-    QVERIFY(l_spec.has_value());
-    m_handlers.handler(f_packet.header())->handle(f_packet, f_context);
-}
 
 void tst_Moderation::modcallAlertsTheModerators()
 {
-    FakeContext l_context;
-    run(Packet("ZZ", {"Trouble!", "-1"}), l_context);
-
-    QCOMPARE(l_context.moderator_broadcasts.size(), 1);
-    QCOMPARE(l_context.moderator_broadcasts.first().header(), QString("ZZ"));
+    Rig l_rig;
+    QVariantMap l_event;
+    l_rig.rules.registerObserver(ModcallEvent::id, 0, [&](const RuleContext &f_context) { l_event = f_context.payload; });
+    l_rig.send("ZZ", {"Trouble!", "-1"});
     // No OOC name set, so the character speaks for the caller.
-    QCOMPARE(l_context.moderator_broadcasts.first().field(0),
-             QString("!!!MODCALL!!!\nArea: Basement\nCaller: [5]Phoenix\nReason: Trouble!"));
-    QVERIFY(l_context.calls.contains("recordModcall"));
+    QCOMPARE(l_rig.got(1), QStringList("ZZ|!!!MODCALL!!!\nArea: Basement\nCaller: [0]Phoenix\nReason: Trouble!"));
+    QCOMPARE(l_event.value("reason").toString(), QString("Trouble!"));
+    QCOMPARE(l_rig.log.recent("Basement").last().values.value("message"), QString("Trouble!"));
+
+    l_rig.refused = {permission::receive_modcalls};
+    l_rig.send("ZZ", {"Trouble!", "-1"});
+    QVERIFY(l_rig.got(1).isEmpty());
 }
 
 void tst_Moderation::modcallNamesItsTarget()
 {
-    FakeContext l_context;
-    l_context.player_names.insert(2, "Miles");
-    run(Packet("ZZ", {"Spam", "2"}), l_context);
-    QVERIFY(l_context.moderator_broadcasts.first().field(0).contains("Regarding: Miles\n"));
-
+    Rig l_rig;
+    l_rig.send("ZZ", {"Spam", "1"});
+    QVERIFY(l_rig.got(1).first().contains("Regarding: Bob\n"));
     // An unknown target leaves the notice without a regarding line.
-    FakeContext l_unknown;
-    run(Packet("ZZ", {"Spam", "9"}), l_unknown);
-    QVERIFY(!l_unknown.moderator_broadcasts.first().field(0).contains("Regarding:"));
-}
-
-// The pre-join ZZ hole is closed by the packet spec's user permission at
-// dispatch (ClientSession::handleRegisteredPacket), not by the handler -
-// the handler itself has no session-state check. This pins that split so a
-// check quietly moving in here gets noticed; the wire-level drop is what
-// tst_protocol's preJoinPacketsAreDropped proves.
-void tst_Moderation::modcallHandlerLeavesPreJoinGatingToTheDispatcher()
-{
-    FakeContext l_context;
-    l_context.identified = false;
-    l_context.joined = false;
-    run(Packet("ZZ", {"Trouble!", "-1"}), l_context);
-    QCOMPARE(l_context.moderator_broadcasts.size(), 1);
-    QVERIFY(l_context.calls.contains("recordModcall"));
+    l_rig.send("ZZ", {"Spam", "9"});
+    QVERIFY(!l_rig.got(1).first().contains("Regarding:"));
 }
 
 void tst_Moderation::modActionNeedsLoginAndPermission()
 {
-    FakeContext l_guest;
-    run(Packet("MA", {"3", "0", "spam"}), l_guest);
-    QCOMPARE(l_guest.calls, QStringList({"message:You are not logged in!"}));
-
-    FakeContext l_no_kick;
-    l_no_kick.authenticated = true;
-    run(Packet("MA", {"3", "0", "spam"}), l_no_kick);
-    QCOMPARE(l_no_kick.calls, QStringList({"message:You do not have permission to kick users."}));
-
-    FakeContext l_no_ban;
-    l_no_ban.authenticated = true;
-    l_no_ban.permissions << "kick";
-    run(Packet("MA", {"3", "30", "spam"}), l_no_ban);
-    QCOMPARE(l_no_ban.calls, QStringList({"message:You do not have permission to ban users."}));
+    Rig l_rig;
+    l_rig.send("MA", {"1", "0", "spam"});
+    l_rig.person(0).setAuthenticated(true);
+    l_rig.refused = {permission::kick};
+    l_rig.send("MA", {"1", "0", "spam"});
+    l_rig.refused = {permission::ban};
+    l_rig.send("MA", {"1", "30", "spam"});
+    QCOMPARE(l_rig.got(0), QStringList({l_rig.fromServer("You are not logged in!"), l_rig.fromServer("You do not have permission to kick users."), l_rig.fromServer("You do not have permission to ban users.")}));
+    QVERIFY(l_rig.isOpen(1));
 }
 
 void tst_Moderation::modActionKicksAndBans()
 {
-    FakeContext l_context;
-    l_context.authenticated = true;
-    l_context.permissions << "kick"
-                          << "ban";
-    l_context.player_names.insert(3, "Bad");
+    Rig l_rig;
+    l_rig.joinOne("Cleo");
+    l_rig.joinOne("Dan");
+    l_rig.person(0).setAuthenticated(true);
 
-    run(Packet("MA", {"3", "0", "spamming"}), l_context);
-    QCOMPARE(l_context.kicks, QStringList({"3|spamming"}));
+    l_rig.send("MA", {"1", "0", "spamming"});
+    QVERIFY(!l_rig.isOpen(1));
+    QCOMPARE(l_rig.got(0), QStringList(l_rig.fromServer("Kicked 1 client(s) with ipid ipid2 for reason: spamming")));
+    QVERIFY(l_rig.database.bans.recent().isEmpty());
 
-    run(Packet("MA", {"3", "30", "spamming"}), l_context);
-    QCOMPARE(l_context.bans, QStringList({"3|30|spamming"}));
+    l_rig.send("MA", {"2", "30", "spamming"});
+    QVERIFY(!l_rig.isOpen(2));
+    QCOMPARE(l_rig.got(0), QStringList(l_rig.fromServer("Banned 1 client(s) with ipid ipid3 for reason: spamming (ban 1)")));
+    QCOMPARE(l_rig.database.bans.byId(1)->duration, 30 * 60);
 
-    // Anything below -1 becomes a permanent ban.
-    run(Packet("MA", {"3", "-5", "spamming"}), l_context);
-    QCOMPARE(l_context.bans.last(), QString("3|-1|spamming"));
+    // Anything below 0 is a ban without an end.
+    l_rig.send("MA", {"3", "-5", "spamming"});
+    QVERIFY(l_rig.database.bans.byId(2)->isPermanent());
 
     // A missing target only earns a message.
-    run(Packet("MA", {"7", "0", "gone"}), l_context);
-    QVERIFY(l_context.calls.contains("message:User not found."));
-    QCOMPARE(l_context.kicks.size(), 1);
+    l_rig.got(0);
+    l_rig.send("MA", {"7", "0", "gone"});
+    QCOMPARE(l_rig.got(0), QStringList(l_rig.fromServer("User not found.")));
 }
 
 void tst_Moderation::authRoutesArgsToTheActiveSystem()
 {
-    FakeContext l_context;
-    l_context.active_auth_system_id = "password";
-    run(Packet("AUTH", {"password", "changeme"}), l_context);
-    QCOMPARE(l_context.authenticate_args.size(), 1);
-    QCOMPARE(l_context.authenticate_args.first(), QStringList({"changeme"}));
+    Rig l_rig;
+    // Every field after the system id reaches it, in order.
+    l_rig.send("AUTH", {"password", "root", "hunter2"});
+    QCOMPARE(l_rig.authenticator->asked.last(), QStringList({"root", "hunter2"}));
+    QCOMPARE(l_rig.got(0), QStringList("AUTH|0"));
+    QVERIFY(!l_rig.person(0).isAuthenticated());
 
-    // Every field after the system id reaches the verb, in order.
-    l_context.active_auth_system_id = "username";
-    run(Packet("AUTH", {"username", "root", "hunter2"}), l_context);
-    QCOMPARE(l_context.authenticate_args.last(), QStringList({"root", "hunter2"}));
+    l_rig.send("AUTH", {"password", "hunter2"});
+    QCOMPARE(l_rig.got(0), QStringList("AUTH|1"));
+    QVERIFY(l_rig.person(0).isAuthenticated());
+    QCOMPARE(l_rig.log.recent("Basement").last().values.value("success"), QString("SUCCESS"));
+
+    l_rig.send("AUTH", {"password", "hunter2"});
+    QCOMPARE(l_rig.got(0), QStringList(l_rig.fromServer("You are already logged in!")));
+}
+
+void tst_Moderation::failedLoginsHaveToWait()
+{
+    Rig l_rig;
+    for (int i = 0; i < 5; ++i) {
+        l_rig.send("AUTH", {"password", "wrong"});
+    }
+    l_rig.got(0);
+    l_rig.send("AUTH", {"password", "hunter2"});
+    QVERIFY(l_rig.got(0).first().contains("Too many failed login attempts."));
+    QCOMPARE(l_rig.authenticator->asked.size(), 5);
+    QVERIFY(!l_rig.person(0).isAuthenticated());
 }
 
 void tst_Moderation::authRefusesAMismatchedSystemId()
 {
-    FakeContext l_context;
-    l_context.active_auth_system_id = "password";
-    run(Packet("AUTH", {"username", "a", "b"}), l_context);
-
-    // The verb is never reached; the refusal is the honest desync error.
-    QVERIFY(l_context.authenticate_args.isEmpty());
-    QCOMPARE(l_context.sent.size(), 1);
-    QCOMPARE(l_context.sent.first().header(), QString("AUTH"));
-    QCOMPARE(l_context.sent.first().field(0), QString("0"));
-    QVERIFY(l_context.calls.contains("message:This server uses password authentication."));
+    Rig l_rig;
+    l_rig.send("AUTH", {"username", "a", "b"});
+    QVERIFY(l_rig.authenticator->asked.isEmpty());
+    QCOMPARE(l_rig.got(0), QStringList({"AUTH|0", l_rig.fromServer("This server uses password authentication.")}));
 }
 
 }
 }
 
-QTEST_GUILESS_MAIN(tests::unittests::tst_Moderation)
+QTEST_MAIN(tests::unittests::tst_Moderation)
 
 #include "tst_moderation.moc"

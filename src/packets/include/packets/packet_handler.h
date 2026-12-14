@@ -4,13 +4,15 @@
 // includes it lists "internals" in its plugin.json and is rebuilt with every
 // server.
 
-#include "akashi_core_export.h"
-#include "packets/packet_context.h"
 #include "protocol/packet.h"
 
 #include <QString>
 
+#include <functional>
+
 namespace akashi {
+
+class ClientIdentity;
 
 // What the dispatcher checks before a handler runs.
 // The permission is an ACL caption like "KICK"; empty means anyone.
@@ -20,13 +22,9 @@ struct PacketSpec
     QString required_permission;
 };
 
-// Handles one packet type. The packet's definition in the protocol library
-// reads the values; a packet it cannot read is dropped.
-class AKASHI_CORE_EXPORT PacketHandler
-{
-  public:
-    virtual ~PacketHandler() = default;
-    virtual void handle(const Packet &f_packet, PacketContext &f_context) const = 0;
-};
+// Does what a packet asks for. f_identity is the player that the packet is
+// about. What the packet says is read with its definition in the protocol
+// library, and one that cannot be read is dropped.
+using PacketHandler = std::function<void(const Packet &f_packet, ClientIdentity &f_identity)>;
 
 } // namespace akashi

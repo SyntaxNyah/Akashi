@@ -3,10 +3,12 @@
 #include "akashi/script_functions.h"
 #include "akashi/server_plugin_context.h"
 #include "akashi/server_script_functions.h"
+#include "core/authenticator_registry.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/exit_code.h"
+#include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server.h"
 #include "core/text_filter_registry.h"
@@ -62,7 +64,7 @@ class tst_ScriptFunctions : public QObject
   private:
     AkashiPlugin *plugin() { return scriptHandle(*m_context); }
     AkashiCommandContext *command() { return scriptHandle(*m_command); }
-    CommandService &commands() { return *m_server->parts().services->resolve<CommandService>(QStringLiteral("akashi.commands")); }
+    CommandService &commands() { return *m_server->services()->resolve<CommandService>(QStringLiteral("akashi.commands")); }
     ClientSession *join();
     // A command somebody runs with their own or the other one's id.
     void runAs(ClientSession *f_invoker, ClientSession *f_target);
@@ -70,6 +72,7 @@ class tst_ScriptFunctions : public QObject
     QTemporaryDir m_dir;
     QString m_old_dir;
     std::unique_ptr<Server> m_server;
+    const CharacterList m_characters;
     std::unique_ptr<ServerPluginContext> m_context;
     std::unique_ptr<CommandContext> m_command;
     ClientSession *m_invoker = nullptr;
@@ -106,9 +109,12 @@ void tst_ScriptFunctions::cleanupTestCase()
 
 ClientSession *tst_ScriptFunctions::join()
 {
-    const auto l_players = m_server->parts().services->resolve<PlayerDirectory>(QStringLiteral("akashi.players"));
+    const auto l_players = m_server->services()->resolve<PlayerDirectory>(QStringLiteral("akashi.players"));
     const int l_id = l_players->takeId();
-    auto *l_client = new ClientSession(m_server->parts(), new FakeConnection, l_id);
+    const auto l_world = m_server->services()->resolve<World>(QStringLiteral("akashi.world"));
+    const auto l_permissions = m_server->services()->resolve<PermissionRegistry>(QStringLiteral("akashi.permissions"));
+    const auto l_logins = m_server->services()->resolve<AuthenticatorRegistry>(QStringLiteral("akashi.auth"));
+    auto *l_client = new ClientSession({.identity = {.world = l_world.get(), .characters = &m_characters, .permissions = l_permissions.get(), .authenticators = l_logins.get(), .settings = &m_server->settings()}}, new FakeConnection, l_id);
     l_client->person().ipid = "ipid of " + l_client->person().address.toString();
     l_players->addClient(&l_client->person());
     return l_client;
@@ -116,7 +122,7 @@ ClientSession *tst_ScriptFunctions::join()
 
 void tst_ScriptFunctions::runAs(ClientSession *f_invoker, ClientSession *f_target)
 {
-    m_command = std::make_unique<CommandContext>(commands().contextFor(f_invoker->identity(), QStringLiteral("test"), {QString::number(f_target->sessionId())}));
+    m_command = std::make_unique<CommandContext>(commands().contextFor(f_invoker->identity(), QStringLiteral("test"), {QString::number(f_target->identity().id())}));
 }
 
 void tst_ScriptFunctions::init()
@@ -124,14 +130,14 @@ void tst_ScriptFunctions::init()
     PluginInfo l_info;
     l_info.id = QStringLiteral("test.script");
     l_info.uses = {QStringLiteral("commands"), QStringLiteral("rules"), QStringLiteral("text-filters")};
-    m_context = std::make_unique<ServerPluginContext>(m_server->parts().services, l_info);
+    m_context = std::make_unique<ServerPluginContext>(m_server->services(), l_info);
     m_invoker->person().setAuthenticated(false);
     runAs(m_invoker, m_target);
 }
 
 void tst_ScriptFunctions::cleanup()
 {
-    m_server->parts().services->unregisterEverythingOf(QStringLiteral("test.script"));
+    m_server->services()->unregisterEverythingOf(QStringLiteral("test.script"));
 }
 
 void tst_ScriptFunctions::commandGetsItsContextAndArguments()
@@ -155,7 +161,7 @@ void tst_ScriptFunctions::commandGetsItsContextAndArguments()
     const QStringList l_arguments{QStringLiteral("ü"), QStringLiteral("2")};
     CommandContext l_context = commands().contextFor(m_invoker->identity(), QStringLiteral("testdice"), l_arguments);
     commands().handler(QStringLiteral("testdice"))(l_context);
-    QCOMPARE(l_seen.identity_id, m_invoker->sessionId());
+    QCOMPARE(l_seen.identity_id, m_invoker->identity().id());
     QCOMPARE(l_seen.arguments, l_arguments);
 }
 
@@ -172,7 +178,7 @@ void tst_ScriptFunctions::filterCanChangeAndDrop()
         return 1;
     };
     QVERIFY(akashi_register_text_filter(plugin(), TEXT_ARG("test"), 1, 1, l_filter, nullptr));
-    const auto l_filters = m_server->parts().services->resolve<TextFilterRegistry>(QStringLiteral("akashi.textfilters"));
+    const auto l_filters = m_server->services()->resolve<TextFilterRegistry>(QStringLiteral("akashi.textfilters"));
     QCOMPARE(l_filters->apply(QStringLiteral("change"), {}), QStringLiteral("changed"));
     QCOMPARE(l_filters->apply(QStringLiteral("keep"), {}), QStringLiteral("keep"));
     QVERIFY(!l_filters->apply(QStringLiteral("drop"), {}));
@@ -189,8 +195,8 @@ void tst_ScriptFunctions::ruleActionCanRefuse()
     QVERIFY(!akashi_register_rule_action(plugin(), TEXT_ARG("no_word"), TEXT_ARG("during"), l_rule, nullptr));
     QVERIFY(akashi_register_rule_action(plugin(), TEXT_ARG("no_word"), TEXT_ARG("before"), l_rule, nullptr));
 
-    const auto l_rules = m_server->parts().services->resolve<RuleRegistry>(QStringLiteral("akashi.rules"));
-    const auto l_check = l_rules->buildBefore(QStringLiteral("no_word"), *m_server->parts().services, {{QStringLiteral("word"), QStringLiteral("banana")}});
+    const auto l_rules = m_server->services()->resolve<RuleRegistry>(QStringLiteral("akashi.rules"));
+    const auto l_check = l_rules->buildBefore(QStringLiteral("no_word"), *m_server->services(), {{QStringLiteral("word"), QStringLiteral("banana")}});
     QVERIFY(l_check);
     RuleContext l_event;
     l_event.payload = {{QStringLiteral("message"), QStringLiteral("apple")}};
@@ -292,7 +298,7 @@ void tst_ScriptFunctions::ownSanctionIsUpToTheScript()
 
 void tst_ScriptFunctions::movingSomebodyNeedsTheInvokersPermission()
 {
-    QVERIFY(m_server->parts().world->areaCount() > 1);
+    QVERIFY(m_server->services()->resolve<World>(QStringLiteral("akashi.world"))->areaCount() > 1);
     QVERIFY(!akashi_target_change_area(command(), 0, 1));
     QCOMPARE(m_target->identity().areaId(), 0);
 

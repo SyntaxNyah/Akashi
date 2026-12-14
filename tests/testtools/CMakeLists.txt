@@ -4,7 +4,6 @@
 # to the fakes and the tests that need the receiver are skipped.
 if(TARGET Qt6::HttpServer)
     add_library(akashi_testtools STATIC
-        include/testtools/fake_packet_context.h
         include/testtools/fake_connection.h
         include/testtools/webhook_receiver.h
         webhook_receiver.cpp

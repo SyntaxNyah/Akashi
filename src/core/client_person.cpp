@@ -14,6 +14,12 @@ ClientPerson::ClientPerson(int f_session_id, const PacketInterceptors *f_interce
 
 void ClientPerson::advanceStage(Stage f_stage) { m_stage = std::max(m_stage, f_stage); }
 
+void ClientPerson::setHwid(const QString &f_hwid)
+{
+    hwid = f_hwid;
+    Q_EMIT identityKnown();
+}
+
 void ClientPerson::setAuthenticated(bool f_is_authenticated)
 {
     m_is_authenticated = f_is_authenticated;

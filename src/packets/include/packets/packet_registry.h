@@ -10,7 +10,6 @@
 #include <QHash>
 #include <QString>
 
-#include <memory>
 #include <optional>
 
 class QThread;
@@ -25,20 +24,20 @@ class AKASHI_CORE_EXPORT PacketRegistry
     PacketRegistry();
 
     // Registers a handler for the spec's header. Fails if the header is taken.
-    bool registerHandler(const PacketSpec &f_spec, std::shared_ptr<PacketHandler> f_handler,
-                         const QString &f_owner_id = QString());
+    bool registerHandler(const PacketSpec &f_spec, PacketHandler f_handler, const QString &f_owner_id = {});
 
     // Removes every handler registered by the given owner, for plugin unloading.
     void unregisterAll(const QString &f_owner_id);
 
     std::optional<PacketSpec> spec(const QString &f_header) const;
-    std::shared_ptr<PacketHandler> handler(const QString &f_header) const;
+    // An empty function when nobody handles it.
+    PacketHandler handler(const QString &f_header) const;
 
   private:
     struct Entry
     {
         PacketSpec spec;
-        std::shared_ptr<PacketHandler> handler;
+        PacketHandler handler;
         QString owner_id;
     };
 

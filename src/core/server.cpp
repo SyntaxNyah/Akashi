@@ -40,6 +40,7 @@
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
+#include "core/client_login.h"
 #include "core/client_session.h"
 #include "core/command_list_sender.h"
 #include "core/command_service.h"
@@ -66,11 +67,6 @@
 #include "core/text_filter_registry.h"
 #include "core/world_editor.h"
 #include "log/text_log_writer.h"
-#include "packets/area_music.h"
-#include "packets/chat.h"
-#include "packets/handshake.h"
-#include "packets/ic.h"
-#include "packets/moderation.h"
 #include "packets/packet_service.h"
 #include "plugins/plugin_manager.h"
 #include "plugins/service_registry.h"
@@ -98,6 +94,16 @@
 #include "server_commands/sanction_commands.h"
 #include "server_commands/server_commands.h"
 #include "server_commands/world_commands.h"
+#include "server_packets/casing_packets.h"
+#include "server_packets/chat_packets.h"
+#include "server_packets/evidence_packets.h"
+#include "server_packets/handshake_packets.h"
+#include "server_packets/ic_packets.h"
+#include "server_packets/join_packets.h"
+#include "server_packets/judge_packets.h"
+#include "server_packets/modcall_packets.h"
+#include "server_packets/moderation_packets.h"
+#include "server_packets/music_packets.h"
 #include "settings/setting_notifier.h"
 #include "shared/files.h"
 #include "shared/thread_assert.h"
@@ -249,13 +255,8 @@ ExitCode Server::start()
     m_services->registerService(std::shared_ptr<ConfigService>(l_config_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<DatabaseService>(m_database_service, [](auto *) {}));
 
-    auto l_packets = std::make_shared<PacketService>();
-    registerHandshakePackets(l_packets->handlers());
-    registerChatPackets(l_packets->handlers());
-    registerIcPackets(l_packets->handlers());
-    registerAreaMusicPackets(l_packets->handlers());
-    registerModerationPackets(l_packets->handlers());
-    m_services->registerService(l_packets);
+    m_packets = std::make_shared<PacketService>();
+    m_services->registerService(m_packets);
 
     m_port = resolveServerPort(m_config_store, l_server_settings);
     // buildCore constructs its own settings object.
@@ -275,6 +276,7 @@ ExitCode Server::start()
     loadContent();
     connectReload();
     registerCommands();
+    registerPackets();
 
     connect(m_database_service, &DatabaseService::maintenanceTriggered, m_log_service, &Log::runMaintenance);
     m_database_tasks->schedule();
@@ -377,51 +379,11 @@ void Server::buildCore()
     m_command_lists = new CommandListSender(*m_commands, this);
     m_permissions->setGrantsChanged(std::bind_front(&CommandListSender::checkEverybody, m_command_lists));
 
+    m_login = std::make_unique<ClientLogin>(*m_logins, *m_auth_throttle, *m_log_service, *m_settings);
     m_login_setup = std::make_unique<LoginSetup>(*m_settings, *m_config_store, *m_logins, m_database->accounts);
     m_permission_setup = std::make_unique<PermissionSetup>(*m_permissions, *m_roles, *m_world, *m_config_store);
     m_world_editor = std::make_unique<WorldEditor>(*m_world, m_players, m_characters, *m_broadcaster, *m_area_rules, *m_area_updates, *m_config_store, *m_permissions, *m_permission_setup);
     m_database_tasks = std::make_unique<DatabaseTasks>(*m_database_service, *m_database, *m_scheduler, *m_settings, m_players);
-
-    m_parts = {.world = m_world,
-               .players = &m_players,
-               .broadcaster = m_broadcaster.get(),
-               .characters = &m_characters,
-               .config = m_config_store,
-               .settings = m_settings,
-               .texts = &m_texts,
-               .actions = m_actions,
-               .area_actions = m_area_actions.get(),
-               .background_actions = m_background_actions.get(),
-               .notecard_actions = m_notecard_actions.get(),
-               .testimony_actions = m_testimony_actions.get(),
-               .timer_actions = m_timer_actions.get(),
-               .music_actions = m_music_actions.get(),
-               .ic_chat_actions = m_ic_chat_actions.get(),
-               .ooc_chat_actions = m_ooc_chat_actions.get(),
-               .evidence_actions = m_evidence_actions.get(),
-               .judge_actions = m_judge_actions.get(),
-               .movement_actions = m_movement_actions.get(),
-               .character_actions = m_character_actions.get(),
-               .rules = m_rules,
-               .area_rules = m_area_rules.get(),
-               .text_filters = m_text_filters,
-               .permissions = m_permissions,
-               .roles = m_roles,
-               .commands = m_commands,
-               .command_service = m_commands,
-               .command_lists = m_command_lists,
-               .moderation = m_moderation.get(),
-               .database = m_database,
-               .authenticators = m_logins,
-               .auth_throttle = m_auth_throttle,
-               .log = m_log_service,
-               .text_log = m_text_writer.get(),
-               .area_updates = m_area_updates,
-               .player_list = &m_player_list,
-               .world_editor = m_world_editor.get(),
-               .permission_setup = m_permission_setup.get(),
-               .packets = m_services->resolve<PacketService>(QStringLiteral("akashi.packets")),
-               .services = m_services};
 }
 
 void Server::createActions()
@@ -528,7 +490,7 @@ void Server::registerCommands()
     using namespace commands;
     const auto l_add = [this](const auto &f_commands) {
         f_commands->registerIn(*m_commands);
-        m_core_commands.append(f_commands);
+        m_core_handlers.append(f_commands);
     };
     l_add(std::make_shared<AreaCommands>(*m_area_actions, *m_background_actions, *m_movement_actions, m_players, *m_world));
     l_add(std::make_shared<WorldCommands>(*m_world, *m_world_editor));
@@ -546,6 +508,25 @@ void Server::registerCommands()
     l_add(std::make_shared<HelpCommands>(*m_world, *m_commands));
     l_add(std::make_shared<ServerCommands>(m_players, *m_settings, *m_broadcaster, *m_config_store));
     registerPluginCommands(*m_commands);
+}
+
+void Server::registerPackets()
+{
+    using namespace packets;
+    const auto l_add = [this](const auto &f_packets) {
+        f_packets->registerIn(m_packets->handlers());
+        m_core_handlers.append(f_packets);
+    };
+    l_add(std::make_shared<HandshakePackets>(*m_settings, m_characters, *m_world, m_players, m_database->bans, *m_logins, *m_moderation, *m_log_service));
+    l_add(std::make_shared<JoinPackets>(*m_settings, m_characters, *m_world, m_players, *m_area_rules, *m_broadcaster, *m_area_updates, m_player_list, *m_movement_actions, *m_character_actions));
+    l_add(std::make_shared<ChatPackets>(*m_settings, *m_ooc_chat_actions, *m_commands, *m_command_lists, *m_text_filters, *m_login, *m_log_service));
+    l_add(std::make_shared<IcPackets>(*m_ic_chat_actions));
+    l_add(std::make_shared<EvidencePackets>(*m_evidence_actions));
+    l_add(std::make_shared<MusicPackets>(*m_music_actions, *m_movement_actions, *m_world));
+    l_add(std::make_shared<JudgePackets>(*m_judge_actions));
+    l_add(std::make_shared<CasingPackets>(m_players));
+    l_add(std::make_shared<ModerationPackets>(*m_settings, m_players, *m_logins, *m_moderation, *m_login));
+    l_add(std::make_shared<ModcallPackets>(*m_settings, m_players, *m_log_service, *m_text_writer, *m_rules, m_services));
 }
 
 void Server::startPlugins()
@@ -660,7 +641,7 @@ void Server::onConnected(Connection *f_connection)
     }
 
     int user_id = m_players.takeId();
-    ClientSession *client = new ClientSession(m_parts, f_connection, user_id);
+    ClientSession *client = new ClientSession({.identity = {.world = m_world, .characters = &m_characters, .permissions = m_permissions, .authenticators = m_logins, .settings = m_settings}, .packets = m_packets.get()}, f_connection, user_id);
 
     ClientPerson &l_person = client->person();
 
@@ -702,13 +683,14 @@ void Server::onConnected(Connection *f_connection)
     m_players.addClient(&l_person);
     m_moderation->applyStoredSanctions(l_person);
     connect(client, &ClientSession::connectionClosed, this, std::bind_front(&Server::onConnectionClosed, this, client));
-    connect(client, &ClientSession::identityKnown, this, std::bind_front(&Server::takeOldPlace, this, client));
+    connect(&l_person, &ClientPerson::permissionsChanged, m_command_lists, [this, &l_person] { m_command_lists->checkPerson(l_person); });
+    connect(&l_person, &ClientPerson::identityKnown, this, std::bind_front(&Server::takeOldPlace, this, client));
     connect(client, &ClientSession::reconnectTimedOut, this, std::bind_front(&Server::removeSession, this, client));
 
     // This is the infamous workaround for
     // tsuserver4. It should disable fantacrypt
     // completely in any client 2.4.3 or newer
-    client->sendPacket(ao2::DecryptorToClient{}.write());
+    l_person.write(ao2::DecryptorToClient{}.write());
 }
 
 void Server::takeOldPlace(ClientSession *f_returning)
@@ -734,7 +716,7 @@ void Server::onConnectionClosed(ClientSession *f_client, DisconnectKind f_kind)
     // period. A clean close, a client that never joined, or no grace
     // configured means removal right away.
     const int l_grace_seconds = m_settings->reconnect_grace();
-    if (f_kind == DisconnectKind::Lost && l_grace_seconds > 0 && f_client->isJoined()) {
+    if (f_kind == DisconnectKind::Lost && l_grace_seconds > 0 && f_client->person().isJoined()) {
         f_client->waitForReconnect(l_grace_seconds);
         return;
     }
@@ -743,30 +725,33 @@ void Server::onConnectionClosed(ClientSession *f_client, DisconnectKind f_kind)
 
 void Server::removeSession(ClientSession *f_client)
 {
+    if (!m_sessions.removeOne(f_client)) {
+        return;
+    }
     ClientPerson &l_person = f_client->person();
     PlayerDisconnectedEvent l_event;
-    l_event.client_session_id = f_client->sessionId();
+    l_event.client_session_id = l_person.sessionId();
     l_event.client_identity_id = f_client->identity().id();
-    l_event.was_joined = f_client->isJoined();
+    l_event.was_joined = l_person.isJoined();
     l_event.ipid = l_person.ipid;
     l_event.hwid = l_person.hwid;
     l_event.char_name = f_client->identity().showname();
-    l_event.ooc_name = f_client->oocName();
+    l_event.ooc_name = f_client->identity().oocName();
 
-    const bool l_was_joined = f_client->isJoined();
+    const bool l_was_joined = l_person.isJoined();
     if (l_was_joined) {
         m_moderation->rememberLeft(l_person);
     }
-    m_sessions.removeOne(f_client);
-    m_players.removeClient(f_client->sessionId());
-    // Withdraw the client's presence while it is alive, then delete it - the
-    // destructor never does the real teardown.
-    f_client->leave();
+    m_players.removeClient(l_person.sessionId());
+    // Somebody who never joined has no place to give up, and nobody hears of
+    // them. They may have taken over the areas of a lost connection already.
     if (!l_was_joined) {
-        // It may have taken over the areas of a lost connection already.
         m_movement_actions->giveUpAreas(f_client->identity());
     }
-    if (l_was_joined) {
+    else {
+        for (ClientIdentity *l_identity : std::as_const(l_person.identities)) {
+            m_movement_actions->leave(*l_identity);
+        }
         for (ClientIdentity *l_identity : std::as_const(l_person.identities)) {
             m_player_list.removeIdentity(l_identity);
         }
@@ -850,15 +835,15 @@ void Server::shutdown()
     setStage(Stage::Draining);
     const QList<ClientSession *> l_connected = m_sessions;
     for (ClientSession *l_client : l_connected) {
-        if (l_client->isJoined()) {
-            l_client->sendServerMessage(QStringLiteral("The server is shutting down."));
+        if (l_client->person().isJoined()) {
+            l_client->identity().sendServerMessage(QStringLiteral("The server is shutting down."));
         }
     }
     if (m_plugin_manager) {
         m_plugin_manager->shutdownAll();
     }
     for (ClientSession *l_client : l_connected) {
-        l_client->closeConnection();
+        l_client->person().closeConnection();
     }
 
     // Empty the roster first so no teardown broadcast writes to a neighbour

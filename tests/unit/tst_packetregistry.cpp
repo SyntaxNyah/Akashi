@@ -9,11 +9,7 @@ namespace unittests {
 using namespace akashi;
 
 // A handler that does nothing; the tests only care about registration.
-class NullHandler : public PacketHandler
-{
-  public:
-    void handle(const Packet &, PacketContext &) const override {}
-};
+static void nothing(const Packet &, ClientIdentity &) {}
 
 class tst_PacketRegistry : public QObject
 {
@@ -30,30 +26,28 @@ class tst_PacketRegistry : public QObject
 void tst_PacketRegistry::registerAndLookUp()
 {
     PacketRegistry l_registry;
-    const auto l_handler = std::make_shared<NullHandler>();
-    QVERIFY(l_registry.registerHandler({"HI", "KICK"}, l_handler));
+    QVERIFY(l_registry.registerHandler({"HI", "KICK"}, nothing));
 
     const auto l_spec = l_registry.spec("HI");
     QVERIFY(l_spec.has_value());
     QCOMPARE(l_spec->required_permission, QString("KICK"));
-    QCOMPARE(l_registry.handler("HI"), l_handler);
+    QVERIFY(l_registry.handler("HI"));
 }
 
 void tst_PacketRegistry::duplicateHeaderIsRefused()
 {
     PacketRegistry l_registry;
-    const auto l_first = std::make_shared<NullHandler>();
-    QVERIFY(l_registry.registerHandler({"HI", {}}, l_first));
-    QVERIFY(!l_registry.registerHandler({"HI", {}}, std::make_shared<NullHandler>()));
+    QVERIFY(l_registry.registerHandler({"HI", "FIRST"}, nothing));
+    QVERIFY(!l_registry.registerHandler({"HI", "SECOND"}, nothing));
 
     // The first registration stays untouched.
-    QCOMPARE(l_registry.handler("HI"), l_first);
+    QCOMPARE(l_registry.spec("HI")->required_permission, QString("FIRST"));
 }
 
 void tst_PacketRegistry::badRegistrationsAreRefused()
 {
     PacketRegistry l_registry;
-    QVERIFY(!l_registry.registerHandler({"", {}}, std::make_shared<NullHandler>()));
+    QVERIFY(!l_registry.registerHandler({"", {}}, nothing));
     QVERIFY(!l_registry.registerHandler({"HI", {}}, nullptr));
     QVERIFY(!l_registry.spec("HI").has_value());
 }
@@ -62,15 +56,15 @@ void tst_PacketRegistry::unknownHeaderGivesNothing()
 {
     PacketRegistry l_registry;
     QVERIFY(!l_registry.spec("MS").has_value());
-    QCOMPARE(l_registry.handler("MS"), std::shared_ptr<PacketHandler>());
+    QVERIFY(!l_registry.handler("MS"));
 }
 
 void tst_PacketRegistry::unregisterAllRemovesOwnersHandlers()
 {
     PacketRegistry l_registry;
-    QVERIFY(l_registry.registerHandler({"HI", {}}, std::make_shared<NullHandler>(), "myplugin"));
-    QVERIFY(l_registry.registerHandler({"ID", {}}, std::make_shared<NullHandler>(), "myplugin"));
-    QVERIFY(l_registry.registerHandler({"MS", {}}, std::make_shared<NullHandler>(), "core"));
+    QVERIFY(l_registry.registerHandler({"HI", {}}, nothing, "myplugin"));
+    QVERIFY(l_registry.registerHandler({"ID", {}}, nothing, "myplugin"));
+    QVERIFY(l_registry.registerHandler({"MS", {}}, nothing, "core"));
 
     l_registry.unregisterAll("myplugin");
     QVERIFY(!l_registry.spec("HI").has_value());
@@ -78,7 +72,7 @@ void tst_PacketRegistry::unregisterAllRemovesOwnersHandlers()
     QVERIFY(l_registry.spec("MS").has_value());
 
     // The header is free again after its owner is gone.
-    QVERIFY(l_registry.registerHandler({"HI", {}}, std::make_shared<NullHandler>()));
+    QVERIFY(l_registry.registerHandler({"HI", {}}, nothing));
 }
 
 }

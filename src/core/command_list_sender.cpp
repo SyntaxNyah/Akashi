@@ -2,6 +2,7 @@
 
 #include "commands/command_registry.h"
 #include "core/client_identity.h"
+#include "core/client_person.h"
 #include "protocol/ao2/chat.h"
 #include "world/area.h"
 
@@ -45,6 +46,13 @@ void CommandListSender::checkPlayer(ClientIdentity *f_identity)
     if (m_sent.contains(f_identity)) {
         m_to_check.insert(f_identity);
         m_timer.start();
+    }
+}
+
+void CommandListSender::checkPerson(const ClientPerson &f_person)
+{
+    for (ClientIdentity *l_identity : f_person.identities) {
+        checkPlayer(l_identity);
     }
 }
 

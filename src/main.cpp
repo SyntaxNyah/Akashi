@@ -80,7 +80,7 @@ int main(int argc, char *argv[])
     }
 
     if (l_check_only) {
-        server.parts().permission_setup->print();
+        server.permissionSetup().print();
         QTextStream l_out(stdout);
         if (s_config_problems > 0) {
             l_out << "--check-config: " << s_config_problems << " problem(s) found - see the warnings above.\n";
@@ -96,7 +96,7 @@ int main(int argc, char *argv[])
     // The menu is also attachable over a local socket, for servers running
     // without a terminal of their own.
     akashi::ConsolePanelServer panel(*server.console());
-    panel.listen(server.parts().settings->console_socket());
+    panel.listen(server.settings().console_socket());
 
     // The operator menu on the server's own terminal.
     akashi::ConsoleInput console;

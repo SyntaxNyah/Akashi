@@ -15,12 +15,6 @@ struct FixtureType
     int value = 0;
 };
 
-class FixtureHandler : public akashi::PacketHandler
-{
-  public:
-    void handle(const akashi::Packet &, akashi::PacketContext &) const override {}
-};
-
 class FixtureService : public akashi::Service
 {
   public:
@@ -61,7 +55,7 @@ class FixturePlugin : public QObject, public akashi::ServerPlugin
 
         akashi::ServiceRegistry *l_services = f_context.internals();
         if (auto l_packets = l_services->resolve<akashi::PacketService>(QStringLiteral("akashi.packets"))) {
-            l_packets->handlers().registerHandler({QStringLiteral("FX")}, std::make_shared<FixtureHandler>(), f_context.pluginId());
+            l_packets->handlers().registerHandler({QStringLiteral("FX")}, [](const akashi::Packet &, akashi::ClientIdentity &) {}, f_context.pluginId());
         }
         if (auto l_config = l_services->resolve<akashi::ConfigStore>(QStringLiteral("akashi.config"))) {
             // Into a file that is not the plugin's own, so it outlives it.
