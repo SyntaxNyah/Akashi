@@ -47,6 +47,10 @@ struct AKASHI_LIBRARY_EXPORT Argument
     Argument &defaultsTo(const QVariant &f_value);
     // Takes everything that is left of the line. Only for the last one.
     Argument &toTheEnd();
+    // Takes several values with this between them, like "," for 4,7,12. The
+    // command gets them as a list. With a space it also takes the rest of the
+    // line.
+    Argument &separatedBy(const QString &f_separator);
     // Values worth offering to somebody who types it. Others are fine too,
     // which is the difference to a choice().
     Argument &suggesting(const QStringList &f_values);
@@ -61,7 +65,8 @@ struct AKASHI_LIBRARY_EXPORT Argument
     // where the type does not say enough.
     Argument &meaning(const QString &f_description);
 
-    // How it looks in the usage line: <sides>, or [sides] when it may be left out.
+    // How it looks in the usage line: <sides>, or [sides] when it may be left out,
+    // and <sides,...> when it takes several.
     QString usage() const;
 
     QString name;
@@ -74,6 +79,7 @@ struct AKASHI_LIBRARY_EXPORT Argument
     bool can_be_left_out = false;
     bool takes_the_rest = false;
     bool is_secret = false;
+    QString separator = {}; // empty when it is one value
     QVariant default_value = {};
     QString description = {};
 };

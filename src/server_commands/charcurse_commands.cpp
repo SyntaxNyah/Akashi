@@ -58,9 +58,7 @@ void CharcurseCommands::cmdCharCurse(CommandContext &f_context)
         l_char_names << l_target->active_identity->character();
     }
     else {
-        QStringList l_argv = f_context.arguments();
-        l_argv.removeFirst();
-        l_char_names = l_argv.join(" ").split(",");
+        l_char_names = f_context.value("characters").toStringList();
         for (const QString &l_char_name : std::as_const(l_char_names)) {
             if (m_characters.idOf(l_char_name) == -1) {
                 f_context.reply("Could not find character: " + l_char_name);
@@ -118,7 +116,7 @@ void CharcurseCommands::cmdUnCharCurse(CommandContext &f_context)
 void CharcurseCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("charcurse"), .permissions = {permission::sanction_charcurse}, .description = QStringLiteral("Restricts a client to the listed characters."), .arguments = {Argument::of("person", "person"), Argument::rest("characters").from("character").orNothing().meaning("names with commas between them")}},
+        {.name = QStringLiteral("charcurse"), .permissions = {permission::sanction_charcurse}, .description = QStringLiteral("Restricts a client to the listed characters."), .arguments = {Argument::of("person", "person"), Argument::rest("characters").from("character").separatedBy(",").orNothing().meaning("names with commas between them")}},
         std::bind_front(&CharcurseCommands::cmdCharCurse, this), QStringLiteral("core"));
 
     f_registry.registerCommand(

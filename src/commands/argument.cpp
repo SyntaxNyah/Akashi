@@ -39,6 +39,13 @@ Argument &Argument::toTheEnd()
     return *this;
 }
 
+Argument &Argument::separatedBy(const QString &f_separator)
+{
+    separator = f_separator;
+    takes_the_rest = takes_the_rest || f_separator == QLatin1String(" ");
+    return *this;
+}
+
 Argument &Argument::suggesting(const QStringList &f_values)
 {
     choices = f_values;
@@ -65,7 +72,10 @@ Argument &Argument::meaning(const QString &f_description)
 
 QString Argument::usage() const
 {
-    const QString l_text = kind == Kind::Choice ? choices.join(QLatin1Char('|')) : name;
+    QString l_text = kind == Kind::Choice ? choices.join(QLatin1Char('|')) : name;
+    if (!separator.isEmpty()) {
+        l_text += separator + QStringLiteral("...");
+    }
     return can_be_left_out ? QLatin1Char('[') + l_text + QLatin1Char(']') : QLatin1Char('<') + l_text + QLatin1Char('>');
 }
 

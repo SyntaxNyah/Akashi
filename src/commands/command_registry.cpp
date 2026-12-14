@@ -142,6 +142,29 @@ QString CommandRegistry::describe(const Argument &f_argument) const
 
 ArgumentReading CommandRegistry::read(const Argument &f_argument, const QString &f_text, CommandCall &f_call) const
 {
+    if (f_argument.separator.isEmpty()) {
+        return readOne(f_argument, f_text, f_call);
+    }
+    QVariantList l_values;
+    const QStringList l_parts = f_text.split(f_argument.separator);
+    for (const QString &l_part : l_parts) {
+        if (l_part.trimmed().isEmpty()) {
+            continue;
+        }
+        const ArgumentReading l_reading = readOne(f_argument, l_part.trimmed(), f_call);
+        if (!l_reading.error.isEmpty()) {
+            return l_reading;
+        }
+        l_values.append(l_reading.value);
+    }
+    if (l_values.isEmpty()) {
+        return {{}, QStringLiteral("The %1 is missing.").arg(f_argument.name)};
+    }
+    return {l_values, {}};
+}
+
+ArgumentReading CommandRegistry::readOne(const Argument &f_argument, const QString &f_text, CommandCall &f_call) const
+{
     switch (f_argument.kind) {
     case Argument::Kind::Text:
         return {f_text, {}};
@@ -346,6 +369,9 @@ QJsonObject CommandRegistry::describeForm(const QString &f_usage, const QString 
         }
         if (l_argument.takes_the_rest) {
             l_object.insert(QStringLiteral("rest"), true);
+        }
+        if (!l_argument.separator.isEmpty()) {
+            l_object.insert(QStringLiteral("separator"), l_argument.separator);
         }
         if (l_argument.is_secret) {
             l_object.insert(QStringLiteral("secret"), true);

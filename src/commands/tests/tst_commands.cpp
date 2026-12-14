@@ -65,6 +65,10 @@ void tst_Commands::init()
                                 [l_see](TestCall &f_call) { l_see(f_call, {"mode", "loud", "time"}); });
     m_commands->registerCommand({.name = "say", .permissions = {"speak"}, .arguments = {Argument::text("who"), Argument::rest("message")}},
                                 [l_see](TestCall &f_call) { l_see(f_call, {"who", "message"}); });
+    m_commands->registerCommand({.name = "seat", .arguments = {Argument::number("seats").separatedBy(","), Argument::rest("names").separatedBy(",").orNothing()}},
+                                [l_see](TestCall &f_call) { l_see(f_call, {"seats", "names"}); });
+    m_commands->registerCommand({.name = "sum", .arguments = {Argument::number("numbers").separatedBy(" ")}},
+                                [l_see](TestCall &f_call) { l_see(f_call, {"numbers"}); });
 }
 
 void tst_Commands::readsArguments_data()
@@ -78,6 +82,9 @@ void tst_Commands::readsArguments_data()
     QTest::newRow("choice without its _") << "set HiddenCM 0 1s" << QVariantMap{{"mode", "hidden_cm"}, {"loud", false}, {"time", qint64(1)}};
     QTest::newRow("yes") << "set mod YES 5s" << QVariantMap{{"mode", "mod"}, {"loud", true}, {"time", qint64(5)}};
     QTest::newRow("rest") << "say Phoenix I object to that" << QVariantMap{{"who", "Phoenix"}, {"message", "I object to that"}};
+    QTest::newRow("several with commas") << "seat 4,7, Miles Edgeworth, Maya" << QVariantMap{{"seats", QVariantList{4, 7}}, {"names", QVariantList{"Miles Edgeworth", "Maya"}}};
+    QTest::newRow("one of several") << "seat 4" << QVariantMap{{"seats", QVariantList{4}}};
+    QTest::newRow("several with spaces") << "sum 1 2 3" << QVariantMap{{"numbers", QVariantList{1, 2, 3}}};
 }
 
 void tst_Commands::readsArguments()
@@ -104,6 +111,9 @@ void tst_Commands::saysWhatIsWrong_data()
     QTest::newRow("choice") << "set x yes 1d" << "\"x\" does not fit: mode has to be one of these: cm, mod, hidden_cm.";
     QTest::newRow("yes or no") << "set cm maybe 1d" << "\"maybe\" does not fit: loud has to be yes or no.";
     QTest::newRow("time") << "set cm yes soon" << "\"soon\" does not fit: time has to be a time span like 1d12h or 30m.";
+    QTest::newRow("one of several") << "seat 4,x" << "\"x\" does not fit: seats has to be a whole number.";
+    QTest::newRow("several that are none") << "seat ,," << "The seats is missing.";
+    QTest::newRow("several missing") << "seat" << "The seats is missing." + l_syntax + "/seat <seats,...> [names,...]";
     QTest::newRow("nothing left for the rest") << "say Phoenix" << "The message is missing." + l_syntax + "/say <who> <message>";
 }
 

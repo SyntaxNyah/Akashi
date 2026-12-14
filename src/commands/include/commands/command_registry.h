@@ -160,6 +160,7 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     QString describe(const Argument &f_argument) const;
     QJsonObject describeForm(const QString &f_usage, const QString &f_description, const QList<Argument> &f_arguments) const;
     ArgumentReading read(const Argument &f_argument, const QString &f_text, CommandCall &f_call) const;
+    ArgumentReading readOne(const Argument &f_argument, const QString &f_text, CommandCall &f_call) const;
 
     QString resolve(const QString &f_name) const;
 
