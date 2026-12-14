@@ -36,7 +36,6 @@ inline constexpr char HEADER_MA[] = "MA";
 inline constexpr char HEADER_AUTH[] = "AUTH";
 inline constexpr char HEADER_CH[] = "CH";
 inline constexpr char HEADER_CASEA[] = "CASEA";
-inline constexpr char HEADER_PW[] = "PW";
 
 // The dummy track 2.9+ clients use to stop the music.
 inline constexpr char STOP_MUSIC[] = "~stop.mp3";

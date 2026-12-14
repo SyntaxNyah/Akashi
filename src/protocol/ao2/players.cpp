@@ -37,21 +37,6 @@ akashi::Packet CharacterToClient::write() const
     return akashi::Packet(QLatin1String(HEADER_PV), {QString::number(player_id), QStringLiteral("CID"), QString::number(character)});
 }
 
-std::optional<CharacterPasswordToServer> CharacterPasswordToServer::read(const akashi::Packet &f_packet)
-{
-    if (f_packet.fieldCount() < 1) {
-        return std::nullopt;
-    }
-    CharacterPasswordToServer l_packet;
-    l_packet.password = f_packet.field(0);
-    return l_packet;
-}
-
-akashi::Packet CharacterPasswordToServer::write() const
-{
-    return akashi::Packet(QLatin1String(HEADER_PW), {password});
-}
-
 std::optional<CharactersTakenToClient> CharactersTakenToClient::read(const akashi::Packet &f_packet)
 {
     CharactersTakenToClient l_packet;

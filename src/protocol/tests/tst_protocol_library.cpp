@@ -160,7 +160,6 @@ void tst_Protocol::everyDefinitionReadsWhatItWrites()
     QVERIFY(survives(ao2::KeepaliveToClient{}));
     QVERIFY(survives(ao2::CharacterToServer{.player_id = 1, .character = 2, .hardware_id = "x"}));
     QVERIFY(survives(ao2::CharacterToClient{.player_id = 1, .character = 2}));
-    QVERIFY(survives(ao2::CharacterPasswordToServer{.password = "p#%"}));
     QVERIFY(survives(ao2::CharactersTakenToClient{.taken = {true, false, true}}));
     QVERIFY(survives(ao2::PlayerListToClient{.player_id = 1, .update = ao2::PLAYER_LIST_REMOVE}));
     QVERIFY(survives(ao2::PlayerDataToClient{.player_id = 1, .type = ao2::PLAYER_DATA_AREA_ID, .value = "3"}));

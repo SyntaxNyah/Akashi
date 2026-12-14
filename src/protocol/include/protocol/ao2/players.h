@@ -38,15 +38,6 @@ struct PROTOCOL_EXPORT CharacterToClient
     akashi::Packet write() const;
 };
 
-// PW: the password for a protected character.
-struct PROTOCOL_EXPORT CharacterPasswordToServer
-{
-    QString password;
-
-    static std::optional<CharacterPasswordToServer> read(const akashi::Packet &f_packet);
-    akashi::Packet write() const;
-};
-
 // CharsCheck: which characters of the list are in use.
 struct PROTOCOL_EXPORT CharactersTakenToClient
 {
