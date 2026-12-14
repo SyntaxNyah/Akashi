@@ -95,7 +95,7 @@ void ClientIdentity::setAreaId(int f_area_id)
 
 ClientIdentity::State ClientIdentity::state() const
 {
-    return {area(), m_character, char_id, spectator, m_showname, iniswap, pos, offset, flipping, emote, pairing_with, last_message};
+    return {area(), m_character, char_id, spectator, m_showname, iniswap, pos, offset, flipping, emote, look, pairing_with, last_message};
 }
 
 void ClientIdentity::restore(const State &f_state)
@@ -118,6 +118,7 @@ void ClientIdentity::restore(const State &f_state)
     offset = f_state.offset;
     flipping = f_state.flipping;
     emote = f_state.emote;
+    look = f_state.look;
     pairing_with = f_state.pairing_with;
     last_message = f_state.last_message;
 }

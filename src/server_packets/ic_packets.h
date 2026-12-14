@@ -22,6 +22,7 @@ class AKASHI_CORE_EXPORT IcPackets
 
   private:
     void say(const Packet &f_packet, ClientIdentity &f_identity) const;
+    void keepExtras(const Packet &f_packet, ClientIdentity &f_identity) const;
 
     IcChatActions &m_ic_chat_actions;
 };

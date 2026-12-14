@@ -314,7 +314,7 @@ void ProtocolTest::performHandshake(TestClient &client, int expectedPlayers)
     QCOMPARE(client.takeNext(),
              QStringLiteral("FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#"
                             "evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#"
-                            "effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%"));
+                            "effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ASS#http://attorneyoffline.de/base/#%"));
 
     client.send(QStringLiteral("askchaa#%"));

@@ -85,6 +85,7 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     QString offset;
     QString flipping;
     QString emote;
+    QString look; // what the last message brought with a MEX
     // The last pair request that went out with a message. It ends with a new
     // character or area.
     int pairing_with = -1;
@@ -106,6 +107,7 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
         QString offset;
         QString flipping;
         QString emote;
+        QString look;
         int pairing_with = -1;
         QString last_message;
     };

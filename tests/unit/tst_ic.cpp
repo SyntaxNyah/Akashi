@@ -2,6 +2,8 @@
 #include "packet_rig.h"
 #include "server_packets/ic_packets.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QTest>
 
 namespace tests {
@@ -15,6 +17,8 @@ class tst_Ic : public QObject
 
   private Q_SLOTS:
     void passesOnWhatThePlayerSays();
+    void extrasGoWithTheNextMessage();
+    void extrasAndTheirMessageCountAsOne();
 };
 
 void tst_Ic::passesOnWhatThePlayerSays()
@@ -43,6 +47,72 @@ void tst_Ic::passesOnWhatThePlayerSays()
     l_rig.send("MS", l_fields);
     l_rig.send("MS", {"1", "-"});
     QCOMPARE(l_said.size(), 1);
+}
+
+// Nick, who speaks, and what clients got of it.
+struct Rig : PacketRig
+{
+    packets::IcPackets ic{ic_chat};
+
+    Rig()
+    {
+        ic.registerIn(packets.handlers());
+        settings.message_floodguard.set(0);
+        settings.global_message_floodguard.set(0);
+        joinOne("Nick");
+        player().setCharacter("Phoenix");
+        player().char_id = 0;
+        player().spectator = false;
+    }
+    void say(const QString &f_text) { send("MS", {"1", "-", "Phoenix", "normal", f_text, "def", "1", "0", "0", "0", "0", "0", "0", "0", "0"}); }
+    // The extras of what was just said.
+    QStringList extras()
+    {
+        QCoreApplication::processEvents();
+        return got().filter("MEX|");
+    }
+};
+
+void tst_Ic::extrasGoWithTheNextMessage()
+{
+    Rig l_rig;
+    l_rig.send("MEX", {"glow", "0.3.shake"});
+    l_rig.say("one");
+    QCOMPARE(l_rig.extras(), QStringList());
+
+    // An empty one asks for them, and is not answered.
+    l_rig.send("MEX");
+    QVERIFY(l_rig.got().isEmpty());
+    l_rig.send("MEX", {"glow", "0.3.shake"});
+    l_rig.say("two");
+    QCOMPARE(l_rig.extras(), QStringList("MEX|glow|0.3.shake|"));
+    l_rig.say("three");
+    QCOMPARE(l_rig.extras(), QStringList());
+
+    // Anything in between makes them void, also what the server does not know.
+    l_rig.send("MEX", {"glow"});
+    l_rig.send("XYZ");
+    l_rig.say("four");
+    QCOMPARE(l_rig.extras(), QStringList());
+
+    l_rig.send("MEX", {QString(501, 'a'), "0.3.shake"});
+    l_rig.say("five");
+    QCOMPARE(l_rig.extras(), QStringList("MEX||0.3.shake|"));
+}
+
+void tst_Ic::extrasAndTheirMessageCountAsOne()
+{
+    Rig l_rig;
+    l_rig.settings.packet_rate_limit_hard.set(4);
+    // Not at the end of a second, when the server starts to count anew.
+    QTRY_VERIFY(QDateTime::currentMSecsSinceEpoch() % 1000 < 500);
+    for (int i = 0; i < 3; ++i) {
+        l_rig.send("MEX", {"glow"});
+        l_rig.say(QString::number(i));
+    }
+    QVERIFY(l_rig.isOpen());
+    l_rig.say("without");
+    QVERIFY(!l_rig.isOpen());
 }
 
 }

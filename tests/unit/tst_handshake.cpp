@@ -123,7 +123,7 @@ void tst_Handshake::identifyAcceptsAo2AndDescribesServer()
     // The last feature is the login system that AUTH has to name.
     QVERIFY(l_got[1].startsWith("FL|noencryption|"));
     QVERIFY(l_got[1].endsWith("|auth_password"));
-    QCOMPARE(l_got[1].count('|'), 23);
+    QCOMPARE(l_got[1].count('|'), 24);
     QCOMPARE(l_got[2], QString("ASS|http://attorneyoffline.de/base/"));
 }
 

@@ -8,7 +8,7 @@
   Anna: ID#0#akashi#kumquat (2.0)#%
 > Anna ID#AO2#2.10.0#%
   Anna: PN#0#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Anna: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Anna: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Anna: ASS#http://attorneyoffline.de/base/#%
 > Anna askchaa#%
   Anna: SI#3#0#5#%
@@ -50,7 +50,7 @@
   Ben: ID#1#akashi#kumquat (2.0)#%
 > Ben ID#AO2#2.10.0#%
   Ben: PN#1#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Ben: ASS#http://attorneyoffline.de/base/#%
 > Ben askchaa#%
   Ben: SI#3#0#5#%
@@ -97,7 +97,7 @@
   Cara: ID#2#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1362,7 +1362,7 @@
   Cara: ID#4#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1437,7 +1437,7 @@
   Cara: ID#5#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1507,7 +1507,7 @@
   Cara: ID#6#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1586,7 +1586,7 @@
   Ben: ID#7#akashi#kumquat (2.0)#%
 > Ben ID#AO2#2.10.0#%
   Ben: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
+  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#message_extras#auth_password#%
   Ben: ASS#http://attorneyoffline.de/base/#%
 > Ben askchaa#%
   Ben: SI#3#0#5#%

@@ -85,6 +85,9 @@ void ClientSession::handleText(const QString &f_text)
         }
         Q_EMIT packetReceived(l_packet);
         handlePacket(l_packet);
+        if (l_packet.header() != QLatin1String(ao2::HEADER_MEX)) {
+            m_person.next_extras.reset();
+        }
     }
 }
 
@@ -115,8 +118,13 @@ void ClientSession::handlePacket(const Packet &f_packet)
 #ifdef NET_DEBUG
     qCDebug(akashiNet) << "Received packet:" << f_packet.header() << ":" << f_packet.fields() << "args length:" << f_packet.fieldCount();
 #endif
-    // Unreadable data still counts towards the limit.
-    if (!m_packets || !isWithinLimit() || f_packet.isNull() || f_packet.contentSize() > LONGEST_PACKET) {
+    if (!m_packets) {
+        return;
+    }
+    // A message and the MEX in front of it count as one. Unreadable data still
+    // counts towards the limit.
+    const bool l_was_counted = m_person.next_extras && f_packet.header() == QLatin1String(ao2::HEADER_MS);
+    if ((!l_was_counted && !isWithinLimit()) || f_packet.isNull() || f_packet.contentSize() > LONGEST_PACKET) {
         return;
     }
     // A header nobody registered is dropped.

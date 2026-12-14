@@ -173,6 +173,9 @@ void tst_Protocol::everyDefinitionReadsWhatItWrites()
     QVERIFY(survives(ao2::SettingListToClient{.settings = {"{\"page\":\"area\"}"}}));
     QVERIFY(survives(ao2::SettingListToClient{.page = "server", .settings = {"{\"value\":\"50% & #\"}", "{}"}}));
     QVERIFY(survives(ao2::CommandListToClient{.commands = {"{\"name\":\"50% & #\"}", "{}"}}));
+    QVERIFY(survives(ao2::MessageExtrasToServer{}));
+    QVERIFY(survives(ao2::MessageExtrasToServer{.look = "tint=ff8800;opacity=80", .text_effects = "0.5.shake"}));
+    QVERIFY(survives(ao2::MessageExtrasToClient{.look = "glow", .partner_look = "a#b"}));
     QVERIFY(survives(ao2::AddPlayerToServer{}));
     QVERIFY(survives(ao2::AddPlayerToClient{.player_id = 12}));
     QVERIFY(survives(ao2::AddPlayerToClient{.refusal = "Full."}));

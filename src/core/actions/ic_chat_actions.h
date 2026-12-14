@@ -39,6 +39,10 @@ struct AKASHI_CORE_EXPORT IcLine : public ao2::IcToServer
     explicit IcLine(const ao2::IcToServer &f_packet) :
         ao2::IcToServer(f_packet) {}
 
+    // From the MEX in front of the message, if there was one.
+    QString look;
+    QString text_effects;
+
     // Brings the values into the form that clients understand, or says that
     // it cannot. The reason is empty for what no real client sends.
     Refusal tidy();
@@ -67,6 +71,7 @@ class AKASHI_CORE_EXPORT IcChatActions
     {
         // With the partner, if there is one.
         ao2::IcToClient partner;
+        QString partner_look;
         // Where the speaker stands. Empty leaves what the message says.
         QString position;
         bool is_title = false;

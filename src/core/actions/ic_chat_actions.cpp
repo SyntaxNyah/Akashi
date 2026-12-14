@@ -5,6 +5,7 @@
 #include "core/actions/evidence_actions.h"
 #include "core/actions/ooc_chat_actions.h"
 #include "core/client_identity.h"
+#include "core/client_person.h"
 #include "core/player_directory.h"
 #include "core/server_message.h"
 #include "core/server_settings.h"
@@ -168,14 +169,17 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         f_line.side = f_line.side.isEmpty() ? l_speaker->pos : f_line.side;
         f_line.showname = f_line.showname.isEmpty() ? l_speaker->showname() : f_line.showname;
         f_line.self_offset = f_line.self_offset.isEmpty() ? l_speaker->offset : f_line.self_offset;
+        f_line.look = l_speaker->look;
     }
     if (l_speaker && l_speaker->first_person) {
         f_line.emote.clear();
     }
     // What was really typed, for the log and to notice repetitions.
     const bool l_is_too_long = f_line.message_text.size() > m_settings.maximum_characters();
-    const QString l_text = stripZalgo(f_line.message_text.trimmed());
+    const QString l_typed = f_line.message_text.trimmed();
+    const QString l_text = stripZalgo(l_typed);
     f_line.message_text = l_text;
+    const QString l_char_name = f_line.char_name;
     const Refusal l_untidy = f_line.tidy();
     Actor l_actor = f_actor;
     if (f_line.has_pair_data) {
@@ -206,6 +210,10 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         if (const Refusal l_refusal = f_line.tidy()) {
             return l_refusal->isEmpty() ? QStringLiteral("The message has a value that it cannot have.") : *l_refusal;
         }
+        // A look could tell who is hidden behind another character.
+        if (f_line.char_name != l_char_name) {
+            f_line.look.clear();
+        }
         if (f_line.evidence > l_area.evidence().size()) {
             return "There is no such evidence.";
         }
@@ -231,6 +239,7 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             l_speaker->last_message = l_text;
             l_speaker->iniswap = f_line.char_name;
             l_speaker->emote = f_line.emote;
+            l_speaker->look = f_line.look;
             l_speaker->flipping = QString::number(f_line.flip);
             l_speaker->pos = l_position;
             if (f_line.has_pair_data) {
@@ -259,6 +268,7 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             l_shown.partner.other_emote = l_partner ? l_partner->emote : QStringLiteral("0");
             l_shown.partner.other_offset = l_partner ? l_partner->offset : QStringLiteral("0");
             l_shown.partner.other_flip = l_partner ? l_partner->flipping : QStringLiteral("0");
+            l_shown.partner_look = l_partner ? l_partner->look : QString();
         }
 
         testify(l_area, l_actor, l_speaker, f_line, l_shown);
@@ -287,6 +297,21 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         // Everybody finds the evidence at another place in their own list.
         if (l_shown.revealed_evidence >= 0 && !l_shown.statement) {
             l_message.evidence = l_spoken_in->visibleIndexByEvidenceIndex(l_shown.revealed_evidence, f_receiver.pos, f_receiver.canPerform(permission::area_cm));
+        }
+        if (f_receiver.person().wants_message_extras && !l_shown.statement) {
+            ao2::MessageExtrasToClient l_extras;
+            if (f_seen.char_name == l_char_name) {
+                l_extras.look = f_seen.look;
+                l_extras.partner_look = l_shown.partner_look;
+            }
+            // The effects count the characters of the text. Spaces around it
+            // are not counted, one in front is from an additive message.
+            if (l_message.message_text.trimmed() == l_typed) {
+                l_extras.text_effects = f_seen.text_effects;
+            }
+            if (!l_extras.look.isEmpty() || !l_extras.text_effects.isEmpty() || !l_extras.partner_look.isEmpty()) {
+                l_list.append(l_extras.write());
+            }
         }
         return l_list << l_message.write();
     };

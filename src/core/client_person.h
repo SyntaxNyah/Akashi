@@ -2,12 +2,15 @@
 
 #include "akashi_core_export.h"
 #include "core/outbox.h"
+#include "protocol/ao2/ic.h"
 
 #include <QHostAddress>
 #include <QList>
 #include <QObject>
 #include <QSet>
 #include <QString>
+
+#include <optional>
 
 namespace akashi {
 
@@ -89,6 +92,16 @@ class AKASHI_CORE_EXPORT ClientPerson : public QObject
     bool is_advert_enabled = true;
     bool is_pm_muted = false;
     QList<bool> casing_preferences = {false, false, false, false, false};
+    // Their client asked for the looks and text effects of messages (MEX).
+    bool wants_message_extras = false;
+
+    // A MEX that came for the next packet, and the player it is from.
+    struct NextExtras
+    {
+        int player_id;
+        ao2::MessageExtrasToServer extras;
+    };
+    std::optional<NextExtras> next_extras;
 
     // --- Away ---
 

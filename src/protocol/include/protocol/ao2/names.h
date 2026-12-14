@@ -22,6 +22,8 @@ inline constexpr char HEADER_STL[] = "STL";
 inline constexpr char HEADER_DE[] = "DE";
 inline constexpr char HEADER_EE[] = "EE";
 inline constexpr char HEADER_MS[] = "MS";
+// Not from AO2: what goes with the MS that follows.
+inline constexpr char HEADER_MEX[] = "MEX";
 inline constexpr char HEADER_SETCASE[] = "SETCASE";
 
 // The area and music family.

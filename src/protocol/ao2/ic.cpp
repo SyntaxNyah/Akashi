@@ -147,4 +147,24 @@ akashi::Packet IcToClient::write() const
     return akashi::Packet(QLatin1String(HEADER_MS), l_fields + writeEnd(*this));
 }
 
+std::optional<MessageExtrasToServer> MessageExtrasToServer::read(const akashi::Packet &f_packet)
+{
+    return MessageExtrasToServer{.look = f_packet.field(0), .text_effects = f_packet.field(1)};
+}
+
+akashi::Packet MessageExtrasToServer::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_MEX), isRequest() ? QStringList() : QStringList{look, text_effects});
+}
+
+std::optional<MessageExtrasToClient> MessageExtrasToClient::read(const akashi::Packet &f_packet)
+{
+    return MessageExtrasToClient{.look = f_packet.field(0), .text_effects = f_packet.field(1), .partner_look = f_packet.field(2)};
+}
+
+akashi::Packet MessageExtrasToClient::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_MEX), {look, text_effects, partner_look});
+}
+
 } // namespace ao2

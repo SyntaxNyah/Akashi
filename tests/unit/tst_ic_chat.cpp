@@ -4,6 +4,7 @@
 #include "core/authenticator_registry.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
+#include "core/client_person.h"
 #include "core/client_session.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
@@ -17,11 +18,14 @@
 #include "world/floodguard.h"
 #include "world/floor.h"
 #include "world/rule_registry.h"
+#include "world/testimony_recorder.h"
 #include "world/world.h"
 
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <utility>
 
 using akashi::ActionInfo;
 using akashi::IcLine;
@@ -137,6 +141,18 @@ struct Rig
         }
         return l_texts.join('|');
     }
+    // The last MEX that came right before a message, like "look|effects|partner".
+    QString heardExtras(int f_client)
+    {
+        QString l_extras;
+        const auto l_written = std::exchange(connections[f_client]->written, {});
+        for (qsizetype i = 1; i < l_written.size(); ++i) {
+            if (l_written[i].header() == "MS" && l_written[i - 1].header() == "MEX") {
+                l_extras = l_written[i - 1].fields().join('|');
+            }
+        }
+        return l_extras;
+    }
     // What the server told a player.
     QString notices(int f_client) const
     {
@@ -164,6 +180,8 @@ class tst_IcChat : public QObject
     void rulesSeeAndChangeTheMessage();
     void aRefusedMessageLeavesNothingBehind();
     void partnersHaveToChooseEachOther();
+    void looksGoToWhoAskedForThem();
+    void aChangedMessageLosesItsExtras();
     void onlyTheLastSpeakerGoesOn();
     void evidenceCanBeRefused();
     void hiddenEvidenceIsRevealed();
@@ -373,6 +391,92 @@ void tst_IcChat::partnersHaveToChooseEachOther()
     l_bob.side = "wit";
     l_rig.say(l_bob, 1);
     QCOMPARE(l_rig.heard(0).value(0).other_char_id, -1);
+}
+
+void tst_IcChat::looksGoToWhoAskedForThem()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_message_extras = true;
+    IcLine l_anna = l_rig.line("one");
+    l_anna.pair_requested = 1;
+    l_anna.look = "tint=ff8800";
+    l_anna.text_effects = "0.3.shake";
+    QVERIFY(l_rig.say(l_anna).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("tint=ff8800|0.3.shake|"));
+    for (const akashi::Packet &l_packet : std::as_const(l_rig.connections[0]->written)) {
+        QVERIFY(l_packet.header() != "MEX");
+    }
+
+    // The partner stands there with the look of their last message.
+    IcLine l_bob = l_rig.line("two", 1);
+    l_bob.pair_requested = 0;
+    QVERIFY(l_rig.say(l_bob, 1).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("||tint=ff8800"));
+
+    // A refused message changes nothing.
+    l_anna.look = "glow";
+    l_anna.evidence = 9;
+    l_anna.message_text = "three";
+    QVERIFY(!l_rig.say(l_anna).is_done);
+    QCOMPARE(l_rig.player(0).look, QString("tint=ff8800"));
+
+    // Without a look there is nothing to send.
+    QVERIFY(l_rig.say("four").is_done);
+    QCOMPARE(l_rig.heard(1).size(), 1);
+    QVERIFY(l_rig.say(l_rig.line("five", 1), 1).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString());
+}
+
+void tst_IcChat::aChangedMessageLosesItsExtras()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_message_extras = true;
+    IcLine l_line = l_rig.line(" one ");
+    l_line.look = "glow";
+    l_line.text_effects = "0.3.shake";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("glow|0.3.shake|"));
+    // The space in front of the next part is from the server.
+    l_line.message_text = "two";
+    l_line.has_effect_data = true;
+    l_line.additive = 1;
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("glow|0.3.shake|"));
+
+    // The places in another text would be wrong.
+    l_rig.actions.addView("say_ic", 0, [](const ActionInfo &, int, QVariantMap &f_values) { f_values["message"] = "other"; return true; }, "text");
+    l_line.message_text = "three";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("glow||"));
+    l_rig.actions.unregisterAll("text");
+
+    // Who hides behind another character is not given away.
+    l_rig.actions.addView("say_ic", 0, [](const ActionInfo &, int, QVariantMap &f_values) { f_values["char_name"] = "Judge"; return true; }, "hide");
+    l_line.message_text = "four";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("|0.3.shake|"));
+    l_rig.actions.unregisterAll("hide");
+    l_rig.actions.addChange("say_ic", 0, [](const ActionInfo &, QVariantMap &f_values) { f_values["char_name"] = "Judge"; }, "hide");
+    l_line.message_text = "five";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("|0.3.shake|"));
+    QVERIFY(l_rig.player(0).look.isEmpty()); // or the partner's next message would tell
+    l_rig.actions.unregisterAll("hide");
+
+    // A statement of the testimony is shown without them.
+    l_rig.clients[0]->person().wants_message_extras = true;
+    l_rig.area().testimonyRecorder()->setState(akashi::TestimonyRecorder::State::Recording);
+    l_line.message_text = "Title";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("glow||"));
+    l_line.message_text = "Statement";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString("glow|0.3.shake|"));
+    l_rig.area().testimonyRecorder()->setState(akashi::TestimonyRecorder::State::Playback);
+    l_line.additive = 0;
+    l_line.message_text = "=";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QCOMPARE(l_rig.heardExtras(1), QString());
 }
 
 void tst_IcChat::onlyTheLastSpeakerGoesOn()

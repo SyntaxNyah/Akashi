@@ -79,4 +79,28 @@ struct PROTOCOL_EXPORT IcToClient : IcMessage
     akashi::Packet write() const;
 };
 
+// MEX: how the character and the text of the next MS look. Only the clients know
+// what is in the values. With both empty the client asks to get them too.
+struct PROTOCOL_EXPORT MessageExtrasToServer
+{
+    QString look;
+    QString text_effects;
+
+    bool isRequest() const { return look.isEmpty() && text_effects.isEmpty(); }
+
+    static std::optional<MessageExtrasToServer> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
+// MEX: the same for the MS that follows, with the look of the partner.
+struct PROTOCOL_EXPORT MessageExtrasToClient
+{
+    QString look;
+    QString text_effects;
+    QString partner_look;
+
+    static std::optional<MessageExtrasToClient> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
 } // namespace ao2
