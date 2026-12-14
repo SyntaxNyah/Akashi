@@ -84,13 +84,20 @@
 #include "server_commands/area_commands.h"
 #include "server_commands/argument_types.h"
 #include "server_commands/authentication_commands.h"
+#include "server_commands/ban_commands.h"
 #include "server_commands/casing_commands.h"
-#include "server_commands/messaging_commands.h"
-#include "server_commands/moderation_commands.h"
+#include "server_commands/character_commands.h"
+#include "server_commands/charcurse_commands.h"
+#include "server_commands/chat_commands.h"
+#include "server_commands/help_commands.h"
 #include "server_commands/music_commands.h"
+#include "server_commands/permission_commands.h"
 #include "server_commands/plugin_commands.h"
 #include "server_commands/roleplay_commands.h"
 #include "server_commands/rule_commands.h"
+#include "server_commands/sanction_commands.h"
+#include "server_commands/server_commands.h"
+#include "server_commands/world_commands.h"
 #include "settings/setting_notifier.h"
 #include "shared/files.h"
 #include "shared/thread_assert.h"
@@ -303,11 +310,6 @@ void Server::buildCore()
     m_roles = new AclRolesHandler(this);
 
     m_permissions = new PermissionRegistry;
-    m_commands = new CommandService(&m_parts);
-    m_command_lists = new CommandListSender(*m_commands, this);
-    m_permissions->setGrantsChanged(std::bind_front(&CommandListSender::checkEverybody, m_command_lists));
-    // Before anything that uses them, plugins included.
-    commands::registerArgumentTypes(*m_commands);
     m_rules = new RuleRegistry;
     registerCoreRuleActions(m_parts, *m_rules);
 
@@ -349,7 +351,6 @@ void Server::buildCore()
     m_text_writer = std::make_shared<TextLogWriter>(m_log_service, textLogMode(m_settings->loggingMode()), QStringLiteral("logs"));
     m_log_service->addWriter(m_text_writer, QStringLiteral("core"));
 
-    m_services->registerService(std::shared_ptr<CommandService>(m_commands, [](auto *) {}));
     m_services->registerService(std::shared_ptr<PermissionRegistry>(m_permissions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<LogService>(m_log_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<TextFilterRegistry>(m_text_filters, [](auto *) {}));
@@ -370,6 +371,12 @@ void Server::buildCore()
     createActions();
     m_moderation = std::make_shared<CoreModerationService>(*m_database, m_players, m_characters, *m_scheduler, *m_log_service, *m_rules, m_services);
     m_services->registerService(m_moderation);
+
+    m_commands = new CommandService({.players = &m_players, .moderation = m_moderation.get(), .broadcaster = m_broadcaster.get(), .actions = m_actions, .settings = m_settings, .services = m_services});
+    m_services->registerService(std::shared_ptr<CommandService>(m_commands, [](auto *) {}));
+    commands::registerArgumentTypes(*m_commands);
+    m_command_lists = new CommandListSender(*m_commands, this);
+    m_permissions->setGrantsChanged(std::bind_front(&CommandListSender::checkEverybody, m_command_lists));
 
     m_login_setup = std::make_unique<LoginSetup>(*m_settings, *m_config_store, *m_logins, m_database->accounts);
     m_permission_setup = std::make_unique<PermissionSetup>(*m_permissions, *m_roles, *m_world, *m_config_store);
@@ -519,15 +526,27 @@ void Server::connectReload()
 
 void Server::registerCommands()
 {
-    commands::registerAreaCommands(*m_commands);
-    commands::registerAuthenticationCommands(*m_commands);
-    commands::registerModerationCommands(*m_commands);
-    commands::registerCasingCommands(*m_commands);
-    commands::registerMusicCommands(*m_commands);
-    commands::registerRoleplayCommands(*m_commands);
-    commands::registerMessagingCommands(*m_commands);
-    commands::registerPluginCommands(*m_commands);
-    commands::registerRuleCommands(*m_commands);
+    using namespace commands;
+    const auto l_add = [this](const auto &f_commands) {
+        f_commands->registerIn(*m_commands);
+        m_core_commands.append(f_commands);
+    };
+    l_add(std::make_shared<AreaCommands>(*m_area_actions, *m_background_actions, *m_movement_actions, m_players, *m_world));
+    l_add(std::make_shared<WorldCommands>(*m_world, *m_world_editor));
+    l_add(std::make_shared<AuthenticationCommands>(*m_logins, m_database->accounts, *m_roles, *m_settings));
+    l_add(std::make_shared<PermissionCommands>(m_players, *m_world, *m_roles, *m_commands, *m_permissions, *m_permission_setup));
+    l_add(std::make_shared<BanCommands>(m_players, m_database->bans, *m_settings, *m_moderation));
+    l_add(std::make_shared<SanctionCommands>(m_players, m_database->sanctions, *m_settings, *m_moderation, m_texts));
+    l_add(std::make_shared<CharcurseCommands>(*m_character_actions, *m_settings, *m_broadcaster, m_characters, *m_moderation));
+    l_add(std::make_shared<CharacterCommands>(*m_character_actions, m_players, m_characters));
+    l_add(std::make_shared<ChatCommands>(*m_ooc_chat_actions, *m_world));
+    l_add(std::make_shared<CasingCommands>(*m_area_actions, *m_evidence_actions, *m_testimony_actions));
+    l_add(std::make_shared<MusicCommands>(*m_area_actions, *m_music_actions));
+    l_add(std::make_shared<RoleplayCommands>(*m_notecard_actions, *m_timer_actions, *m_world, *m_settings, *m_broadcaster, m_texts));
+    l_add(std::make_shared<RuleCommands>(*m_world, *m_world_editor, *m_permission_setup, *m_rules, *m_log_service));
+    l_add(std::make_shared<HelpCommands>(*m_world, *m_commands));
+    l_add(std::make_shared<ServerCommands>(m_players, *m_settings, *m_broadcaster, *m_config_store));
+    registerPluginCommands(*m_commands);
 }
 
 void Server::startPlugins()

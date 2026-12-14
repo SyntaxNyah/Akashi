@@ -189,25 +189,41 @@ set(AKASHI_SOURCES
   src/core/include/core/discord_hook.h
   src/include/akashi/discord_message.h
   src/server_commands/area_commands.cpp
-  src/server_commands/argument_types.cpp
-  src/server_commands/argument_types.h
   src/server_commands/area_commands.h
   src/server_commands/authentication_commands.cpp
   src/server_commands/authentication_commands.h
-  src/server_commands/moderation_commands.cpp
-  src/server_commands/moderation_commands.h
+  src/server_commands/ban_commands.cpp
+  src/server_commands/ban_commands.h
   src/server_commands/casing_commands.cpp
   src/server_commands/casing_commands.h
+  src/server_commands/character_commands.cpp
+  src/server_commands/character_commands.h
+  src/server_commands/charcurse_commands.cpp
+  src/server_commands/charcurse_commands.h
+  src/server_commands/chat_commands.cpp
+  src/server_commands/chat_commands.h
+  src/server_commands/command_helpers.cpp
+  src/server_commands/command_helpers.h
+  src/server_commands/help_commands.cpp
+  src/server_commands/help_commands.h
   src/server_commands/music_commands.cpp
   src/server_commands/music_commands.h
+  src/server_commands/permission_commands.cpp
+  src/server_commands/permission_commands.h
   src/server_commands/plugin_commands.cpp
   src/server_commands/plugin_commands.h
   src/server_commands/roleplay_commands.cpp
   src/server_commands/roleplay_commands.h
   src/server_commands/rule_commands.cpp
   src/server_commands/rule_commands.h
-  src/server_commands/messaging_commands.cpp
-  src/server_commands/messaging_commands.h
+  src/server_commands/sanction_commands.cpp
+  src/server_commands/sanction_commands.h
+  src/server_commands/server_commands.cpp
+  src/server_commands/server_commands.h
+  src/server_commands/world_commands.cpp
+  src/server_commands/world_commands.h
+  src/server_commands/argument_types.cpp
+  src/server_commands/argument_types.h
   src/include/akashi/area_rule.h
   src/core/include/core/database_service.h
   src/include/akashi/grants.h

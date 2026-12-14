@@ -6,23 +6,33 @@
 #include "commands/command_registry.h"
 #include "core/log_service.h"
 #include "core/permission_setup.h"
-#include "core/server_parts.h"
 #include "core/world_editor.h"
+#include "plugins/service_registry.h"
 #include "world/area.h"
 #include "world/floor.h"
 #include "world/rule_registry.h"
 #include "world/world.h"
 
+#include <algorithm>
+#include <functional>
+#include <optional>
+
 namespace akashi::commands {
 
-namespace {
+RuleCommands::RuleCommands(World &f_world, WorldEditor &f_world_editor, PermissionSetup &f_permission_setup, const RuleRegistry &f_rules, LogService &f_log) :
+    m_world(f_world),
+    m_world_editor(f_world_editor),
+    m_permission_setup(f_permission_setup),
+    m_rules(f_rules),
+    m_log(f_log)
+{}
 
-bool isCoreEvent(const QString &f_event)
+static bool isCoreEvent(const QString &f_event)
 {
     return RuleRegistry::eventSupportsPhase(f_event, RulePhase::Before).has_value();
 }
 
-QString phaseName(RulePhase f_phase)
+static QString phaseName(RulePhase f_phase)
 {
     switch (f_phase) {
     case RulePhase::Before:
@@ -36,26 +46,26 @@ QString phaseName(RulePhase f_phase)
 }
 
 // Rule mutations are moderator actions; the audit line names who did it.
-void logRuleChange(CommandContext &f_context, const QString &f_command, const QString &f_description)
+void RuleCommands::logRuleChange(CommandContext &f_context, const QString &f_command, const QString &f_description)
 {
     QString l_actor = f_context.moderatorName();
     if (l_actor.isEmpty())
         l_actor = f_context.character();
     if (l_actor.isEmpty())
         l_actor = f_context.name();
-    f_context.parts().log->log({.type = log_type::CMD,
-                                .area = f_context.areaName(),
-                                .char_name = f_context.character(),
-                                .ooc_name = f_context.name(),
-                                .ipid = f_context.ipid(),
-                                .message = f_command,
-                                .args = f_description,
-                                .moderator = l_actor});
+    m_log.log({.type = log_type::CMD,
+               .area = f_context.areaName(),
+               .char_name = f_context.character(),
+               .ooc_name = f_context.name(),
+               .ipid = f_context.ipid(),
+               .message = f_command,
+               .args = f_description,
+               .moderator = l_actor});
 }
 
 // Turns "message=No talking in court" into {message: "No talking in court"};
 // a token without '=' continues the value of the key before it.
-QVariantMap parseRuleArgs(const QStringList &f_tokens)
+static QVariantMap parseRuleArgs(const QStringList &f_tokens)
 {
     QVariantMap l_args;
     QString l_key;
@@ -72,11 +82,11 @@ QVariantMap parseRuleArgs(const QStringList &f_tokens)
     return l_args;
 }
 
-bool addRuleTo(CommandContext &f_context, const QString &f_event, const QString &f_action, const QVariantMap &f_args,
-               QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
-               QVector<TransformRuleEntry> &f_transforms)
+bool RuleCommands::addRuleTo(CommandContext &f_context, const QString &f_event, const QString &f_action, const QVariantMap &f_args,
+                             QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
+                             QVector<TransformRuleEntry> &f_transforms)
 {
-    RuleRegistry *l_registry = f_context.parts().rules;
+    const RuleRegistry *l_registry = &m_rules;
     if (!l_registry->hasAction(f_action)) {
         f_context.reply("There is no rule action named " + f_action + ". See /ruleactions.");
         return false;
@@ -106,9 +116,9 @@ bool addRuleTo(CommandContext &f_context, const QString &f_event, const QString 
     return true;
 }
 
-int removeRulesFrom(const QString &f_event, const QString &f_action,
-                    QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
-                    QVector<TransformRuleEntry> &f_transforms)
+static int removeRulesFrom(const QString &f_event, const QString &f_action,
+                           QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
+                           QVector<TransformRuleEntry> &f_transforms)
 {
     int l_removed = 0;
     const auto l_sweep = [&](auto &f_rules) {
@@ -125,13 +135,10 @@ int removeRulesFrom(const QString &f_event, const QString &f_action,
     return l_removed;
 }
 
-} // namespace
-
-void cmdRules(CommandContext &f_context)
+void RuleCommands::cmdRules(CommandContext &f_context)
 {
-    const ServerParts &l_parts = f_context.parts();
     akashi::Area *l_area = f_context.area();
-    const Floor *l_floor = l_parts.world->floorById(l_parts.world->floorIdForArea(f_context.areaId()));
+    const Floor *l_floor = m_world.floorById(m_world.floorIdForArea(f_context.areaId()));
     if (!l_area || !l_floor) {
         return;
     }
@@ -152,9 +159,9 @@ void cmdRules(CommandContext &f_context)
     f_context.reply(l_entries.join("\n"));
 }
 
-void cmdRuleActions(CommandContext &f_context)
+void RuleCommands::cmdRuleActions(CommandContext &f_context)
 {
-    RuleRegistry *l_registry = f_context.parts().rules;
+    const RuleRegistry *l_registry = &m_rules;
     QStringList l_names = l_registry->actionNames();
     std::sort(l_names.begin(), l_names.end());
 
@@ -166,7 +173,7 @@ void cmdRuleActions(CommandContext &f_context)
     f_context.reply(l_entries.join("\n"));
 }
 
-void cmdAddRule(CommandContext &f_context)
+void RuleCommands::cmdAddRule(CommandContext &f_context)
 {
     akashi::Area *l_area = f_context.area();
     if (!l_area) {
@@ -181,7 +188,7 @@ void cmdAddRule(CommandContext &f_context)
     }
 }
 
-void cmdRemoveRule(CommandContext &f_context)
+void RuleCommands::cmdRemoveRule(CommandContext &f_context)
 {
     akashi::Area *l_area = f_context.area();
     if (!l_area) {
@@ -199,9 +206,9 @@ void cmdRemoveRule(CommandContext &f_context)
     }
 }
 
-void cmdFloorRule(CommandContext &f_context)
+void RuleCommands::cmdFloorRule(CommandContext &f_context)
 {
-    Floor *l_floor = f_context.parts().world->floorById(f_context.parts().world->floorIdForArea(f_context.areaId()));
+    Floor *l_floor = m_world.floorById(m_world.floorIdForArea(f_context.areaId()));
     if (!l_floor) {
         return;
     }
@@ -235,39 +242,39 @@ void cmdFloorRule(CommandContext &f_context)
     }
 }
 
-void cmdReloadRules(CommandContext &f_context)
+void RuleCommands::cmdReloadRules(CommandContext &f_context)
 {
-    f_context.parts().world_editor->reloadRules();
-    f_context.parts().permission_setup->applyConfigGrants();
+    m_world_editor.reloadRules();
+    m_permission_setup.applyConfigGrants();
     f_context.reply("Reapplied the rule and grant declarations from areas.json.");
     logRuleChange(f_context, QStringLiteral("reloadrules"), QStringLiteral("reapplied the rule and grant declarations from areas.json"));
 }
 
-void registerRuleCommands(CommandRegistry &f_registry)
+void RuleCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("rules"), .permissions = {akashi::permission::info_rules}, .description = QStringLiteral("Lists the rules active in this area, floor rules included.")},
-        cmdRules, QStringLiteral("core"));
+        std::bind_front(&RuleCommands::cmdRules, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {.name = QStringLiteral("ruleactions"), .permissions = {akashi::permission::info_ruleactions}, .description = QStringLiteral("Lists the rule actions available to /addrule.")},
-        cmdRuleActions, QStringLiteral("core"));
+        std::bind_front(&RuleCommands::cmdRuleActions, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {QStringLiteral("addrule"), {}, {akashi::permission::modify_rules}, 2, QStringLiteral("/addrule <event> <action> [key=value ...]"), QStringLiteral("Attaches a rule action to an event in this area.")},
-        cmdAddRule, QStringLiteral("core"));
+        std::bind_front(&RuleCommands::cmdAddRule, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {QStringLiteral("removerule"), {}, {akashi::permission::modify_rules}, 1, QStringLiteral("/removerule <event> [action]"), QStringLiteral("Removes this area's rules for an event.")},
-        cmdRemoveRule, QStringLiteral("core"));
+        std::bind_front(&RuleCommands::cmdRemoveRule, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {QStringLiteral("floorrule"), {}, {akashi::permission::modify_floors}, 2, QStringLiteral("/floorrule <add|remove> <event> [action] [key=value ...]"), QStringLiteral("Adds or removes a rule on this floor.")},
-        cmdFloorRule, QStringLiteral("core"));
+        std::bind_front(&RuleCommands::cmdFloorRule, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {.name = QStringLiteral("reloadrules"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Reapplies the rule declarations from areas.json.")},
-        cmdReloadRules, QStringLiteral("core"));
+        std::bind_front(&RuleCommands::cmdReloadRules, this), QStringLiteral("core"));
 }
 
 } // namespace akashi::commands

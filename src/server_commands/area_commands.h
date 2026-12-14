@@ -1,51 +1,69 @@
 #pragma once
 
+#include <QString>
+
 namespace akashi {
+class AreaActions;
+class BackgroundActions;
 class CommandContext;
 class CommandRegistry;
+class MovementActions;
+class PlayerDirectory;
+class World;
 }
 
 namespace akashi::commands {
 
-// The command handlers this file exports to the registry.
-void cmdGetArea(akashi::CommandContext &f_context);
-void cmdGetAreas(akashi::CommandContext &f_context);
-void cmdArea(akashi::CommandContext &f_context);
-void cmdCm(akashi::CommandContext &f_context);
-void cmdUncmOwn(akashi::CommandContext &f_context);
-void cmdUncmOther(akashi::CommandContext &f_context);
-void cmdInvite(akashi::CommandContext &f_context);
-void cmdUninvite(akashi::CommandContext &f_context);
-void cmdAreaLock(akashi::CommandContext &f_context);
-void cmdAreaSpectate(akashi::CommandContext &f_context);
-void cmdAreaUnlock(akashi::CommandContext &f_context);
-void cmdAreaKick(akashi::CommandContext &f_context);
-void cmdBackground(akashi::CommandContext &f_context);
-void cmdSide(akashi::CommandContext &f_context);
-void cmdLockBackground(akashi::CommandContext &f_context);
-void cmdUnlockBackground(akashi::CommandContext &f_context);
-void cmdStatus(akashi::CommandContext &f_context);
-void cmdJudgeLog(akashi::CommandContext &f_context);
-void cmdIgnoreBgList(akashi::CommandContext &f_context);
-void cmdAreaMessage(akashi::CommandContext &f_context);
-void cmdToggleMessage(akashi::CommandContext &f_context);
-void cmdClearMessage(akashi::CommandContext &f_context);
-void cmdToggleWtce(akashi::CommandContext &f_context);
-void cmdToggleShouts(akashi::CommandContext &f_context);
-void cmdFloors(akashi::CommandContext &f_context);
-void cmdFloor(akashi::CommandContext &f_context);
-void cmdCreateArea(akashi::CommandContext &f_context);
-void cmdCreateFloor(akashi::CommandContext &f_context);
-void cmdRenameArea(akashi::CommandContext &f_context);
-void cmdRenameFloor(akashi::CommandContext &f_context);
-void cmdRemoveArea(akashi::CommandContext &f_context);
-void cmdRemoveFloor(akashi::CommandContext &f_context);
-void cmdSaveWorld(akashi::CommandContext &f_context);
-void cmdLoadWorld(akashi::CommandContext &f_context);
-void cmdSaveFloor(akashi::CommandContext &f_context);
-void cmdLoadFloor(akashi::CommandContext &f_context);
-void cmdWebfiles(akashi::CommandContext &f_context);
+// Who is in an area, how it is set up and who runs it.
+class AreaCommands
+{
+  public:
+    AreaCommands(AreaActions &f_area_actions, BackgroundActions &f_background_actions, MovementActions &f_movement_actions, const PlayerDirectory &f_players, World &f_world);
 
-void registerAreaCommands(akashi::CommandRegistry &f_registry);
+    // It has to live as long as the commands are used.
+    void registerIn(CommandRegistry &f_registry);
+
+  private:
+    void cmdGetArea(CommandContext &f_context);
+    void cmdGetAreas(CommandContext &f_context);
+    void cmdArea(CommandContext &f_context);
+    void cmdCm(CommandContext &f_context);
+    void cmdUncmOwn(CommandContext &f_context);
+    void cmdUncmOther(CommandContext &f_context);
+    void cmdInvite(CommandContext &f_context);
+    void cmdUninvite(CommandContext &f_context);
+    void cmdAreaLock(CommandContext &f_context);
+    void cmdAreaSpectate(CommandContext &f_context);
+    void cmdAreaUnlock(CommandContext &f_context);
+    void cmdAreaKick(CommandContext &f_context);
+    void cmdBackground(CommandContext &f_context);
+    void cmdSide(CommandContext &f_context);
+    void cmdLockBackground(CommandContext &f_context);
+    void cmdUnlockBackground(CommandContext &f_context);
+    void cmdStatus(CommandContext &f_context);
+    void cmdIgnoreBgList(CommandContext &f_context);
+    void cmdAreaMessage(CommandContext &f_context);
+    void cmdToggleMessage(CommandContext &f_context);
+    void cmdClearMessage(CommandContext &f_context);
+    void cmdToggleWtce(CommandContext &f_context);
+    void cmdToggleShouts(CommandContext &f_context);
+    void cmdFloors(CommandContext &f_context);
+    void cmdFloor(CommandContext &f_context);
+    void cmdWebfiles(CommandContext &f_context);
+    void cmdMedievalMode(CommandContext &f_context);
+    void cmdAllowBlankposting(CommandContext &f_context);
+    void cmdForceNointPres(CommandContext &f_context);
+    void cmdAllowIniswap(CommandContext &f_context);
+
+    QStringList buildAreaList(CommandContext &f_context, int f_area_index);
+    void changeInvitation(CommandContext &f_context, int f_player, bool f_invited);
+    void changeMessage(CommandContext &f_context, const QString &f_message);
+
+    AreaActions &m_area_actions;
+    BackgroundActions &m_background_actions;
+    MovementActions &m_movement_actions;
+    const PlayerDirectory &m_players;
+    World &m_world;
+};
 
 } // namespace akashi::commands

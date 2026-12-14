@@ -1,32 +1,49 @@
 #pragma once
 
+#include <QString>
+
 class ServerSettings;
 
-class QString;
-
 namespace akashi {
-class CommandRegistry;
+class AccountStore;
+class AclRolesHandler;
+class AuthenticatorRegistry;
 class CommandContext;
+class CommandRegistry;
 }
 
 namespace akashi::commands {
 
-// The command handlers this file exports to the registry.
-void cmdLogin(akashi::CommandContext &f_context);
-void cmdAddUser(akashi::CommandContext &f_context);
-void cmdRemoveUser(akashi::CommandContext &f_context);
-void cmdListPermsSelf(akashi::CommandContext &f_context);
-void cmdListPermsUser(akashi::CommandContext &f_context);
-void cmdSetPerms(akashi::CommandContext &f_context);
-void cmdRemovePerms(akashi::CommandContext &f_context);
-void cmdListUsers(akashi::CommandContext &f_context);
-void cmdLogout(akashi::CommandContext &f_context);
-void cmdChangePassSelf(akashi::CommandContext &f_context);
-void cmdChangePassUser(akashi::CommandContext &f_context);
-
-void registerAuthenticationCommands(akashi::CommandRegistry &f_registry);
-
 // True when the password satisfies the owner-configured requirements.
-bool passwordMeetsRequirements(ServerSettings *f_settings, const QString &f_username, const QString &f_password);
+bool passwordMeetsRequirements(const ServerSettings &f_settings, const QString &f_username, const QString &f_password);
+
+// Logging in, and the accounts of moderators.
+class AuthenticationCommands
+{
+  public:
+    AuthenticationCommands(const AuthenticatorRegistry &f_authenticators, const AccountStore &f_accounts, AclRolesHandler &f_roles, const ServerSettings &f_settings);
+
+    // It has to live as long as the commands are used.
+    void registerIn(CommandRegistry &f_registry);
+
+  private:
+    void cmdLogin(CommandContext &f_context);
+    void cmdAddUser(CommandContext &f_context);
+    void cmdRemoveUser(CommandContext &f_context);
+    void cmdListPermsSelf(CommandContext &f_context);
+    void cmdListPermsUser(CommandContext &f_context);
+    void cmdSetPerms(CommandContext &f_context);
+    void cmdRemovePerms(CommandContext &f_context);
+    void cmdListUsers(CommandContext &f_context);
+    void cmdChangePassSelf(CommandContext &f_context);
+    void cmdChangePassUser(CommandContext &f_context);
+
+    void changePassword(CommandContext &f_context, const QString &f_username, const QString &f_password);
+
+    const AuthenticatorRegistry &m_authenticators;
+    const AccountStore &m_accounts;
+    AclRolesHandler &m_roles;
+    const ServerSettings &m_settings;
+};
 
 } // namespace akashi::commands

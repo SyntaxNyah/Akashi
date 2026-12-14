@@ -4,6 +4,7 @@
 // includes it lists "internals" in its plugin.json and is rebuilt with every
 // server.
 
+#include "akashi/command_context.h"
 #include "akashi/command_shadow.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
@@ -17,16 +18,17 @@
 namespace akashi {
 
 class ClientIdentity;
-struct ServerParts;
 
 // The server's commands, as a service. Plugins can also put functions in front
 // of a command here.
 class AKASHI_CORE_EXPORT CommandService : public CommandRegistry, public Service
 {
   public:
-    // The commands may use the whole server.
-    explicit CommandService(const ServerParts *f_parts = nullptr) :
-        m_parts(f_parts) {}
+    // f_parts is what every command can use through its CommandContext.
+    explicit CommandService(const CommandContext::Parts &f_parts = {});
+
+    // What a command gets, for tests and for those who run one themselves.
+    CommandContext contextFor(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments) const;
 
     // Runs a command somebody typed, with the functions that plugins put in
     // front of it.
@@ -52,7 +54,7 @@ class AKASHI_CORE_EXPORT CommandService : public CommandRegistry, public Service
   private:
     void runFrom(ClientIdentity &f_caller, const QString &f_command, const QStringList &f_arguments, QList<CommandShadow> f_shadows) const;
 
-    const ServerParts *m_parts;
+    CommandContext::Parts m_parts;
     QHash<QString, QList<CommandShadow>> m_shadows;
 };
 

@@ -15,10 +15,15 @@ namespace akashi {
 class Actions;
 class ClientIdentity;
 class Area;
+class Broadcaster;
+class CommandRegistry;
+class CoreModerationService;
+class PlayerDirectory;
 class ServiceRegistry;
 struct Person;
-struct ServerParts;
 }
+
+class ServerSettings;
 
 namespace akashi {
 
@@ -65,7 +70,18 @@ class AKASHI_CORE_EXPORT TargetPlayer
 class AKASHI_CORE_EXPORT CommandContext : public CommandCall
 {
   public:
-    CommandContext(ClientIdentity &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
+    // What it has to look up. CommandService fills it in.
+    struct Parts
+    {
+        const PlayerDirectory *players = nullptr;
+        CoreModerationService *moderation = nullptr;
+        const Broadcaster *broadcaster = nullptr;
+        const Actions *actions = nullptr;
+        const ServerSettings *settings = nullptr;
+        ServiceRegistry *services = nullptr;
+        const CommandRegistry *commands = nullptr;
+    };
+    CommandContext(ClientIdentity &f_invoker, const Parts &f_parts, const QStringList &f_arguments,
                    const QString &f_command_name = {});
 
     // For the server itself. It is gone when the player leaves.
@@ -125,14 +141,12 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
     static int genRand(int f_min, int f_max);
 
     akashi::ServiceRegistry *services() const;
-    // The parts of the server, like the players and the world.
-    const ServerParts &parts() const { return m_parts; }
 
   private:
     std::optional<TargetPlayer> onlineClient(const Person &f_person);
 
     ClientIdentity *m_invoker;
-    const ServerParts &m_parts;
+    Parts m_parts;
 };
 
 } // namespace akashi

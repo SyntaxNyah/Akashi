@@ -175,6 +175,8 @@ class AKASHI_CORE_EXPORT Server : public QObject
     AuthThrottle *m_auth_throttle = nullptr;
     TextFilterRegistry *m_text_filters = nullptr;
     CommandService *m_commands = nullptr;
+    // The registry calls these, so they have to stay.
+    QList<std::shared_ptr<void>> m_core_commands;
     CommandListSender *m_command_lists = nullptr;
     ArupBroadcaster *m_area_updates = nullptr;
     std::unique_ptr<AreaRules> m_area_rules;

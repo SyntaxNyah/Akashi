@@ -62,6 +62,7 @@ class tst_ScriptFunctions : public QObject
   private:
     AkashiPlugin *plugin() { return scriptHandle(*m_context); }
     AkashiCommandContext *command() { return scriptHandle(*m_command); }
+    CommandService &commands() { return *m_server->parts().services->resolve<CommandService>(QStringLiteral("akashi.commands")); }
     ClientSession *join();
     // A command somebody runs with their own or the other one's id.
     void runAs(ClientSession *f_invoker, ClientSession *f_target);
@@ -115,7 +116,7 @@ ClientSession *tst_ScriptFunctions::join()
 
 void tst_ScriptFunctions::runAs(ClientSession *f_invoker, ClientSession *f_target)
 {
-    m_command = std::make_unique<CommandContext>(f_invoker->identity(), m_server->parts(), QStringList{QString::number(f_target->sessionId())}, QStringLiteral("test"));
+    m_command = std::make_unique<CommandContext>(commands().contextFor(f_invoker->identity(), QStringLiteral("test"), {QString::number(f_target->sessionId())}));
 }
 
 void tst_ScriptFunctions::init()
@@ -152,9 +153,8 @@ void tst_ScriptFunctions::commandGetsItsContextAndArguments()
     QVERIFY(!akashi_register_command(plugin(), TEXT_ARG("testdice"), TEXT_ARG("/testdice"), TEXT_ARG("Rolls."), l_handler, &l_seen, TEXT_ARG(""), 0));
 
     const QStringList l_arguments{QStringLiteral("ü"), QStringLiteral("2")};
-    const auto l_commands = m_server->parts().services->resolve<CommandService>(QStringLiteral("akashi.commands"));
-    CommandContext l_context(m_invoker->identity(), m_server->parts(), l_arguments, QStringLiteral("testdice"));
-    l_commands->handler(QStringLiteral("testdice"))(l_context);
+    CommandContext l_context = commands().contextFor(m_invoker->identity(), QStringLiteral("testdice"), l_arguments);
+    commands().handler(QStringLiteral("testdice"))(l_context);
     QCOMPARE(l_seen.identity_id, m_invoker->sessionId());
     QCOMPARE(l_seen.arguments, l_arguments);
 }

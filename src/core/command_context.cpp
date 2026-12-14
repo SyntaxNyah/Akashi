@@ -9,7 +9,6 @@
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
 #include "core/server_message.h"
-#include "core/server_parts.h"
 #include "shared/random.h"
 #include "world/area.h"
 
@@ -75,7 +74,7 @@ bool TargetPlayer::isPmMuted() const { return m_identity->person().is_pm_muted; 
 
 // -- CommandContext --
 
-CommandContext::CommandContext(ClientIdentity &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
+CommandContext::CommandContext(ClientIdentity &f_invoker, const Parts &f_parts, const QStringList &f_arguments,
                                const QString &f_command_name) :
     CommandCall(f_command_name, f_arguments),
     m_invoker(&f_invoker),
@@ -106,13 +105,13 @@ bool CommandContext::canPerformIn(const QString &f_permission, int f_area_id) co
 
 QString CommandContext::escalatesTo() const
 {
-    const auto l_spec = parts().commands->spec(commandName());
+    const auto l_spec = m_parts.commands->spec(commandName());
     return l_spec ? l_spec->escalates_to : QString();
 }
 
 bool CommandContext::targetIsImmune(int f_target_id) const
 {
-    const auto l_spec = parts().commands->spec(commandName());
+    const auto l_spec = m_parts.commands->spec(commandName());
     if (!l_spec || l_spec->target_immune_if.isEmpty()) {
         return false;
     }
@@ -123,7 +122,7 @@ bool CommandContext::targetIsImmune(int f_target_id) const
         akashi::Area *l_area = area();
         return l_area && l_area->owners().contains(f_target_id);
     }
-    const ClientIdentity *l_target = parts().players->identityById(f_target_id);
+    const ClientIdentity *l_target = m_parts.players->identityById(f_target_id);
     return l_target && l_target->canPerform(l_spec->target_immune_if);
 }
 
@@ -141,12 +140,12 @@ void CommandContext::reply(const QString &f_message)
 
 void CommandContext::replyToArea(const QString &f_message)
 {
-    parts().broadcaster->toArea(serverMessage(*parts().settings, f_message), areaId());
+    m_parts.broadcaster->toArea(serverMessage(*m_parts.settings, f_message), areaId());
 }
 
 void CommandContext::replyToServer(const QString &f_message)
 {
-    parts().broadcaster->toAll(serverMessage(*parts().settings, f_message));
+    m_parts.broadcaster->toAll(serverMessage(*m_parts.settings, f_message));
 }
 
 void CommandContext::sendPacket(const QString &f_header, const QStringList &f_fields)
@@ -158,7 +157,7 @@ std::optional<Person> CommandContext::findPerson(const QString &f_text, QString 
 {
     const QStringList l_moderators{permission::see_ipids, permission::kick, permission::ban, permission::sanction_mute};
     if (std::any_of(l_moderators.begin(), l_moderators.end(), [this](const QString &f_permission) { return canPerform(f_permission); })) {
-        return parts().moderation->findPerson(f_text, f_error);
+        return m_parts.moderation->findPerson(f_text, f_error);
     }
     bool l_is_number = false;
     const int l_id = f_text.toInt(&l_is_number);
@@ -166,21 +165,21 @@ std::optional<Person> CommandContext::findPerson(const QString &f_text, QString 
         f_error = QStringLiteral("That does not look like a valid ID.");
         return std::nullopt;
     }
-    if (!parts().players->identityById(l_id)) {
+    if (!m_parts.players->identityById(l_id)) {
         f_error = QStringLiteral("No client with ID %1 found.").arg(f_text);
         return std::nullopt;
     }
-    return parts().moderation->findPerson(f_text, f_error);
+    return m_parts.moderation->findPerson(f_text, f_error);
 }
 
 std::optional<TargetPlayer> CommandContext::onlineClient(const Person &f_person)
 {
-    if (ClientIdentity *l_identity = f_person.client_id >= 0 ? parts().players->identityById(f_person.client_id) : nullptr) {
-        return TargetPlayer(l_identity, parts().actions);
+    if (ClientIdentity *l_identity = f_person.client_id >= 0 ? m_parts.players->identityById(f_person.client_id) : nullptr) {
+        return TargetPlayer(l_identity, m_parts.actions);
     }
-    const QList<ClientPerson *> l_clients = parts().players->clientsOfPerson(f_person.ipid, f_person.hwid);
+    const QList<ClientPerson *> l_clients = m_parts.players->clientsOfPerson(f_person.ipid, f_person.hwid);
     if (l_clients.size() == 1) {
-        return TargetPlayer(l_clients.first()->active_identity, parts().actions);
+        return TargetPlayer(l_clients.first()->active_identity, m_parts.actions);
     }
     if (l_clients.isEmpty()) {
         reply(f_person.name + " is not here.");
@@ -217,7 +216,7 @@ int CommandContext::genRand(int f_min, int f_max)
 
 akashi::ServiceRegistry *CommandContext::services() const
 {
-    return parts().services;
+    return m_parts.services;
 }
 
 } // namespace akashi

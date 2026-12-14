@@ -9,30 +9,40 @@
 #include "core/actions/timer_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
-#include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "core/text_data.h"
 #include "protocol/ao2/chat.h"
 #include "protocol/ao2/judge.h"
-#include "protocol/packet.h"
-#include "server_commands/moderation_commands.h"
+#include "server_commands/command_helpers.h"
 #include "shared/random.h"
 #include "world/area.h"
 #include "world/world.h"
 
+#include <QHash>
+#include <QRegularExpression>
 #include <QTime>
 
 #include <algorithm>
+#include <functional>
 
 namespace akashi::commands {
 
-static void diceThrower(CommandContext &f_context, int f_sides, int f_dice, bool f_private, int f_modifier = 0)
+RoleplayCommands::RoleplayCommands(NotecardActions &f_notecard_actions, TimerActions &f_timer_actions, World &f_world, const ServerSettings &f_settings, const Broadcaster &f_broadcaster, const TextData &f_texts) :
+    m_notecard_actions(f_notecard_actions),
+    m_timer_actions(f_timer_actions),
+    m_world(f_world),
+    m_settings(f_settings),
+    m_broadcaster(f_broadcaster),
+    m_texts(f_texts)
+{}
+
+void RoleplayCommands::diceThrower(CommandContext &f_context, int f_sides, int f_dice, bool f_private, int f_modifier)
 {
-    const int l_max_value = f_context.parts().settings->max_value();
+    const int l_max_value = m_settings.max_value();
     // The modifier is client-supplied; bound it to the same range as a face so
     // genRand(...) + f_modifier below cannot signed-overflow. The comparison
     // avoids qAbs(), which is itself UB at INT_MIN.
-    if (f_sides < 1 || f_dice < 1 || f_sides > l_max_value || f_dice > f_context.parts().settings->max_dice() || f_modifier > l_max_value || f_modifier < -l_max_value) {
+    if (f_sides < 1 || f_dice < 1 || f_sides > l_max_value || f_dice > m_settings.max_dice() || f_modifier > l_max_value || f_modifier < -l_max_value) {
         f_context.reply("Dice or side number out of bounds.");
         return;
     }
@@ -55,9 +65,9 @@ static void diceThrower(CommandContext &f_context, int f_sides, int f_dice, bool
         f_context.replyToArea(f_context.name() + " rolled a " + QString::number(f_dice) + "d" + QString::number(f_sides) + ". Results: " + l_total);
 }
 
-static QString describeTimer(CommandContext &f_context, int f_number)
+QString RoleplayCommands::describeTimer(CommandContext &f_context, int f_number)
 {
-    const Countdown *l_timer = f_number == 0 ? &f_context.parts().world->timer() : f_context.area()->timer(f_number);
+    const Countdown *l_timer = f_number == 0 ? &m_world.timer() : f_context.area()->timer(f_number);
     if (!l_timer) {
         return "Invalid timer ID.";
     }
@@ -65,7 +75,7 @@ static QString describeTimer(CommandContext &f_context, int f_number)
     return l_timer->isRunning() ? l_name + " is at " + QTime(0, 0).addMSecs(int(l_timer->remaining())).toString("hh:mm:ss.zzz") : l_name + " is inactive.";
 }
 
-void cmdCoinFlip(CommandContext &f_context)
+static void cmdCoinFlip(CommandContext &f_context)
 {
     QString l_sender_name = f_context.name();
     QStringList l_faces = {"heads", "tails"};
@@ -74,7 +84,7 @@ void cmdCoinFlip(CommandContext &f_context)
 }
 
 // Both roll commands; a private roll is only shown to the player.
-static void roll(CommandContext &f_context, bool f_private)
+void RoleplayCommands::roll(CommandContext &f_context, bool f_private)
 {
     int l_sides = 6;
     int l_dice = 1;
@@ -95,39 +105,39 @@ static void roll(CommandContext &f_context, bool f_private)
             return;
         }
         l_modifier = l_match.captured(3).toInt();
-        l_sides = std::clamp(l_sides, 1, f_context.parts().settings->max_value());
+        l_sides = std::clamp(l_sides, 1, m_settings.max_value());
     }
     if (f_context.argc() == 2)
-        l_dice = std::clamp(f_context.argument(1).toInt(), 1, f_context.parts().settings->max_dice());
+        l_dice = std::clamp(f_context.argument(1).toInt(), 1, m_settings.max_dice());
     diceThrower(f_context, l_sides, l_dice, f_private, l_modifier);
 }
 
-void cmdRoll(CommandContext &f_context)
+void RoleplayCommands::cmdRoll(CommandContext &f_context)
 {
     roll(f_context, false);
 }
 
-void cmdRollA(CommandContext &f_context)
+void RoleplayCommands::cmdRollA(CommandContext &f_context)
 {
     QString l_dice_name = f_context.arguments().join(" ");
 
-    if (f_context.parts().texts->dice_faces.value(l_dice_name).isEmpty()) {
+    if (m_texts.dice_faces.value(l_dice_name).isEmpty()) {
         qCWarning(akashiCommands) << "Unknown dice.";
         f_context.reply("Unknown dice.");
     }
     else {
-        QString l_response = randomEntry(f_context.parts().texts->dice_faces.value(l_dice_name));
+        QString l_response = randomEntry(m_texts.dice_faces.value(l_dice_name));
         QString l_sender_name = f_context.name();
         f_context.replyToArea(l_sender_name + " rolled from the \"" + l_dice_name + "\" set and got: " + l_response);
     }
 }
 
-void cmdRollP(CommandContext &f_context)
+void RoleplayCommands::cmdRollP(CommandContext &f_context)
 {
     roll(f_context, true);
 }
 
-void cmdTimer(CommandContext &f_context)
+void RoleplayCommands::cmdTimer(CommandContext &f_context)
 {
     using Step = TimerChange::Step;
     if (f_context.argc() == 0) {
@@ -156,64 +166,68 @@ void cmdTimer(CommandContext &f_context)
         return;
     }
     const TimerChange l_change = l_time.isValid() ? TimerChange{l_number, Step::Set, l_time.msecsSinceStartOfDay()} : TimerChange{l_number, s_steps.value(l_wish)};
-    replyWith(f_context, f_context.parts().timer_actions->change(f_context.identity().actor(), f_context.areaId(), l_change));
+    replyWith(f_context, m_timer_actions.change(f_context.identity().actor(), f_context.areaId(), l_change));
 }
 
-static void writeNotecard(CommandContext &f_context, const QString &f_text)
+void RoleplayCommands::writeNotecard(CommandContext &f_context, const QString &f_text)
 {
-    replyWith(f_context, f_context.parts().notecard_actions->write(f_context.identity().actor(), f_context.areaId(), {f_text}));
+    replyWith(f_context, m_notecard_actions.write(f_context.identity().actor(), f_context.areaId(), {f_text}));
 }
 
-void cmdNotecard(CommandContext &f_context)
+void RoleplayCommands::cmdNotecard(CommandContext &f_context)
 {
     writeNotecard(f_context, f_context.arguments().join(" "));
 }
 
-void cmdNotecardClear(CommandContext &f_context)
+void RoleplayCommands::cmdNotecardClear(CommandContext &f_context)
 {
     writeNotecard(f_context, QString());
 }
 
-void cmdNotecardReveal(CommandContext &f_context)
+void RoleplayCommands::cmdNotecardReveal(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.parts().notecard_actions->reveal(f_context.identity().actor(), f_context.areaId()));
+    replyWith(f_context, m_notecard_actions.reveal(f_context.identity().actor(), f_context.areaId()));
 }
 
-void cmd8Ball(CommandContext &f_context)
+void RoleplayCommands::cmd8Ball(CommandContext &f_context)
 {
-    if (f_context.parts().texts->magic_8ball.isEmpty()) {
+    if (m_texts.magic_8ball.isEmpty()) {
         qCWarning(akashiCommands) << "8ball.txt is empty!";
         f_context.reply("8ball.txt is empty.");
     }
     else {
-        QString l_response = randomEntry(f_context.parts().texts->magic_8ball);
+        QString l_response = randomEntry(m_texts.magic_8ball);
         QString l_sender_name = f_context.name();
         QString l_sender_message = f_context.arguments().join(" ");
         f_context.replyToArea(l_sender_name + " asked the magic 8-ball, \"" + l_sender_message + "\" and the answer is: " + l_response);
     }
 }
 
-void cmdSubtheme(CommandContext &f_context)
+void RoleplayCommands::cmdSubtheme(CommandContext &f_context)
 {
     QString l_subtheme = f_context.arguments().join(" ");
-    f_context.parts().broadcaster->toArea(ao2::SubthemeToClient{.name = l_subtheme, .reload = true}.write(), f_context.areaId());
+    m_broadcaster.toArea(ao2::SubthemeToClient{.name = l_subtheme, .reload = true}.write(), f_context.areaId());
     f_context.replyToArea("Subtheme was set to " + l_subtheme);
 }
 
-void registerRoleplayCommands(CommandRegistry &f_registry)
+void RoleplayCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("coinflip"), .permissions = {permission::roleplay_coinflip}, .description = QStringLiteral("Flips a coin for the area to see.")},
         cmdCoinFlip, QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("roll"), .aliases = {"r"}, .permissions = {permission::roleplay_roll}, .description = QStringLiteral("Rolls dice for the area to see."), .arguments = {Argument::text("faces").meaning("a number, or dice like 2d6+1").orNothing(), Argument::number("dice").atLeast(1).orNothing()}},
-        cmdRoll, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdRoll, this), QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("rolla"), .permissions = {permission::roleplay_rolla}, .description = QStringLiteral("Rolls a named die from the dice config."), .arguments = {Argument::rest("name")}},
-        cmdRollA, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdRollA, this), QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("rollp"), .permissions = {permission::roleplay_rollp}, .description = QStringLiteral("Rolls dice only you and the moderators see."), .arguments = {Argument::text("faces").meaning("a number, or dice like 2d6+1").orNothing(), Argument::number("dice").atLeast(1).orNothing()}},
-        cmdRollP, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdRollP, this), QStringLiteral("core"));
+
     {
         CommandSpec l_timer;
         l_timer.name = QStringLiteral("timer");
@@ -223,23 +237,28 @@ void registerRoleplayCommands(CommandRegistry &f_registry)
         l_timer.description = QStringLiteral("Shows or controls the area's timers.");
         l_timer.escalates_to = permission::timer_global;
         l_timer.escalates_when = QStringLiteral("altering timer 0, the server-wide one");
-        f_registry.registerCommand(l_timer, cmdTimer, QStringLiteral("core"));
+        f_registry.registerCommand(l_timer, std::bind_front(&RoleplayCommands::cmdTimer, this), QStringLiteral("core"));
     }
+
     f_registry.registerCommand(
         {.name = QStringLiteral("notecard"), .permissions = {permission::roleplay_notecard}, .description = QStringLiteral("Writes your hidden notecard."), .arguments = {Argument::rest("message")}},
-        cmdNotecard, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdNotecard, this), QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("notecard_clear"), .aliases = {"clear_notecard", "notecardclear"}, .permissions = {permission::roleplay_notecard_clear}, .description = QStringLiteral("Clears your notecard.")},
-        cmdNotecardClear, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdNotecardClear, this), QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("notecard_reveal"), .aliases = {"reveal_notecard", "notecardreveal"}, .permissions = {permission::cm_notecard_reveal}, .description = QStringLiteral("Reveals every notecard in the area.")},
-        cmdNotecardReveal, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdNotecardReveal, this), QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("8ball"), .permissions = {permission::roleplay_8ball}, .description = QStringLiteral("Asks the magic 8-ball a question."), .arguments = {Argument::rest("question")}},
-        cmd8Ball, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmd8Ball, this), QStringLiteral("core"));
+
     f_registry.registerCommand(
         {.name = QStringLiteral("subtheme"), .permissions = {permission::cm_subtheme}, .description = QStringLiteral("Switches the area's client subtheme."), .arguments = {Argument::rest("name")}},
-        cmdSubtheme, QStringLiteral("core"));
+        std::bind_front(&RoleplayCommands::cmdSubtheme, this), QStringLiteral("core"));
 }
 
 } // namespace akashi::commands

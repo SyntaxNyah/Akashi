@@ -3,34 +3,40 @@
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
-#include "akashi/sanctions.h"
 #include "commands/command_registry.h"
+#include "core/actions/area_actions.h"
 #include "core/actions/music_actions.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/server_parts.h"
-#include "server_commands/moderation_commands.h"
+#include "server_commands/command_helpers.h"
 #include "world/area.h"
 #include "world/jukebox.h"
 
+#include <functional>
+
 namespace akashi::commands {
 
-void cmdPlay(CommandContext &f_context)
+MusicCommands::MusicCommands(AreaActions &f_area_actions, MusicActions &f_music_actions) :
+    m_area_actions(f_area_actions),
+    m_music_actions(f_music_actions)
+{}
+
+void MusicCommands::cmdPlay(CommandContext &f_context)
 {
     QString l_song = f_context.arguments().join(" ");
     if (l_song == "sin.mp3" && f_context.canPerform(akashi::permission::change_music)) {
         f_context.identity().person().closeConnection();
         return;
     }
-    replyWith(f_context, f_context.parts().music_actions->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
+    replyWith(f_context, m_music_actions.play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));
 }
 
-void cmdPlayAmbience(CommandContext &f_context)
+void MusicCommands::cmdPlayAmbience(CommandContext &f_context)
 {
-    replyWith(f_context, f_context.parts().music_actions->playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
+    replyWith(f_context, m_music_actions.playAmbience(f_context.identity().actor(), f_context.areaId(), {f_context.arguments().join(" "), music::Source::Play}));
 }
 
-void cmdCurrentMusic(CommandContext &f_context)
+static void cmdCurrentMusic(CommandContext &f_context)
 {
     akashi::Area *l_area = f_context.area();
     if (!l_area->currentMusic().isEmpty() && !l_area->currentMusic().contains("~stop.mp3"))
@@ -39,27 +45,17 @@ void cmdCurrentMusic(CommandContext &f_context)
         f_context.reply("There is no music playing.");
 }
 
-void cmdBlockDj(CommandContext &f_context)
+void MusicCommands::cmdToggleMusic(CommandContext &f_context)
 {
-    sanctionTarget(f_context, akashi::sanction::dj_blocked, "That player is already DJ blocked!", "DJ blocked player.", "You were blocked from changing the music by a moderator.");
+    toggleSetting(f_context, m_area_actions, "music_allowed", "Music in this area is now ", "allowed.", "disallowed.");
 }
 
-void cmdUnblockDj(CommandContext &f_context)
+void MusicCommands::cmdToggleJukebox(CommandContext &f_context)
 {
-    unsanctionTarget(f_context, akashi::sanction::dj_blocked, "That player is not DJ blocked!", "DJ permissions restored to player.", "A moderator restored your music permissions.");
+    toggleSetting(f_context, m_area_actions, "jukebox_enabled");
 }
 
-void cmdToggleMusic(CommandContext &f_context)
-{
-    toggleSetting(f_context, "music_allowed", "Music in this area is now ", "allowed.", "disallowed.");
-}
-
-void cmdToggleJukebox(CommandContext &f_context)
-{
-    toggleSetting(f_context, "jukebox_enabled");
-}
-
-void cmdAddMusic(CommandContext &f_context)
+static void cmdAddMusic(CommandContext &f_context)
 {
     QString l_argv_string = f_context.arguments().join(" ");
     QStringList l_argv = l_argv_string.split(",");
@@ -83,13 +79,13 @@ void cmdAddMusic(CommandContext &f_context)
     f_context.reply(l_jukebox->addSong({l_song_name, l_true_name, l_song_duration}));
 }
 
-void cmdAddMusicCategory(CommandContext &f_context)
+static void cmdAddMusicCategory(CommandContext &f_context)
 {
     akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     f_context.reply(l_jukebox->addCategory(f_context.arguments().join(" ")));
 }
 
-void cmdRemoveCustomMusic(CommandContext &f_context)
+static void cmdRemoveCustomMusic(CommandContext &f_context)
 {
     akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     bool l_success = l_jukebox->removeSong(f_context.arguments().join(" "));
@@ -97,20 +93,20 @@ void cmdRemoveCustomMusic(CommandContext &f_context)
     f_context.reply("The removal of the entry has " + l_message);
 }
 
-void cmdToggleCustomMusic(CommandContext &f_context)
+static void cmdToggleCustomMusic(CommandContext &f_context)
 {
     akashi::Jukebox *l_jukebox = f_context.area()->jukebox();
     l_jukebox->resetToFloor();
     f_context.reply("Custom music list has been reset to the floor defaults.");
 }
 
-void cmdClearCustomMusic(CommandContext &f_context)
+static void cmdClearCustomMusic(CommandContext &f_context)
 {
     f_context.area()->jukebox()->resetToFloor();
     f_context.reply("Custom songs have been cleared.");
 }
 
-void cmdJukeboxSkip(CommandContext &f_context)
+static void cmdJukeboxSkip(CommandContext &f_context)
 {
     QString l_name = f_context.character();
     if (!f_context.characterName().isEmpty()) {
@@ -130,35 +126,27 @@ void cmdJukeboxSkip(CommandContext &f_context)
     f_context.reply("Unable to skip song. The jukebox is not running.");
 }
 
-void registerMusicCommands(CommandRegistry &f_registry)
+void MusicCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("play"), .permissions = {akashi::permission::music_play}, .description = QStringLiteral("Plays a song in the area."), .arguments = {Argument::rest("song")}},
-        cmdPlay, QStringLiteral("core"));
+        std::bind_front(&MusicCommands::cmdPlay, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {.name = QStringLiteral("play_ambience"), .aliases = {QStringLiteral("playambience"), QStringLiteral("playa")}, .permissions = {akashi::permission::music_play_ambience}, .description = QStringLiteral("Plays ambient music in the area."), .arguments = {Argument::rest("song")}},
-        cmdPlayAmbience, QStringLiteral("core"));
+        std::bind_front(&MusicCommands::cmdPlayAmbience, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {.name = QStringLiteral("currentmusic"), .permissions = {akashi::permission::music_currentmusic}, .description = QStringLiteral("Shows the currently playing song in the area.")},
         cmdCurrentMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("block_dj"), .aliases = {QStringLiteral("blockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
-        cmdBlockDj, QStringLiteral("core"));
-
-    f_registry.registerCommand(
-        {.name = QStringLiteral("unblock_dj"), .aliases = {QStringLiteral("unblockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Restores a client's music permissions."), .arguments = {Argument::of("person", "person")}},
-        cmdUnblockDj, QStringLiteral("core"));
-
-    f_registry.registerCommand(
         {.name = QStringLiteral("togglemusic"), .permissions = {akashi::permission::cm_togglemusic}, .description = QStringLiteral("Toggles music playing in the area.")},
-        cmdToggleMusic, QStringLiteral("core"));
+        std::bind_front(&MusicCommands::cmdToggleMusic, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {.name = QStringLiteral("togglejukebox"), .permissions = {akashi::permission::music_jukebox}, .description = QStringLiteral("Toggles the jukebox in the area.")},
-        cmdToggleJukebox, QStringLiteral("core"));
+        std::bind_front(&MusicCommands::cmdToggleJukebox, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
         {.name = QStringLiteral("addmusic"), .permissions = {akashi::permission::cm_addmusic}, .usage = QStringLiteral("/addmusic <name>[, truename][, duration]"), .description = QStringLiteral("Adds a song to the custom music list."), .arguments = {Argument::rest("song")}},

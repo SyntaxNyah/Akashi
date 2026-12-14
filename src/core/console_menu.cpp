@@ -673,7 +673,7 @@ void ConsoleMenu::openAddUserPrompt()
     openTextEntry(QStringLiteral("add a user"), QStringLiteral("username"), false, [this](const QString &f_username) {
         m_back = [this] { openAuthentication(); };
         openTextEntry(QStringLiteral("add a user"), QStringLiteral("password"), true, [this, f_username](const QString &f_password) {
-            if (!commands::passwordMeetsRequirements(m_parts.settings, f_username, f_password)) {
+            if (!commands::passwordMeetsRequirements(*m_parts.settings, f_username, f_password)) {
                 printOut(QStringLiteral("That password does not meet the server's password requirements."));
                 openAuthentication();
                 return;
@@ -737,7 +737,7 @@ void ConsoleMenu::openChangePasswordPrompt()
     openTextEntry(QStringLiteral("change a password"), QStringLiteral("username"), false, [this](const QString &f_username) {
         m_back = [this] { openAuthentication(); };
         openTextEntry(QStringLiteral("change a password"), QStringLiteral("new password"), true, [this, f_username](const QString &f_password) {
-            if (!commands::passwordMeetsRequirements(m_parts.settings, f_username, f_password)) {
+            if (!commands::passwordMeetsRequirements(*m_parts.settings, f_username, f_password)) {
                 printOut(QStringLiteral("That password does not meet the server's password requirements."));
                 openAuthentication();
                 return;

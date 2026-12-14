@@ -7,7 +7,7 @@
 #include "akashi/permissions.h"
 #include "akashi/sanctions.h"
 #include "akashi/server_plugin_context.h"
-#include "core/server_parts.h"
+#include "plugins/service_registry.h"
 #include "scripts/script_text.h"
 #include "world/world.h"
 
@@ -600,7 +600,7 @@ int akashi_target_change_area(AkashiCommandContext *f_context, int f_argument, i
     namespace permission = akashi::permission;
     CommandContext *l_context = commandOf(f_context);
     auto l_target = l_context->resolveTarget(f_argument);
-    if (!l_target || !l_context->parts().world->areaById(f_area_id)) {
+    if (!l_target || !l_context->services()->resolve<akashi::World>(QStringLiteral("akashi.world"))->areaById(f_area_id)) {
         return 0;
     }
     if (l_target->identityId() != l_context->identityId()) {
