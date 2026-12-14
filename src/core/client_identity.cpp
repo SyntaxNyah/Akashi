@@ -1,32 +1,19 @@
 #include "core/client_identity.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
-#include "core/actions/evidence_actions.h"
-#include "core/actions/ooc_chat_actions.h"
-#include "core/arup_broadcaster.h"
 #include "core/authenticator_registry.h"
-#include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_person.h"
 #include "core/permission_registry.h"
-#include "core/server_parts.h"
-#include "core/text_filter_registry.h"
-#include "packets/text_utils.h"
-#include "protocol/ao2/chat.h"
-#include "protocol/ao2/handshake.h"
-#include "protocol/ao2/names.h"
-#include "protocol/ao2/players.h"
+#include "core/server_message.h"
 #include "world/area.h"
-#include "world/floor.h"
-#include "world/rule_registry.h"
 #include "world/world.h"
 
 #include <QDateTime>
 
 namespace akashi {
 
-ClientIdentity::ClientIdentity(int f_id, ClientPerson &f_person, const ServerParts &f_parts) :
+ClientIdentity::ClientIdentity(int f_id, ClientPerson &f_person, const Parts &f_parts) :
     QObject(&f_person),
     m_id(f_id),
     m_person(f_person),
@@ -129,7 +116,7 @@ void ClientIdentity::restore(const State &f_state)
     last_message = f_state.last_message;
 }
 
-static PermissionQuery permissionQuery(const ClientIdentity &f_identity, const ServerParts &f_parts, const QString &f_permission, int f_area_id)
+static PermissionQuery permissionQuery(const ClientIdentity &f_identity, const ClientIdentity::Parts &f_parts, const QString &f_permission, int f_area_id)
 {
     const ClientPerson &l_person = f_identity.person();
     return {.permission = f_permission,
@@ -182,90 +169,5 @@ bool ClientIdentity::canModifyEvidence() const
 
 bool ClientIdentity::isSplashReady() const { return QDateTime::currentSecsSinceEpoch() - m_last_splash_time > 5; }
 void ClientIdentity::startSplashCooldown() { m_last_splash_time = QDateTime::currentSecsSinceEpoch(); }
-
-std::optional<QString> ClientIdentity::applyTextFilters(const QString &f_text, TextChannel f_channel) const
-{
-    TextFilterContext l_context;
-    l_context.client_session_id = m_person.sessionId();
-    l_context.client_identity_id = m_id;
-    l_context.ipid = m_person.ipid;
-    l_context.channel = f_channel;
-    return m_parts.text_filters->apply(f_text, m_person.sanctions(), f_channel, l_context);
-}
-
-// What rules and observers get to see. Values of the event itself win, like the
-// character that an IC message names.
-static RuleContext ruleContext(const ClientIdentity &f_identity, const ServerParts &f_parts, const QVariantMap &f_values, int f_area_id)
-{
-    RuleContext l_context;
-    l_context.client_session_id = f_identity.person().sessionId();
-    l_context.client_identity_id = f_identity.id();
-    l_context.area_id = f_area_id;
-    l_context.floor_id = f_parts.world->floorIdForArea(f_area_id);
-    l_context.services = f_parts.services;
-    l_context.payload = {{QStringLiteral("client_session_id"), l_context.client_session_id},
-                         {QStringLiteral("client_identity_id"), l_context.client_identity_id},
-                         {QStringLiteral("char_name"), f_identity.character()},
-                         {QStringLiteral("ooc_name"), f_identity.oocName()}};
-    l_context.payload.insert(f_values);
-    return l_context;
-}
-
-static Refusal askRules(const ServerParts &f_parts, const QString &f_event, const RuleContext &f_context)
-{
-    const Area *l_area = f_parts.world->areaById(f_context.area_id);
-    const Floor *l_floor = f_parts.world->floorById(f_context.floor_id);
-    const RuleVerdict l_verdict = RuleRegistry::checkBefore(f_event, f_context, l_area ? l_area->beforeRules() : QVector<BeforeRuleEntry>(),
-                                                            l_floor ? l_floor->before_rules : QVector<BeforeRuleEntry>());
-    return l_verdict.allowed ? std::nullopt : Refusal(l_verdict.reason);
-}
-
-Refusal ClientIdentity::checkBeforeRule(const QString &f_event, const QVariantMap &f_values) const
-{
-    return askRules(m_parts, f_event, ruleContext(*this, m_parts, f_values, m_area_id));
-}
-
-void ClientIdentity::runAfterRule(const QString &f_event, const QVariantMap &f_values) const
-{
-    const RuleContext l_context = ruleContext(*this, m_parts, f_values, m_area_id);
-    const Area *l_area = area();
-    const Floor *l_floor = m_parts.world->floorById(l_context.floor_id);
-    RuleRegistry::runAfter(f_event, l_context, l_area ? l_area->afterRules() : QVector<AfterRuleEntry>(), l_floor ? l_floor->after_rules : QVector<AfterRuleEntry>());
-    m_parts.rules->notifyObservers(f_event, l_context);
-}
-
-void ClientIdentity::setPosition(const QString &f_position)
-{
-    const QString l_position = sanitizePosition(f_position);
-    if (pos != l_position) {
-        pos = l_position;
-        updateEvidenceList();
-    }
-}
-
-void ClientIdentity::changePosition(const QString &f_position)
-{
-    setPosition(f_position);
-    // It can be another one than was asked for.
-    sendServerMessage("Position changed to " + pos + ".");
-    sendPacket(ao2::PositionToClient{.position = pos}.write());
-}
-
-void ClientIdentity::updateEvidenceList() { sendPacket(evidenceList(*area(), *this)); }
-
-QStringList ClientIdentity::floorAreaNames() const
-{
-    const Floor *l_floor = m_parts.world->floorById(m_parts.world->floorIdForArea(m_area_id));
-    if (!l_floor) {
-        return m_parts.world->areaNames();
-    }
-    QStringList l_names;
-    for (const int l_area_id : l_floor->area_ids) {
-        l_names.append(m_parts.world->areaName(l_area_id));
-    }
-    return l_names;
-}
-
-void ClientIdentity::sendFullArup() const { m_parts.area_updates->sendFullArup(m_id, m_parts.world->floorIdForArea(m_area_id)); }
 
 } // namespace akashi

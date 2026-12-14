@@ -7,7 +7,9 @@
 #include "core/actions/ooc_chat_actions.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
+#include "core/server_message.h"
 #include "core/server_settings.h"
+#include "core/text_filter_registry.h"
 #include "packets/text_utils.h"
 #include "protocol/ao2/judge.h"
 #include "protocol/ao2/names.h"
@@ -128,9 +130,10 @@ ao2::IcToClient IcChatActions::Shown::of(const ao2::IcMessage &f_line) const
     return l_message;
 }
 
-IcChatActions::IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard) :
+IcChatActions::IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings, Floodguard &f_floodguard) :
     m_actions(f_actions),
     m_players(f_players),
+    m_filters(f_filters),
     m_settings(f_settings),
     m_floodguard(f_floodguard)
 {
@@ -199,7 +202,7 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         if (l_untidy || l_is_too_long) {
             return l_untidy.value_or(QString());
         }
-        const std::optional<QString> l_filtered = f_identity.applyTextFilters(l_text, TextChannel::Ic);
+        const std::optional<QString> l_filtered = m_filters.apply(f_identity, l_text, TextChannel::Ic);
         f_line.message_text = l_filtered.value_or(QString());
         return l_filtered ? std::nullopt : Refusal(QString()); // what a filter took is not talked about
     };

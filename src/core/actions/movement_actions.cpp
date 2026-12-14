@@ -2,11 +2,12 @@
 
 #include "akashi/area_rule.h"
 #include "akashi/permissions.h"
-#include "core/actions/ooc_chat_actions.h"
+#include "core/area_rules.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
+#include "core/server_message.h"
 #include "protocol/ao2/handshake.h"
 #include "world/area.h"
 #include "world/world.h"
@@ -22,11 +23,12 @@ static const ActionKind &changeAreaKind()
 }
 
 MovementActions::MovementActions(Actions &f_actions, const PlayerDirectory &f_players, const World &f_world, const CharacterList &f_characters,
-                                 const Broadcaster &f_broadcaster, const ServerSettings &f_settings) :
+                                 const AreaRules &f_rules, const Broadcaster &f_broadcaster, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_players(f_players),
     m_world(f_world),
     m_characters(f_characters),
+    m_rules(f_rules),
     m_broadcaster(f_broadcaster),
     m_settings(f_settings)
 {
@@ -112,7 +114,7 @@ void MovementActions::leave(ClientIdentity &f_identity) const
 {
     Area &l_left = *f_identity.area();
     l_left.leave(m_characters.idOf(f_identity.character()), f_identity.id());
-    f_identity.runAfterRule(AreaEvents::PlayerLeft);
+    m_rules.tell(f_identity, AreaEvents::PlayerLeft);
     if (!f_identity.character().isEmpty()) {
         m_broadcaster.takenCharacters(l_left);
     }

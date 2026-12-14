@@ -29,8 +29,8 @@ class ClientPerson;
 // the client, and a client is found by the ID of any of its identities.
 //
 // Registered as the "akashi.players" service. ClientPerson itself is not
-// part of the plugin API; a plugin wraps each pointer in a TargetPlayer
-// (core/command_context.h) to read names or send messages. The directory
+// part of the plugin API; a plugin gets a TargetPlayer for everybody from
+// ServerPluginContext::players(). The directory
 // lives on the main thread and the people in it are gone on disconnect, so:
 // query on the main thread, use the result right away, never store it.
 class AKASHI_CORE_EXPORT PlayerDirectory : public Service

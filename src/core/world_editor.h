@@ -8,6 +8,7 @@
 
 namespace akashi {
 
+class AreaRules;
 class ArupBroadcaster;
 class Broadcaster;
 class CharacterList;
@@ -26,7 +27,7 @@ class WorldEditor
 {
   public:
     WorldEditor(World &f_world, const PlayerDirectory &f_players, const CharacterList &f_characters, const Broadcaster &f_broadcaster,
-                ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup);
+                const AreaRules &f_rules, ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup);
 
     // The ID of the new one, or -1 when the name or the floor is no good.
     int createArea(const QString &f_name, int f_floor_id);
@@ -73,6 +74,7 @@ class WorldEditor
     const PlayerDirectory &m_players;
     const CharacterList &m_characters;
     const Broadcaster &m_broadcaster;
+    const AreaRules &m_rules;
     ArupBroadcaster &m_area_updates;
     ConfigStore &m_config;
     PermissionRegistry &m_permissions;

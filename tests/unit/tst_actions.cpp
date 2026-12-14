@@ -3,6 +3,7 @@
 #include "akashi/log_event.h"
 #include "core/actions.h"
 #include "core/actions/music_actions.h"
+#include "core/area_rules.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
@@ -49,7 +50,8 @@ struct Rig
     akashi::PlayerDirectory players;
     akashi::CharacterList characters;
     akashi::Log log;
-    akashi::Actions actions{world, players, rules, log, &services};
+    akashi::AreaRules area_rules{world, rules, &services};
+    akashi::Actions actions{world, players, area_rules, log};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
     Actor server = Actor::server("Server");

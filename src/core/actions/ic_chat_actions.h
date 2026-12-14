@@ -13,6 +13,7 @@ namespace akashi {
 
 class Floodguard;
 class PlayerDirectory;
+class TextFilterRegistry;
 
 // What somebody says in character. The names of the values are those of the
 // event ic_message_sent and of the packet.
@@ -48,7 +49,7 @@ struct AKASHI_CORE_EXPORT IcLine : public ao2::IcToServer
 class AKASHI_CORE_EXPORT IcChatActions
 {
   public:
-    IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings, Floodguard &f_floodguard);
+    IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings, Floodguard &f_floodguard);
 
     Outcome say(const Actor &f_actor, int f_area_id, IcLine f_line);
 
@@ -91,6 +92,7 @@ class AKASHI_CORE_EXPORT IcChatActions
 
     Actions &m_actions;
     const PlayerDirectory &m_players;
+    const TextFilterRegistry &m_filters;
     const ServerSettings &m_settings;
     Floodguard &m_floodguard;
 };

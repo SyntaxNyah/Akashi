@@ -7,6 +7,7 @@
 #include "core/client_person.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
+#include "core/text_filter_registry.h"
 #include "protocol/ao2/chat.h"
 #include "world/area.h"
 #include "world/world.h"
@@ -48,15 +49,11 @@ static const ActionKind &kindOf(Channel f_channel)
     }
 }
 
-Packet serverMessage(const ServerSettings &f_settings, const QString &f_text)
-{
-    return ao2::ChatToClient{.name = f_settings.nickname(), .message = f_text, .from_server = true}.write();
-}
-
-OocChatActions::OocChatActions(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
+OocChatActions::OocChatActions(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_world(f_world),
     m_players(f_players),
+    m_filters(f_filters),
     m_settings(f_settings)
 {
     m_actions.add<OocMessage>(sayInAreaKind(), std::bind_front(&OocChatActions::say, this));
@@ -147,7 +144,7 @@ Outcome OocChatActions::say(const Actor &f_actor, int f_area_id, OocMessage f_me
         // The other channels are commands, and their text went through the
         // filters when it was typed.
         if (f_message.channel == Channel::Area) {
-            f_message.message = f_identity.applyTextFilters(f_message.message, TextChannel::Ooc).value_or(QString());
+            f_message.message = m_filters.apply(f_identity, f_message.message, TextChannel::Ooc).value_or(QString());
         }
         return f_message.message.isEmpty() ? Refusal(QString()) : std::nullopt; // what a filter took is not talked about
     };

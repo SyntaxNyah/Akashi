@@ -120,6 +120,8 @@ set(AKASHI_SOURCES
   src/core/server_publisher.h
   src/core/rule_actions.cpp
   src/core/rule_actions.h
+  src/core/area_rules.cpp
+  src/core/include/core/area_rules.h
   src/core/arup_broadcaster.cpp
   src/core/arup_broadcaster.h
   src/core/command_list_sender.cpp
@@ -168,6 +170,8 @@ set(AKASHI_SOURCES
   src/core/outbox.cpp
   src/core/outbox.h
   src/core/server.cpp
+  src/core/server_message.cpp
+  src/core/server_message.h
   src/core/server.h
   src/core/core_text_filters.cpp
   src/core/core_text_filters.h

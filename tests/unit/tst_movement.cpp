@@ -3,6 +3,7 @@
 #include "akashi/permissions.h"
 #include "core/actions/character_actions.h"
 #include "core/actions/movement_actions.h"
+#include "core/area_rules.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -51,8 +52,9 @@ struct Rig
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::Log log;
-    akashi::Actions actions{world, players, rules, log, &services};
-    akashi::MovementActions movement{actions, players, world, characters, broadcaster, settings};
+    akashi::AreaRules area_rules{world, rules, &services};
+    akashi::Actions actions{world, players, area_rules, log};
+    akashi::MovementActions movement{actions, players, world, characters, area_rules, broadcaster, settings};
     akashi::CharacterActions character{actions, players, characters, broadcaster};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
@@ -67,7 +69,7 @@ struct Rig
         players.setCapacity(5);
         permissions.registerPermission({.id = akashi::permission::area_enter});
         permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &) { return is_open; }, "test", {akashi::permission::area_enter});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .character_actions = &character, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .character_actions = &character, .rules = &rules, .area_rules = &area_rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const int l_character : {0, 1, 0}) {
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();

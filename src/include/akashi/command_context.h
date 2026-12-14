@@ -12,6 +12,7 @@
 #include <optional>
 
 namespace akashi {
+class Actions;
 class ClientIdentity;
 class Area;
 class ServiceRegistry;
@@ -26,7 +27,7 @@ namespace akashi {
 class AKASHI_CORE_EXPORT TargetPlayer
 {
   public:
-    explicit TargetPlayer(ClientIdentity *f_identity);
+    TargetPlayer(ClientIdentity *f_identity, const Actions *f_actions);
 
     int identityId() const;
     QString name() const;
@@ -57,6 +58,7 @@ class AKASHI_CORE_EXPORT TargetPlayer
 
   private:
     ClientIdentity *m_identity;
+    const Actions *m_actions;
 };
 
 // Somebody in the chat using a command.

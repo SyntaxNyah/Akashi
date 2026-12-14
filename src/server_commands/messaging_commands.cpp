@@ -45,7 +45,7 @@ static void say(CommandContext &f_context, ooc::Channel f_channel)
 
 void cmdPos(CommandContext &f_context)
 {
-    f_context.identity().changePosition(f_context.argument(0));
+    f_context.parts().character_actions->changePosition(f_context.identity(), f_context.argument(0));
 }
 
 void cmdForcePos(CommandContext &f_context)
@@ -68,7 +68,7 @@ void cmdForcePos(CommandContext &f_context)
     }
     for (ClientIdentity *l_target : l_targets) {
         l_target->sendServerMessage("Position forcibly changed by CM.");
-        l_target->changePosition(f_context.argument(0));
+        f_context.parts().character_actions->changePosition(*l_target, f_context.argument(0));
         l_forced_clients++;
     }
     // The summary echoes what was actually stored, not the raw argument.

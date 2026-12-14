@@ -34,6 +34,7 @@
 #include "core/actions/ooc_chat_actions.h"
 #include "core/actions/testimony_actions.h"
 #include "core/actions/timer_actions.h"
+#include "core/area_rules.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -353,7 +354,8 @@ void Server::buildCore()
     m_services->registerService(std::shared_ptr<LogService>(m_log_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<TextFilterRegistry>(m_text_filters, [](auto *) {}));
     m_services->registerService(std::shared_ptr<RuleRegistry>(m_rules, [](auto *) {}));
-    m_actions = new Actions(*m_world, m_players, *m_rules, *m_log_service, m_services);
+    m_area_rules = std::make_unique<AreaRules>(*m_world, *m_rules, m_services);
+    m_actions = new Actions(*m_world, m_players, *m_area_rules, *m_log_service);
     m_services->registerService(std::shared_ptr<Actions>(m_actions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<AuthenticatorRegistry>(m_logins, [](auto *) {}));
 
@@ -371,7 +373,7 @@ void Server::buildCore()
 
     m_login_setup = std::make_unique<LoginSetup>(*m_settings, *m_config_store, *m_logins, m_database->accounts);
     m_permission_setup = std::make_unique<PermissionSetup>(*m_permissions, *m_roles, *m_world, *m_config_store);
-    m_world_editor = std::make_unique<WorldEditor>(*m_world, m_players, m_characters, *m_broadcaster, *m_area_updates, *m_config_store, *m_permissions, *m_permission_setup);
+    m_world_editor = std::make_unique<WorldEditor>(*m_world, m_players, m_characters, *m_broadcaster, *m_area_rules, *m_area_updates, *m_config_store, *m_permissions, *m_permission_setup);
     m_database_tasks = std::make_unique<DatabaseTasks>(*m_database_service, *m_database, *m_scheduler, *m_settings, m_players);
 
     m_parts = {.world = m_world,
@@ -381,6 +383,7 @@ void Server::buildCore()
                .config = m_config_store,
                .settings = m_settings,
                .texts = &m_texts,
+               .actions = m_actions,
                .area_actions = m_area_actions.get(),
                .background_actions = m_background_actions.get(),
                .notecard_actions = m_notecard_actions.get(),
@@ -394,6 +397,7 @@ void Server::buildCore()
                .movement_actions = m_movement_actions.get(),
                .character_actions = m_character_actions.get(),
                .rules = m_rules,
+               .area_rules = m_area_rules.get(),
                .text_filters = m_text_filters,
                .permissions = m_permissions,
                .roles = m_roles,
@@ -418,8 +422,8 @@ void Server::createActions()
     // Those that others use come first.
     m_music_actions = std::make_unique<MusicActions>(*m_actions, *m_world);
     m_background_actions = std::make_unique<BackgroundActions>(*m_actions, *m_music_actions, *m_config_store, *m_settings);
-    m_ic_chat_actions = std::make_unique<IcChatActions>(*m_actions, m_players, *m_settings, m_message_floodguard);
-    m_ooc_chat_actions = std::make_unique<OocChatActions>(*m_actions, *m_world, m_players, *m_settings);
+    m_ic_chat_actions = std::make_unique<IcChatActions>(*m_actions, m_players, *m_text_filters, *m_settings, m_message_floodguard);
+    m_ooc_chat_actions = std::make_unique<OocChatActions>(*m_actions, *m_world, m_players, *m_text_filters, *m_settings);
     m_evidence_actions = std::make_unique<EvidenceActions>(*m_actions, m_players);
     m_area_actions = std::make_unique<AreaActions>(*m_actions, m_players, *m_settings);
     m_notecard_actions = std::make_unique<NotecardActions>(*m_actions, *m_settings);
@@ -427,7 +431,7 @@ void Server::createActions()
     m_timer_actions = std::make_unique<TimerActions>(*m_actions, *m_world);
     m_judge_actions = std::make_unique<JudgeActions>(*m_actions, m_players);
     m_broadcaster = std::make_unique<Broadcaster>(*m_world, m_players, m_characters);
-    m_movement_actions = std::make_unique<MovementActions>(*m_actions, m_players, *m_world, m_characters, *m_broadcaster, *m_settings);
+    m_movement_actions = std::make_unique<MovementActions>(*m_actions, m_players, *m_world, m_characters, *m_area_rules, *m_broadcaster, *m_settings);
     m_character_actions = std::make_unique<CharacterActions>(*m_actions, m_players, m_characters, *m_broadcaster);
 }
 

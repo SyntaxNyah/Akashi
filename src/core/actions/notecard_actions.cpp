@@ -1,6 +1,6 @@
 #include "core/actions/notecard_actions.h"
 
-#include "core/actions/ooc_chat_actions.h"
+#include "core/server_message.h"
 #include "world/area.h"
 
 namespace akashi {

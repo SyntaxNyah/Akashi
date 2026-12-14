@@ -5,24 +5,24 @@
 // server.
 
 #include "akashi/action.h"
-#include "akashi/text_filter.h"
 #include "akashi_core_export.h"
 #include "protocol/packet.h"
 
 #include <QObject>
 #include <QPointer>
 #include <QString>
-#include <QStringList>
-#include <QVariantMap>
 
-#include <optional>
+class ServerSettings;
 
 namespace akashi {
 
 class Area;
+class AuthenticatorRegistry;
+class CharacterList;
 class ClientPerson;
+class PermissionRegistry;
+class World;
 struct Resolution;
-struct ServerParts;
 
 // Somebody in the game: one entry in the player list, with a character, an
 // area and everything that belongs to playing it. A connection has at least
@@ -36,13 +36,20 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     Q_OBJECT
 
   public:
-    ClientIdentity(int f_id, ClientPerson &f_person, const ServerParts &f_parts);
+    // What it has to look up. A test fills in only what it needs.
+    struct Parts
+    {
+        World *world = nullptr;
+        const CharacterList *characters = nullptr;
+        const PermissionRegistry *permissions = nullptr;
+        const AuthenticatorRegistry *authenticators = nullptr;
+        const ServerSettings *settings = nullptr;
+    };
+    ClientIdentity(int f_id, ClientPerson &f_person, const Parts &f_parts);
 
     // The number that players see and type. Areas, CMs and invitations use it.
     int id() const { return m_id; }
     ClientPerson &person() const { return m_person; }
-    // The parts of the server that it works with.
-    const ServerParts &parts() const { return m_parts; }
     // Who this is, for an action.
     Actor actor() const;
 
@@ -119,21 +126,6 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     bool isSplashReady() const;
     void startSplashCooldown();
 
-    // What their punishments make of a text, or nothing when a filter took it.
-    std::optional<QString> applyTextFilters(const QString &f_text, TextChannel f_channel) const;
-
-    // --- Area rules ---
-
-    // Why the rules of the area are against it, if they are.
-    Refusal checkBeforeRule(const QString &f_event, const QVariantMap &f_values = {}) const;
-    void runAfterRule(const QString &f_event, const QVariantMap &f_values = {}) const;
-
-    void changePosition(const QString &f_position);
-    void updateEvidenceList();
-    // The names of the areas on its floor, and how they are doing.
-    QStringList floorAreaNames() const;
-    void sendFullArup() const;
-
   Q_SIGNALS:
     void nameChanged(const QString &f_name);
     void characterChanged(const QString &f_character);
@@ -141,13 +133,11 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     void areaIdChanged(int f_area_id);
 
   private:
-    // Other positions show other evidence.
-    void setPosition(const QString &f_position);
     void showAfk(bool f_is_afk);
 
     int m_id;
     ClientPerson &m_person;
-    const ServerParts &m_parts; // those of the session
+    Parts m_parts;
     QString m_ooc_name;
     QString m_character; // the folder in the character list
     QString m_showname;

@@ -42,6 +42,10 @@ class AKASHI_CORE_EXPORT CharacterActions
     // the player may not have it.
     Outcome change(const Actor &f_actor, int f_area_id, CharacterChange f_change);
 
+    // Where they stand in the courtroom. This is no action, because nobody can
+    // refuse it.
+    void changePosition(ClientIdentity &f_identity, const QString &f_position) const;
+
   private:
     Actions &m_actions;
     const PlayerDirectory &m_players;

@@ -1,15 +1,14 @@
 #include "akashi/command_context.h"
 
 #include "akashi/permissions.h"
-#include "core/actions/character_actions.h"
-#include "core/actions/movement_actions.h"
-#include "core/actions/ooc_chat_actions.h"
+#include "core/actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
+#include "core/server_message.h"
 #include "core/server_parts.h"
 #include "shared/random.h"
 #include "world/area.h"
@@ -20,8 +19,9 @@ namespace akashi {
 
 // -- TargetPlayer --
 
-TargetPlayer::TargetPlayer(ClientIdentity *f_identity) :
-    m_identity(f_identity)
+TargetPlayer::TargetPlayer(ClientIdentity *f_identity, const Actions *f_actions) :
+    m_identity(f_identity),
+    m_actions(f_actions)
 {}
 
 int TargetPlayer::identityId() const { return m_identity->id(); }
@@ -49,13 +49,13 @@ void TargetPlayer::setSanction(const QString &f_sanction_id, bool f_active)
 
 Refusal TargetPlayer::changeArea(int f_area_id)
 {
-    const Outcome l_outcome = m_identity->parts().movement_actions->changeArea(m_identity->actor(), {f_area_id});
+    const Outcome l_outcome = m_actions->perform(m_identity->actor(), f_area_id, QStringLiteral("change_area"), {{QStringLiteral("area"), f_area_id}});
     return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
 }
 
 void TargetPlayer::forceCharacterSelect()
 {
-    m_identity->parts().character_actions->change(m_identity->actor(), areaId(), {-1, true});
+    m_actions->perform(m_identity->actor(), areaId(), QStringLiteral("change_character"), {{QStringLiteral("character_id"), -1}, {QStringLiteral("shows_selection"), true}});
 }
 
 void TargetPlayer::sendPacket(const QString &f_header, const QStringList &f_fields)
@@ -176,11 +176,11 @@ std::optional<Person> CommandContext::findPerson(const QString &f_text, QString 
 std::optional<TargetPlayer> CommandContext::onlineClient(const Person &f_person)
 {
     if (ClientIdentity *l_identity = f_person.client_id >= 0 ? parts().players->identityById(f_person.client_id) : nullptr) {
-        return TargetPlayer(l_identity);
+        return TargetPlayer(l_identity, parts().actions);
     }
     const QList<ClientPerson *> l_clients = parts().players->clientsOfPerson(f_person.ipid, f_person.hwid);
     if (l_clients.size() == 1) {
-        return TargetPlayer(l_clients.first()->active_identity);
+        return TargetPlayer(l_clients.first()->active_identity, parts().actions);
     }
     if (l_clients.isEmpty()) {
         reply(f_person.name + " is not here.");

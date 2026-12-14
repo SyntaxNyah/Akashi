@@ -11,6 +11,7 @@ class ServerSettings;
 namespace akashi {
 
 class PlayerDirectory;
+class TextFilterRegistry;
 class World;
 
 namespace ooc {
@@ -46,14 +47,11 @@ struct AKASHI_CORE_EXPORT OocMessage
     int to = -1;       // the player a private message is for
 };
 
-// What the server itself says out of character.
-Packet serverMessage(const ServerSettings &f_settings, const QString &f_text);
-
 // Everything that people say out of character.
 class AKASHI_CORE_EXPORT OocChatActions
 {
   public:
-    OocChatActions(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const ServerSettings &f_settings);
+    OocChatActions(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings);
 
     // Whether somebody may use a channel like global chat is up to the caller.
     // A mute and the areas a CM owns are checked here.
@@ -67,6 +65,7 @@ class AKASHI_CORE_EXPORT OocChatActions
     Actions &m_actions;
     const World &m_world;
     const PlayerDirectory &m_players;
+    const TextFilterRegistry &m_filters;
     const ServerSettings &m_settings;
 };
 

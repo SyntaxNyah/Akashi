@@ -3,12 +3,11 @@
 #include "akashi/area_rule.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
+#include "core/area_rules.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
 #include "log/log.h"
 #include "world/area.h"
-#include "world/floor.h"
-#include "world/rule_registry.h"
 #include "world/world.h"
 
 #include <QSet>
@@ -78,12 +77,11 @@ bool ActionValues::write(const QVariantMap &f_values) const
 
 Refusal noPermissionNeeded(const ClientIdentity &) { return std::nullopt; }
 
-Actions::Actions(World &f_world, const PlayerDirectory &f_players, RuleRegistry &f_rules, Log &f_log, ServiceRegistry *f_services) :
+Actions::Actions(World &f_world, const PlayerDirectory &f_players, const AreaRules &f_rules, Log &f_log) :
     m_world(f_world),
     m_players(f_players),
     m_rules(f_rules),
-    m_log(f_log),
-    m_services(f_services)
+    m_log(f_log)
 {}
 
 QString Actions::serviceId() const { return QStringLiteral("akashi.actions"); }
@@ -320,28 +318,23 @@ Refusal Actions::letPluginsCheck(const Run &f_run) const
 // What the old rules and observers get to see.
 // Before something is said, char_name is the character that it names. Afterwards
 // it is always the one the player has.
-static RuleContext ruleContext(const ActionKind &f_kind, const ActionInfo &f_info, const Area &f_area, ServiceRegistry *f_services, bool f_has_happened)
+static void addAction(RuleContext &f_context, const ActionKind &f_kind, const ActionInfo &f_info, bool f_has_happened)
 {
-    RuleContext l_context;
-    l_context.client_session_id = f_info.actor.client_session_id;
-    l_context.client_identity_id = f_info.actor.client_identity_id;
-    l_context.area_id = f_info.area_id;
-    l_context.floor_id = f_area.floorId();
-    l_context.services = f_services;
-    l_context.payload = f_kind.rule_values;
-    l_context.payload.insert(f_info.values);
+    f_context.client_session_id = f_info.actor.client_session_id;
+    f_context.client_identity_id = f_info.actor.client_identity_id;
+    f_context.payload = f_kind.rule_values;
+    f_context.payload.insert(f_info.values);
     if (f_info.actor.isPlayer()) {
-        l_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_session_id);
-        l_context.payload.insert(QStringLiteral("client_identity_id"), f_info.actor.client_identity_id);
-        if (f_has_happened || !l_context.payload.contains(QStringLiteral("char_name"))) {
-            l_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
+        f_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_session_id);
+        f_context.payload.insert(QStringLiteral("client_identity_id"), f_info.actor.client_identity_id);
+        if (f_has_happened || !f_context.payload.contains(QStringLiteral("char_name"))) {
+            f_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
         }
-        l_context.payload.insert(QStringLiteral("ooc_name"), f_info.actor.ooc_name);
+        f_context.payload.insert(QStringLiteral("ooc_name"), f_info.actor.ooc_name);
         if (f_kind.tells_ipid) {
-            l_context.payload.insert(QStringLiteral("ipid"), f_info.actor.ipid);
+            f_context.payload.insert(QStringLiteral("ipid"), f_info.actor.ipid);
         }
     }
-    return l_context;
 }
 
 Refusal Actions::askRules(const Run &f_run) const
@@ -349,11 +342,9 @@ Refusal Actions::askRules(const Run &f_run) const
     if (!f_run.identity || f_run.kind.rule.isEmpty()) {
         return std::nullopt;
     }
-    const Area &l_area = *f_run.area;
-    const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const RuleVerdict l_verdict = RuleRegistry::checkBefore(f_run.kind.rule, ruleContext(f_run.kind, f_run.info, l_area, m_services, false), l_area.beforeRules(),
-                                                            l_floor ? l_floor->before_rules : QVector<BeforeRuleEntry>());
-    return l_verdict.allowed ? std::nullopt : Refusal(l_verdict.reason);
+    RuleContext l_context = m_rules.context(*f_run.area);
+    addAction(l_context, f_run.kind, f_run.info, false);
+    return m_rules.check(*f_run.area, f_run.kind.rule, l_context);
 }
 
 Refusal Actions::letRulesChange(Run &f_run, const ActionValues &f_values) const
@@ -361,10 +352,9 @@ Refusal Actions::letRulesChange(Run &f_run, const ActionValues &f_values) const
     if (!f_run.identity || f_run.kind.rule.isEmpty()) {
         return std::nullopt;
     }
-    const Area &l_area = *f_run.area;
-    const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const QVariantMap l_changed = RuleRegistry::runTransforms(f_run.kind.rule, ruleContext(f_run.kind, f_run.info, l_area, m_services, false),
-                                                              l_area.transformRules(), l_floor ? l_floor->transform_rules : QVector<TransformRuleEntry>());
+    RuleContext l_context = m_rules.context(*f_run.area);
+    addAction(l_context, f_run.kind, f_run.info, false);
+    const QVariantMap l_changed = m_rules.change(*f_run.area, f_run.kind.rule, l_context);
     QVariantMap l_values = f_run.info.values;
     for (auto it = l_values.begin(); it != l_values.end(); ++it) {
         it.value() = l_changed.value(it.key());
@@ -465,11 +455,9 @@ void Actions::tellRules(const Run &f_run) const
     if (f_run.kind.rule.isEmpty() || f_run.kind.only_asks) {
         return;
     }
-    const Area &l_area = *f_run.area;
-    const Floor *l_floor = m_world.floorById(l_area.floorId());
-    const RuleContext l_context = ruleContext(f_run.kind, f_run.info, l_area, m_services, true);
-    RuleRegistry::runAfter(f_run.kind.rule, l_context, l_area.afterRules(), l_floor ? l_floor->after_rules : QVector<AfterRuleEntry>());
-    m_rules.notifyObservers(f_run.kind.rule, l_context);
+    RuleContext l_context = m_rules.context(*f_run.area);
+    addAction(l_context, f_run.kind, f_run.info, true);
+    m_rules.tell(*f_run.area, f_run.kind.rule, l_context);
 }
 
 } // namespace akashi

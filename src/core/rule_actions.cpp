@@ -2,11 +2,13 @@
 
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
-#include "core/actions/ooc_chat_actions.h"
+#include "core/actions/evidence_actions.h"
+#include "core/arup_broadcaster.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
+#include "core/server_message.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "core/text_filter_registry.h"
@@ -331,7 +333,7 @@ AfterRuleFunction sendEvidenceList(const ServerParts &f_parts, ServiceRegistry &
         const QList<akashi::ClientIdentity *> l_identities = f_parts.players->identities();
         for (akashi::ClientIdentity *l_other : l_identities) {
             if (l_other->areaId() == l_identity->areaId())
-                l_other->updateEvidenceList();
+                l_other->sendPacket(evidenceList(*l_other->area(), *l_other));
         }
     };
 }
@@ -401,8 +403,8 @@ AfterRuleFunction sendFloorAreas(const ServerParts &f_parts, ServiceRegistry &, 
         akashi::ClientIdentity *l_identity = identityFor(f_parts, f_ctx);
         if (!l_identity)
             return;
-        l_identity->sendPacket(ao2::AreaListToClient{.names = l_identity->floorAreaNames()}.write());
-        l_identity->sendFullArup();
+        l_identity->sendPacket(ao2::AreaListToClient{.names = f_parts.world->areaNamesAround(l_identity->areaId())}.write());
+        f_parts.area_updates->sendFullArup(l_identity->id(), f_parts.world->floorIdForArea(l_identity->areaId()));
     };
 }
 

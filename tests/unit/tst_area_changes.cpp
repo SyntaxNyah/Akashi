@@ -9,6 +9,7 @@
 #include "core/actions/notecard_actions.h"
 #include "core/actions/testimony_actions.h"
 #include "core/actions/timer_actions.h"
+#include "core/area_rules.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -58,7 +59,8 @@ struct Rig
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::Log log;
-    akashi::Actions actions{world, players, rules, log, &services};
+    akashi::AreaRules area_rules{world, rules, &services};
+    akashi::Actions actions{world, players, area_rules, log};
     akashi::EvidenceActions evidence{actions, players};
     akashi::AreaActions controls{actions, players, settings};
     akashi::JudgeActions judge{actions, players};
@@ -66,7 +68,7 @@ struct Rig
     akashi::NotecardActions notecards{actions, settings};
     akashi::TestimonyActions testimony{actions, settings};
     akashi::TimerActions timers{actions, world};
-    akashi::MovementActions movement{actions, players, world, characters, broadcaster, settings};
+    akashi::MovementActions movement{actions, players, world, characters, area_rules, broadcaster, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 
@@ -83,7 +85,7 @@ struct Rig
             return f_query.permission == akashi::permission::area_cm ? area().owners().contains(f_query.client_identity_id) : !blocked.contains(f_query.client_identity_id);
         };
         permissions.registerGrantSource("test", "test", l_grants, "test", {akashi::permission::area_cm, akashi::permission::use_wtce, akashi::permission::change_music});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .rules = &rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ServerParts l_parts{.world = &world, .players = &players, .broadcaster = &broadcaster, .characters = &characters, .settings = &settings, .movement_actions = &movement, .rules = &rules, .area_rules = &area_rules, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();
@@ -242,7 +244,7 @@ void tst_AreaChanges::eventsSayWhoItWas()
     Rig l_rig;
     const akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
     l_rig.watch("test", {"client_session_id", "client_identity_id", "char_name", "ooc_name"});
-    l_second.runAfterRule("test");
+    l_rig.area_rules.tell(l_second, "test");
     QCOMPARE(l_rig.events, QStringList({"0", "3", "", "Second"}));
     // What the event itself says wins, like the character of an IC message.
     l_rig.events.clear();

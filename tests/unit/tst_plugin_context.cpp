@@ -2,6 +2,7 @@
 #include "akashi/server_plugin.h"
 #include "core/actions.h"
 #include "core/actions/music_actions.h"
+#include "core/area_rules.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/log_service.h"
@@ -275,7 +276,8 @@ void tst_PluginContext::actionsCanBeJoinedAndStarted()
     ContextRig l_rig({QStringLiteral("actions")});
     World l_world(l_rig.rules.get(), &l_rig.services, &l_areas_ini);
     l_world.createFloor(QStringLiteral("Floor"));
-    const auto l_actions = std::make_shared<Actions>(l_world, l_players, *l_rig.rules, *l_rig.log, &l_rig.services);
+    const AreaRules l_rules(l_world, *l_rig.rules, &l_rig.services);
+    const auto l_actions = std::make_shared<Actions>(l_world, l_players, l_rules, *l_rig.log);
     const MusicActions l_songs(*l_actions, l_world);
     l_rig.services.registerService(l_actions);
 

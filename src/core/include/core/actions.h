@@ -22,10 +22,9 @@
 
 namespace akashi {
 
+class AreaRules;
 class Log;
 class PlayerDirectory;
-class RuleRegistry;
-class ServiceRegistry;
 class World;
 
 // What is fixed about an action.
@@ -118,7 +117,7 @@ inline constexpr auto nobodyIsTold = [](const auto &, const ClientIdentity &) { 
 class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 {
   public:
-    Actions(World &f_world, const PlayerDirectory &f_players, RuleRegistry &f_rules, Log &f_log, ServiceRegistry *f_services);
+    Actions(World &f_world, const PlayerDirectory &f_players, const AreaRules &f_rules, Log &f_log);
 
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
@@ -262,9 +261,8 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 
     World &m_world;
     const PlayerDirectory &m_players;
-    RuleRegistry &m_rules;
+    const AreaRules &m_rules;
     Log &m_log;
-    ServiceRegistry *m_services;
 
     QHash<QString, std::function<Outcome(const Actor &, int, const QVariantMap &)>> m_known;
     Hooks<ActionChange> m_changes;

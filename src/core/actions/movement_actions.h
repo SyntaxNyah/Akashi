@@ -9,6 +9,7 @@ class ServerSettings;
 
 namespace akashi {
 
+class AreaRules;
 class Broadcaster;
 class CharacterList;
 class PlayerDirectory;
@@ -36,7 +37,7 @@ class AKASHI_CORE_EXPORT MovementActions
 {
   public:
     MovementActions(Actions &f_actions, const PlayerDirectory &f_players, const World &f_world, const CharacterList &f_characters,
-                    const Broadcaster &f_broadcaster, const ServerSettings &f_settings);
+                    const AreaRules &f_rules, const Broadcaster &f_broadcaster, const ServerSettings &f_settings);
 
     // Who moves is the actor, also when somebody else sends them away.
     Outcome changeArea(const Actor &f_actor, AreaMove f_move);
@@ -56,6 +57,7 @@ class AKASHI_CORE_EXPORT MovementActions
     const PlayerDirectory &m_players;
     const World &m_world;
     const CharacterList &m_characters;
+    const AreaRules &m_rules;
     const Broadcaster &m_broadcaster;
     const ServerSettings &m_settings;
 };

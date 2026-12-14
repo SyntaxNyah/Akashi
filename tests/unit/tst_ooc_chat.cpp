@@ -2,6 +2,7 @@
 #include "akashi/event.h"
 #include "akashi/permissions.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/area_rules.h"
 #include "core/authenticator_registry.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
@@ -47,8 +48,9 @@ struct Rig
     akashi::AuthenticatorRegistry authenticators;
     akashi::TextFilterRegistry filters;
     akashi::Log log;
-    akashi::Actions actions{world, players, rules, log, &services};
-    akashi::OocChatActions chat{actions, world, players, settings};
+    akashi::AreaRules area_rules{world, rules, &services};
+    akashi::Actions actions{world, players, area_rules, log};
+    akashi::OocChatActions chat{actions, world, players, filters, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 
@@ -64,7 +66,7 @@ struct Rig
         }
         // Who is muted says the test.
         permissions.registerGrantSource("test", "test", [this](const akashi::PermissionQuery &f_query) { return !muted.contains(f_query.client_identity_id); }, "test", {akashi::permission::ooc_chat});
-        const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
+        const akashi::ServerParts l_parts{.world = &world, .players = &players, .characters = &characters, .settings = &settings, .rules = &rules, .area_rules = &area_rules, .text_filters = &filters, .permissions = &permissions, .authenticators = &authenticators, .services = &services};
         for (const QString &l_name : {"Anna", "Bob", "Cleo"}) {
             connections.append(new akashi::FakeConnection(true));
             connections.last()->setPeerAddress(QHostAddress(QStringLiteral("10.0.0.%1").arg(connections.size())));

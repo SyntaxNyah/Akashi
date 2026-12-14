@@ -12,6 +12,7 @@
 #include "core/actions/movement_actions.h"
 #include "core/actions/music_actions.h"
 #include "core/actions/ooc_chat_actions.h"
+#include "core/area_rules.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -26,7 +27,9 @@
 #include "core/player_directory.h"
 #include "core/player_list.h"
 #include "core/server_database.h"
+#include "core/server_message.h"
 #include "core/server_settings.h"
+#include "core/text_filter_registry.h"
 #include "log/text_log_writer.h"
 #include "packets/packet_service.h"
 #include "protocol/ao2/chat.h"
@@ -98,16 +101,16 @@ void ClientSession::cancelReconnectWait()
 
 ClientIdentity *ClientSession::addIdentity(int f_id)
 {
-    m_person.identities.append(new ClientIdentity(f_id, m_person, m_parts));
+    m_person.identities.append(new ClientIdentity(f_id, m_person, {m_parts.world, m_parts.characters, m_parts.permissions, m_parts.authenticators, m_parts.settings}));
     return m_person.identities.last();
 }
 
 // What the client asks for is meant for the active identity.
 void ClientSession::changeArea(int f_area_id) { tellOutcome(m_parts.movement_actions->changeArea(identity().actor(), {f_area_id})); }
-QStringList ClientSession::floorAreaNames() const { return identity().floorAreaNames(); }
-std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, const QVariantMap &f_payload) { return identity().checkBeforeRule(f_event, f_payload); }
-void ClientSession::runAfterRule(const QString &f_event, const QVariantMap &f_payload) { identity().runAfterRule(f_event, f_payload); }
-std::optional<QString> ClientSession::applyTextFilters(const QString &f_text, TextChannel f_channel) const { return identity().applyTextFilters(f_text, f_channel); }
+QStringList ClientSession::floorAreaNames() const { return m_parts.world->areaNamesAround(areaId()); }
+std::optional<QString> ClientSession::checkBeforeRule(const QString &f_event, const QVariantMap &f_payload) { return m_parts.area_rules->check(identity(), f_event, f_payload); }
+void ClientSession::runAfterRule(const QString &f_event, const QVariantMap &f_payload) { m_parts.area_rules->tell(identity(), f_event, f_payload); }
+std::optional<QString> ClientSession::applyTextFilters(const QString &f_text, TextChannel f_channel) const { return m_parts.text_filters->apply(identity(), f_text, f_channel); }
 bool ClientSession::canPerform(const QString &f_permission) const { return identity().canPerform(f_permission); }
 int ClientSession::characterId() const { return identity().char_id; }
 
@@ -496,7 +499,7 @@ void ClientSession::tellEvidenceOutcome(const Outcome &f_outcome)
     tellOutcome(f_outcome);
     // The client may have an old list, or show the change already.
     if (!f_outcome.is_done) {
-        identity().updateEvidenceList();
+        sendPacket(evidenceList(*identity().area(), identity()));
     }
 }
 

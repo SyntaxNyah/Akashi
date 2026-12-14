@@ -1,6 +1,7 @@
 // AI-generated: written by Claude.
 #include "akashi/permissions.h"
 #include "core/actions/movement_actions.h"
+#include "core/area_rules.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -174,10 +175,11 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     akashi::PermissionRegistry l_permissions;
     akashi::AuthenticatorRegistry l_authenticators;
     akashi::Log l_log;
-    akashi::Actions l_actions(l_world, l_players, l_rules, l_log, &l_services);
-    akashi::MovementActions l_movement(l_actions, l_players, l_world, l_characters, l_broadcaster, l_settings);
+    akashi::AreaRules l_area_rules(l_world, l_rules, &l_services);
+    akashi::Actions l_actions(l_world, l_players, l_area_rules, l_log);
+    akashi::MovementActions l_movement(l_actions, l_players, l_world, l_characters, l_area_rules, l_broadcaster, l_settings);
 
-    const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .movement_actions = &l_movement, .rules = &l_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
+    const akashi::ServerParts l_parts{.world = &l_world, .players = &l_players, .broadcaster = &l_broadcaster, .characters = &l_characters, .settings = &l_settings, .movement_actions = &l_movement, .rules = &l_rules, .area_rules = &l_area_rules, .permissions = &l_permissions, .authenticators = &l_authenticators, .services = &l_services};
     auto *l_connection = new FakeConnection(true);
     akashi::ClientSession l_session(l_parts, l_connection, l_players.takeId());
     l_players.addClient(&l_session.person());

@@ -46,6 +46,8 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     Area *areaById(int f_area_id) const;
     QString areaName(int f_area_id) const;
     QStringList areaNames() const { return m_area_names; }
+    // Only those on the floor of this area.
+    QStringList areaNamesAround(int f_area_id) const;
 
     QVector<Floor> &floors() { return m_floors; }
     int floorCount() const { return m_floors.size(); }

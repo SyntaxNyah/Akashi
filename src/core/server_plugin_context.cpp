@@ -403,10 +403,11 @@ QList<TargetPlayer> ServerPluginContext::players() const
     if (!allows(QStringLiteral("players"), QStringLiteral("look at the players"))) {
         return l_players;
     }
+    const auto l_actions = server<Actions>("akashi.actions");
     if (const auto l_directory = server<PlayerDirectory>("akashi.players")) {
         const QList<ClientIdentity *> l_identities = l_directory->identities();
         for (ClientIdentity *l_identity : l_identities) {
-            l_players.append(TargetPlayer(l_identity));
+            l_players.append(TargetPlayer(l_identity, l_actions.get()));
         }
     }
     return l_players;
@@ -419,7 +420,7 @@ std::optional<TargetPlayer> ServerPluginContext::player(int f_identity_id) const
     }
     const auto l_directory = server<PlayerDirectory>("akashi.players");
     ClientIdentity *l_identity = l_directory ? l_directory->identityById(f_identity_id) : nullptr;
-    return l_identity ? std::optional<TargetPlayer>(TargetPlayer(l_identity)) : std::nullopt;
+    return l_identity ? std::optional<TargetPlayer>(TargetPlayer(l_identity, server<Actions>("akashi.actions").get())) : std::nullopt;
 }
 
 int ServerPluginContext::areaCount() const

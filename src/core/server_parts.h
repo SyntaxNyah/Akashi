@@ -8,7 +8,9 @@ class ServerSettings;
 namespace akashi {
 
 class AclRolesHandler;
+class Actions;
 class AreaActions;
+class AreaRules;
 class BackgroundActions;
 class EvidenceActions;
 class NotecardActions;
@@ -55,6 +57,7 @@ struct ServerParts
     ServerSettings *settings = nullptr;
     const TextData *texts = nullptr;
 
+    Actions *actions = nullptr;
     AreaActions *area_actions = nullptr;
     BackgroundActions *background_actions = nullptr;
     NotecardActions *notecard_actions = nullptr;
@@ -68,6 +71,7 @@ struct ServerParts
     MovementActions *movement_actions = nullptr;
     CharacterActions *character_actions = nullptr;
     RuleRegistry *rules = nullptr;
+    AreaRules *area_rules = nullptr;
     TextFilterRegistry *text_filters = nullptr;
     PermissionRegistry *permissions = nullptr;
     AclRolesHandler *roles = nullptr;

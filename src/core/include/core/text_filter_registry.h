@@ -17,6 +17,8 @@ class QThread;
 
 namespace akashi {
 
+class ClientIdentity;
+
 class AKASHI_CORE_EXPORT TextFilterRegistry : public Service, public OwnedRegistry
 {
   public:
@@ -43,6 +45,10 @@ class AKASHI_CORE_EXPORT TextFilterRegistry : public Service, public OwnedRegist
     std::optional<QString> apply(const QString &f_text, const QSet<QString> &f_active_ids,
                                  TextChannel f_channel = TextChannel::Ic,
                                  const TextFilterContext &f_context = {}) const;
+
+    // What the punishments of somebody make of their text, or nothing when a
+    // filter took it.
+    std::optional<QString> apply(const ClientIdentity &f_identity, const QString &f_text, TextChannel f_channel) const;
 
     // Runs one named filter alone, ignoring channels and active sets; the
     // apply_filter rule action reaches single filters through this. An

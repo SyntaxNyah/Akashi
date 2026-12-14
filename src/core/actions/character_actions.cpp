@@ -7,6 +7,8 @@
 #include "core/client_identity.h"
 #include "core/client_person.h"
 #include "core/player_directory.h"
+#include "packets/text_utils.h"
+#include "protocol/ao2/chat.h"
 #include "protocol/ao2/handshake.h"
 #include "protocol/ao2/players.h"
 #include "world/area.h"
@@ -105,6 +107,19 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
         return l_list;
     };
     return m_actions.run(l_kind, f_actor, f_area_id, f_change, l_permission, l_change, l_packets);
+}
+
+void CharacterActions::changePosition(ClientIdentity &f_identity, const QString &f_position) const
+{
+    const QString l_position = sanitizePosition(f_position);
+    if (f_identity.pos != l_position) {
+        f_identity.pos = l_position;
+        // Other positions show other evidence.
+        f_identity.sendPacket(evidenceList(*f_identity.area(), f_identity));
+    }
+    // It can be another one than was asked for.
+    f_identity.sendServerMessage("Position changed to " + l_position + ".");
+    f_identity.sendPacket(ao2::PositionToClient{.position = l_position}.write());
 }
 
 } // namespace akashi

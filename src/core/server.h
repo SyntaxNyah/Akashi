@@ -41,6 +41,7 @@ class Actions;
 class Area;
 class Connection;
 class ConsoleMenu;
+class AreaRules;
 class ClientSession;
 class CoreTextFilters;
 class DatabaseService;
@@ -176,6 +177,7 @@ class AKASHI_CORE_EXPORT Server : public QObject
     CommandService *m_commands = nullptr;
     CommandListSender *m_command_lists = nullptr;
     ArupBroadcaster *m_area_updates = nullptr;
+    std::unique_ptr<AreaRules> m_area_rules;
     Actions *m_actions = nullptr;
 
     CharacterList m_characters;

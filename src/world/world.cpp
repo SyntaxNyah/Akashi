@@ -92,6 +92,19 @@ Floor *World::floorByName(const QString &f_name)
     return nullptr;
 }
 
+QStringList World::areaNamesAround(int f_area_id) const
+{
+    const Floor *l_floor = floorById(floorIdForArea(f_area_id));
+    if (!l_floor) {
+        return areaNames();
+    }
+    QStringList l_names;
+    for (const int l_area_id : l_floor->area_ids) {
+        l_names.append(areaName(l_area_id));
+    }
+    return l_names;
+}
+
 int World::floorIdForArea(int f_area_id) const
 {
     if (f_area_id >= 0 && f_area_id < m_areas.size()) {

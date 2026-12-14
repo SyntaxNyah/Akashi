@@ -1,6 +1,8 @@
 #include "core/text_filter_registry.h"
 
 #include "akashi/logging_categories.h"
+#include "core/client_identity.h"
+#include "core/client_person.h"
 #include "shared/thread_assert.h"
 
 #include <QDebug>
@@ -82,6 +84,17 @@ std::optional<QString> TextFilterRegistry::apply(const QString &f_text,
         l_text = *l_result;
     }
     return l_text;
+}
+
+std::optional<QString> TextFilterRegistry::apply(const ClientIdentity &f_identity, const QString &f_text, TextChannel f_channel) const
+{
+    const ClientPerson &l_person = f_identity.person();
+    TextFilterContext l_context;
+    l_context.client_session_id = l_person.sessionId();
+    l_context.client_identity_id = f_identity.id();
+    l_context.ipid = l_person.ipid;
+    l_context.channel = f_channel;
+    return apply(f_text, l_person.sanctions(), f_channel, l_context);
 }
 
 std::optional<QString> TextFilterRegistry::applyFilter(const QString &f_id, const QString &f_text) const

@@ -241,7 +241,7 @@ void tst_PlayerDirectory::resolvesAsAServiceFromTheRegistry()
 
     // What plugins do with a client that they get from here.
     l_client->identity().setOocName(QStringLiteral("Phoenix"));
-    akashi::TargetPlayer l_player(l_resolved->identities().constFirst());
+    akashi::TargetPlayer l_player(l_resolved->identities().constFirst(), nullptr);
     QCOMPARE(l_player.name(), QStringLiteral("Phoenix"));
 
     delete l_client;

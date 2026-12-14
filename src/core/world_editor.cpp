@@ -1,5 +1,6 @@
 #include "core/world_editor.h"
 
+#include "core/area_rules.h"
 #include "core/arup_broadcaster.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -23,11 +24,12 @@
 namespace akashi {
 
 WorldEditor::WorldEditor(World &f_world, const PlayerDirectory &f_players, const CharacterList &f_characters, const Broadcaster &f_broadcaster,
-                         ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup) :
+                         const AreaRules &f_rules, ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup) :
     m_world(f_world),
     m_players(f_players),
     m_characters(f_characters),
     m_broadcaster(f_broadcaster),
+    m_rules(f_rules),
     m_area_updates(f_area_updates),
     m_config(f_config),
     m_permissions(f_permissions),
@@ -187,8 +189,8 @@ void WorldEditor::updateFloor(int f_floor_id) const
     const QList<ClientIdentity *> l_identities = m_players.identities();
     for (ClientIdentity *l_identity : l_identities) {
         if (l_identity->person().isJoined() && m_world.floorIdForArea(l_identity->areaId()) == f_floor_id) {
-            l_identity->sendPacket(ao2::AreaListToClient{.names = l_identity->floorAreaNames()}.write());
-            l_identity->sendFullArup();
+            l_identity->sendPacket(ao2::AreaListToClient{.names = m_world.areaNamesAround(l_identity->areaId())}.write());
+            m_area_updates.sendFullArup(l_identity->id(), f_floor_id);
         }
     }
 }
@@ -224,7 +226,7 @@ void WorldEditor::putInto(ClientIdentity &f_identity, int f_area_id) const
     f_identity.setAreaId(f_area_id);
     m_world.areaById(f_area_id)->enter(m_characters.idOf(f_identity.character()), f_identity.id());
     // The rules for somebody who enters also send what the new area looks like.
-    f_identity.runAfterRule(AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
+    m_rules.tell(f_identity, AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
 }
 
 } // namespace akashi
