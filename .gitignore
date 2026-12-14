@@ -78,7 +78,6 @@ bin_tests/unittest_*
 bin/logs/
 bin/core.lib
 bin/libcore.a
-doxygen/html
 
 .vscode/
 *.TMP
