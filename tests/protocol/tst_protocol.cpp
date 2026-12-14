@@ -203,6 +203,7 @@ class ProtocolTest : public QObject
     void whoLeftIsBannedOnEveryRoute();
     void oldClientsAreRefused();
     void everyWayToNameSomebodyWorks();
+    void aliasesSurviveTheUpgrade();
     void comingBackTakesTheOldPlace();
     void shuttingDownTellsThePlayers();
     void checkingTheConfigurationChangesNothing();
@@ -1665,6 +1666,19 @@ void ProtocolTest::commandsDoNotClaimWhatTheyDidNotDo()
     QVERIFY(answerTo(mod, QStringLiteral("/roll 0d6")).contains(QStringLiteral("out of bounds")));
     QVERIFY(answerTo(mod, QStringLiteral("/roll d1")).contains(QStringLiteral("1d1. Results: 1")));
     QVERIFY(answerTo(mod, QStringLiteral("/roll 2d1-3")).contains(QStringLiteral("2d1-3. Results: -2 -2")));
+}
+
+// The fixtures have the command_extensions.ini of a 1.x server, with two
+// aliases that its owner added.
+void ProtocolTest::aliasesSurviveTheUpgrade()
+{
+    TestClient player;
+    joinServer(player);
+    for (const QString &l_alias : {QStringLiteral("/throwdice"), QStringLiteral("/dicebag")}) {
+        const QString l_answer = answerTo(player, l_alias + QStringLiteral(" d1"));
+        QVERIFY2(l_answer.contains(QStringLiteral("1d1. Results: 1")), qPrintable(l_answer));
+    }
+    QVERIFY(QFile::exists(m_workdir->path() + "/config/command_extensions.ini"));
 }
 
 void ProtocolTest::comingBackTakesTheOldPlace()

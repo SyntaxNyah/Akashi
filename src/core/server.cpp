@@ -237,6 +237,8 @@ ExitCode Server::start()
     // The roles file lives at permissions.json now; a leftover acl_roles
     // file (INI or JSON) migrates itself once and stays behind as a backup.
     m_config_store->migrateConfigFile(QStringLiteral("acl_roles"), QStringLiteral("json"), QStringLiteral("permissions"));
+    // The aliases that an owner gave the commands, from the 1.x file.
+    m_config_store->migrateConfigFile(QStringLiteral("command_extensions"), QStringLiteral("json"));
 
     if (!l_valid || !verifyServerConfig(m_config_store, l_server_settings)) {
         qCCritical(akashiServer) << "The server configuration is invalid!";
