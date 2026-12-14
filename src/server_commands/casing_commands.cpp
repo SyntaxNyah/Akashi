@@ -3,11 +3,11 @@
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
+#include "commands/command_registry.h"
 #include "core/actions/area_actions.h"
 #include "core/actions/evidence_actions.h"
 #include "core/actions/testimony_actions.h"
 #include "core/client_identity.h"
-#include "core/command_service.h"
 #include "core/server_parts.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
@@ -101,7 +101,7 @@ void cmdLoadTestimony(CommandContext &f_context)
     replyWith(f_context, f_context.parts().testimony_actions->load(f_context.identity().actor(), f_context.areaId(), {f_context.argument(0)}));
 }
 
-void registerCasingCommands(CommandService &f_registry)
+void registerCasingCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("doc"), .permissions = {akashi::permission::casing_doc}, .description = QStringLiteral("Views or sets the document for the area."), .arguments = {Argument::rest("text").orNothing()}},

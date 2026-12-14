@@ -1,10 +1,10 @@
 #include "server_commands/authentication_commands.h"
 
 #include "akashi/command_context.h"
+#include "commands/command_registry.h"
 #include "core/authenticator_registry.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/command_service.h"
 #include "core/permission_registry.h"
 #include "core/server_database.h"
 #include "core/server_parts.h"
@@ -247,7 +247,7 @@ void cmdChangePassUser(CommandContext &f_context)
     changePassword(f_context, f_context.argument(1), f_context.argument(0));
 }
 
-void registerAuthenticationCommands(CommandService &f_registry)
+void registerAuthenticationCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("login"), .permissions = {akashi::permission::user}, .description = QStringLiteral("Begins the login process.")},

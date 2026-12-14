@@ -1,7 +1,7 @@
 #pragma once
 
 namespace akashi {
-class CommandService;
+class CommandRegistry;
 class CommandContext;
 }
 
@@ -40,6 +40,6 @@ void cmdA(akashi::CommandContext &f_context);
 void cmdS(akashi::CommandContext &f_context);
 void cmdFirstPerson(akashi::CommandContext &f_context);
 
-void registerMessagingCommands(akashi::CommandService &f_registry);
+void registerMessagingCommands(akashi::CommandRegistry &f_registry);
 
 } // namespace akashi::commands

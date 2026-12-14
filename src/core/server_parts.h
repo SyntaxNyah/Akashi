@@ -24,6 +24,7 @@ class Broadcaster;
 class CharacterActions;
 class CharacterList;
 class CommandListSender;
+class CommandRegistry;
 class CommandService;
 class ConfigStore;
 class CoreModerationService;
@@ -75,7 +76,9 @@ struct ServerParts
     TextFilterRegistry *text_filters = nullptr;
     PermissionRegistry *permissions = nullptr;
     AclRolesHandler *roles = nullptr;
-    CommandService *commands = nullptr;
+    const CommandRegistry *commands = nullptr;
+    // Runs what somebody typed.
+    const CommandService *command_service = nullptr;
     CommandListSender *command_lists = nullptr;
     CoreModerationService *moderation = nullptr;
     ServerDatabase *database = nullptr;

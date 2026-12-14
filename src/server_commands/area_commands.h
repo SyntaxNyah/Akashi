@@ -2,7 +2,7 @@
 
 namespace akashi {
 class CommandContext;
-class CommandService;
+class CommandRegistry;
 }
 
 namespace akashi::commands {
@@ -46,6 +46,6 @@ void cmdSaveFloor(akashi::CommandContext &f_context);
 void cmdLoadFloor(akashi::CommandContext &f_context);
 void cmdWebfiles(akashi::CommandContext &f_context);
 
-void registerAreaCommands(akashi::CommandService &f_registry);
+void registerAreaCommands(akashi::CommandRegistry &f_registry);
 
 } // namespace akashi::commands

@@ -5,13 +5,13 @@
 #include "akashi/event.h"
 #include "akashi/permissions.h"
 #include "akashi/sanctions.h"
+#include "commands/command_registry.h"
 #include "core/actions/character_actions.h"
 #include "core/actions/ooc_chat_actions.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
 #include "core/server_parts.h"
@@ -377,7 +377,7 @@ void cmdFirstPerson(CommandContext &f_context)
     f_context.reply("First person mode " + l_str_en + ".");
 }
 
-void registerMessagingCommands(CommandService &f_registry)
+void registerMessagingCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("pos"), .permissions = {permission::characters_pos}, .description = QStringLiteral("Moves you to a position in the area (def, pro, wit, jud, ...)."), .arguments = {Argument::text("position")}},

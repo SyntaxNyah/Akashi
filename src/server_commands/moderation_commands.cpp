@@ -2,11 +2,11 @@
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
+#include "commands/command_registry.h"
 #include "core/actions/area_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/permission_registry.h"
 #include "core/permission_setup.h"
@@ -183,7 +183,7 @@ static std::function<bool(const QString &)> callerPermissions(CommandContext &f_
 
 // The areas where this caller may use a command, capped for
 // readability, with the overflow counted instead of hidden.
-static QString areasWhereUsable(CommandContext &f_context, CommandService *f_registry, const QString &f_name)
+static QString areasWhereUsable(CommandContext &f_context, const CommandRegistry *f_registry, const QString &f_name)
 {
     QStringList l_open;
     int l_open_count = 0;
@@ -213,7 +213,7 @@ void cmdCommands(CommandContext &f_context)
     // Verbs closed here but open in another area's offers are annotated,
     // never hidden - a command blinking away reads as "removed".
     QStringList l_elsewhere;
-    CommandService *l_registry = f_context.parts().commands;
+    const CommandRegistry *l_registry = f_context.parts().commands;
     for (const QString &l_name : l_registry->commandNames()) {
         auto l_spec = l_registry->spec(l_name);
         if (!l_spec)
@@ -239,7 +239,7 @@ void cmdCommands(CommandContext &f_context)
 
 void cmdHelp(CommandContext &f_context)
 {
-    CommandService *l_registry = f_context.parts().commands;
+    const CommandRegistry *l_registry = f_context.parts().commands;
 
     if (f_context.argc() == 0) {
         f_context.reply("Type /help <command> for help on a specific command, or /help all to list all commands.");
@@ -386,7 +386,7 @@ void cmdWhy(CommandContext &f_context)
         l_query.remove(0, 1);
 
     QStringList l_lines;
-    CommandService *l_registry = f_context.parts().commands;
+    const CommandRegistry *l_registry = f_context.parts().commands;
     if (l_registry->contains(l_query)) {
         // Players think in commands: resolve the binding, explain every
         // permission the command can ask for, and surface the declared
@@ -854,7 +854,7 @@ void cmdKickOther(CommandContext &f_context)
     f_context.reply("Kicked " + QString::number(l_kicked) + " multiclients from the server.");
 }
 
-void registerModerationCommands(CommandService &f_registry)
+void registerModerationCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("ban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Bans a person with all of their clients, also when they have left."), .arguments = {Argument::of("person", "person"), Argument::text("duration").meaning("a time span like 1d12h, or perma"), Argument::rest("reason")}},

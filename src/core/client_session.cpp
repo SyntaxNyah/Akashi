@@ -460,7 +460,7 @@ void ClientSession::runCommand(const QString &f_command, const QStringList &f_ar
                       .message = f_command,
                       .args = m_parts.commands->withoutSecrets(f_command, f_arguments).join(QStringLiteral(" "))});
 
-    m_parts.commands->runFor(identity(), f_command, f_arguments);
+    m_parts.command_service->runFor(identity(), f_command, f_arguments);
 }
 
 void ClientSession::sendCommandList()

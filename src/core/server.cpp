@@ -402,6 +402,7 @@ void Server::buildCore()
                .permissions = m_permissions,
                .roles = m_roles,
                .commands = m_commands,
+               .command_service = m_commands,
                .command_lists = m_command_lists,
                .moderation = m_moderation.get(),
                .database = m_database,

@@ -2,12 +2,12 @@
 
 #include "akashi/command_context.h"
 #include "akashi/permissions.h"
+#include "commands/command_registry.h"
 #include "core/actions/area_actions.h"
 #include "core/actions/background_actions.h"
 #include "core/actions/movement_actions.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/command_service.h"
 #include "core/player_directory.h"
 #include "core/server_parts.h"
 #include "core/world_editor.h"
@@ -562,7 +562,7 @@ void cmdWebfiles(CommandContext &f_context)
     f_context.reply("Character files:\n" + l_weblinks.join("\n"));
 }
 
-void registerAreaCommands(CommandService &f_registry)
+void registerAreaCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("getarea"), .aliases = {QStringLiteral("ga")}, .permissions = {akashi::permission::area_getarea}, .description = QStringLiteral("Lists all clients in the area you are in.")},

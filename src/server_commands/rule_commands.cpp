@@ -3,7 +3,7 @@
 #include "akashi/command_context.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
-#include "core/command_service.h"
+#include "commands/command_registry.h"
 #include "core/log_service.h"
 #include "core/permission_setup.h"
 #include "core/server_parts.h"
@@ -243,7 +243,7 @@ void cmdReloadRules(CommandContext &f_context)
     logRuleChange(f_context, QStringLiteral("reloadrules"), QStringLiteral("reapplied the rule and grant declarations from areas.json"));
 }
 
-void registerRuleCommands(CommandService &f_registry)
+void registerRuleCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("rules"), .permissions = {akashi::permission::info_rules}, .description = QStringLiteral("Lists the rules active in this area, floor rules included.")},

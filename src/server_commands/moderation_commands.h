@@ -3,7 +3,7 @@
 #include <QString>
 
 namespace akashi {
-class CommandService;
+class CommandRegistry;
 class CommandContext;
 class TargetPlayer;
 class ClientPerson;
@@ -46,7 +46,7 @@ void cmdKickOther(akashi::CommandContext &f_context);
 void cmdWhy(akashi::CommandContext &f_context);
 void cmdDumpGrants(akashi::CommandContext &f_context);
 
-void registerModerationCommands(akashi::CommandService &f_registry);
+void registerModerationCommands(akashi::CommandRegistry &f_registry);
 
 // Places a sanction through the server's one door: stored under the
 // target's IPID and HWID so it survives reconnects and restarts, flagged

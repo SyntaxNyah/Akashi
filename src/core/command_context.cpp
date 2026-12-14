@@ -1,11 +1,11 @@
 #include "akashi/command_context.h"
 
 #include "akashi/permissions.h"
+#include "commands/command_registry.h"
 #include "core/actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
 #include "core/server_message.h"

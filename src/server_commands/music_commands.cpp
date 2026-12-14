@@ -4,10 +4,10 @@
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
 #include "akashi/sanctions.h"
+#include "commands/command_registry.h"
 #include "core/actions/music_actions.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
-#include "core/command_service.h"
 #include "core/server_parts.h"
 #include "server_commands/moderation_commands.h"
 #include "world/area.h"
@@ -130,7 +130,7 @@ void cmdJukeboxSkip(CommandContext &f_context)
     f_context.reply("Unable to skip song. The jukebox is not running.");
 }
 
-void registerMusicCommands(CommandService &f_registry)
+void registerMusicCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("play"), .permissions = {akashi::permission::music_play}, .description = QStringLiteral("Plays a song in the area."), .arguments = {Argument::rest("song")}},

@@ -4,11 +4,11 @@
 #include "akashi/command_spec.h"
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
+#include "commands/command_registry.h"
 #include "core/actions/notecard_actions.h"
 #include "core/actions/timer_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
-#include "core/command_service.h"
 #include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "core/text_data.h"
@@ -200,7 +200,7 @@ void cmdSubtheme(CommandContext &f_context)
     f_context.replyToArea("Subtheme was set to " + l_subtheme);
 }
 
-void registerRoleplayCommands(CommandService &f_registry)
+void registerRoleplayCommands(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
         {.name = QStringLiteral("coinflip"), .permissions = {permission::roleplay_coinflip}, .description = QStringLiteral("Flips a coin for the area to see.")},
