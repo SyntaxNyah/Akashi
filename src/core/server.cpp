@@ -346,7 +346,6 @@ void Server::buildCore()
 
     m_text_writer = std::make_shared<TextLogWriter>(m_log_service, textLogMode(m_settings->loggingMode()), QStringLiteral("logs"));
     m_log_service->addWriter(m_text_writer, QStringLiteral("core"));
-    m_log_service->setLoggingMode(m_settings->loggingMode());
 
     m_services->registerService(std::shared_ptr<CommandService>(m_commands, [](auto *) {}));
     m_services->registerService(std::shared_ptr<PermissionRegistry>(m_permissions, [](auto *) {}));
@@ -529,6 +528,9 @@ void Server::startPlugins()
 {
     const QString l_plugin_dir = QDir(m_config_store->rootPath()).absoluteFilePath(QStringLiteral("../plugins"));
     m_plugin_manager = new PluginManager(m_services, l_plugin_dir, serverPluginSetup(), this);
+    m_log_plugins = std::make_shared<LogPluginStarter>(*m_log_service, m_settings->loggingMode());
+    m_services->registerService(m_log_plugins);
+    m_services->registerService(std::make_shared<LoginPluginStarter>(*m_logins));
     m_services->registerService(std::make_shared<ServerPluginStarter>());
     m_services->registerService(std::shared_ptr<PluginManager>(m_plugin_manager, [](auto *) {}));
     // Applied rules hold functions built by plugin code; the server drops
@@ -567,7 +569,7 @@ void Server::reloadPermissions()
 void Server::applyLoggingMode()
 {
     m_text_writer->setMode(textLogMode(m_settings->loggingMode()));
-    m_log_service->setLoggingMode(m_settings->loggingMode());
+    m_log_plugins->setLoggingMode(m_settings->loggingMode());
 }
 
 void Server::applyIdAssignment()

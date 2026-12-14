@@ -2,6 +2,7 @@
 #include "akashi/log_event.h"
 #include "akashi/log_writer_plugin.h"
 #include "core/log_service.h"
+#include "core/server_plugins.h"
 
 #include <QRegularExpression>
 #include <QSemaphore>
@@ -556,23 +557,23 @@ void tst_LogService::customTemplate()
 void tst_LogService::pluginWritesOnlyInItsMode()
 {
     akashi::LogService l_service(nullptr, 10);
+    akashi::LogPluginStarter l_starter(l_service, QStringLiteral("modcall"));
     TestWriterPlugin l_plugin;
     akashi::PluginInfo l_info;
     l_info.id = QStringLiteral("test.writer");
     akashi::ServerPluginContext l_context(nullptr, l_info);
 
     // It runs in any mode, but only makes a writer in its own.
-    l_service.setLoggingMode(QStringLiteral("modcall"));
-    QVERIFY(l_service.addPlugin(&l_plugin, l_context));
+    QVERIFY(l_starter.addPlugin(&l_plugin, l_context));
     QCOMPARE(l_plugin.alive.load(), 0);
-    l_service.setLoggingMode(QStringLiteral("sql"));
+    l_starter.setLoggingMode(QStringLiteral("sql"));
     QCOMPARE(l_plugin.alive.load(), 1);
-    l_service.setLoggingMode(QStringLiteral("modcall"));
+    l_starter.setLoggingMode(QStringLiteral("modcall"));
     QCOMPARE(l_plugin.alive.load(), 0);
 
     // Nothing of it may be left when its code is unloaded.
-    l_service.setLoggingMode(QStringLiteral("sql"));
-    QVERIFY(l_service.removePlugin(l_info.id).isEmpty());
+    l_starter.setLoggingMode(QStringLiteral("sql"));
+    QVERIFY(l_starter.removePlugin(l_info.id).isEmpty());
     QCOMPARE(l_plugin.alive.load(), 0);
 }
 

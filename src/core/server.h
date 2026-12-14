@@ -47,6 +47,7 @@ enum class DisconnectKind;
 struct JukeboxSong;
 class Listener;
 class LoginSetup;
+class LogPluginStarter;
 class PluginManager;
 class Scheduler;
 
@@ -158,6 +159,7 @@ class AKASHI_CORE_EXPORT Server : public QObject
     ServerDatabase *m_database = nullptr;
     LogService *m_log_service = nullptr;
     std::shared_ptr<TextLogWriter> m_text_writer;
+    std::shared_ptr<LogPluginStarter> m_log_plugins;
     Scheduler *m_scheduler = nullptr;
     PluginManager *m_plugin_manager = nullptr;
     ConsoleMenu *m_console_menu = nullptr;

@@ -7,7 +7,6 @@
 #include "akashi/authenticator.h"
 #include "akashi/service.h"
 #include "akashi_core_export.h"
-#include "plugins/plugin_consumer.h"
 #include "shared/owned_registry.h"
 
 #include <QHash>
@@ -24,7 +23,7 @@ namespace akashi {
 // Every authentication system the server has, and the one it runs. The
 // systems live here and nowhere else: whoever wants to log somebody in goes
 // through authenticate(), so a plugin's system can leave at any time.
-class AKASHI_CORE_EXPORT AuthenticatorRegistry : public Service, public OwnedRegistry, public PluginConsumer
+class AKASHI_CORE_EXPORT AuthenticatorRegistry : public Service, public OwnedRegistry
 {
   public:
     AuthenticatorRegistry();
@@ -51,9 +50,8 @@ class AKASHI_CORE_EXPORT AuthenticatorRegistry : public Service, public OwnedReg
     // when the system goes away; without a system the answer is Unavailable.
     void authenticate(const AuthRequest &f_request, std::function<void(const AuthOutcome &)> f_done);
 
-    QString pluginInterface() const override;
-    bool addPlugin(QObject *f_plugin, PluginContext &f_context) override;
-    QStringList removePlugin(const QString &f_plugin_id) override;
+    // The systems of an owner, without keeping them alive.
+    QList<std::weak_ptr<Authenticator>> systemsOf(const QString &f_owner) const;
 
   private:
     struct Entry

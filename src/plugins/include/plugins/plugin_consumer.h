@@ -9,8 +9,8 @@ namespace akashi {
 
 class PluginContext;
 
-// A part of the server that takes plugins of one kind, like the login
-// registry takes AuthenticatorPlugin. PluginManager finds every service that
+// A part of the server that takes plugins of one kind, like the one
+// that takes the ways to log in. PluginManager finds every service that
 // is one and hands it the plugins with its interface.
 class PluginConsumer
 {

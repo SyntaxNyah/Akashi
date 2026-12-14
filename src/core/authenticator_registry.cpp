@@ -1,6 +1,5 @@
 #include "core/authenticator_registry.h"
 
-#include "akashi/authenticator_plugin.h"
 #include "akashi/logging_categories.h"
 #include "shared/thread_assert.h"
 
@@ -129,34 +128,15 @@ void AuthenticatorRegistry::authenticate(const AuthRequest &f_request, std::func
     });
 }
 
-QString AuthenticatorRegistry::pluginInterface() const
+QList<std::weak_ptr<Authenticator>> AuthenticatorRegistry::systemsOf(const QString &f_owner) const
 {
-    return QStringLiteral(AkashiAuthenticatorPlugin_iid);
-}
-
-bool AuthenticatorRegistry::addPlugin(QObject *f_plugin, PluginContext &f_context)
-{
-    auto *l_plugin = qobject_cast<AuthenticatorPlugin *>(f_plugin);
-    return l_plugin && registerAuthenticator(l_plugin->createAuthenticator(static_cast<ServerPluginContext &>(f_context)), f_context.pluginId());
-}
-
-QStringList AuthenticatorRegistry::removePlugin(const QString &f_plugin_id)
-{
-    QList<std::weak_ptr<Authenticator>> l_removed;
-    for (const Entry &l_entry : std::as_const(m_entries)) {
-        if (l_entry.owner_id == f_plugin_id) {
-            l_removed.append(l_entry.authenticator);
+    QList<std::weak_ptr<Authenticator>> l_systems;
+    for (const Entry &l_entry : m_entries) {
+        if (l_entry.owner_id == f_owner) {
+            l_systems.append(l_entry.authenticator);
         }
     }
-    unregisterAll(f_plugin_id);
-
-    QStringList l_still_used;
-    for (const std::weak_ptr<Authenticator> &l_authenticator : std::as_const(l_removed)) {
-        if (!l_authenticator.expired()) {
-            l_still_used.append(QStringLiteral("its authentication system"));
-        }
-    }
-    return l_still_used;
+    return l_systems;
 }
 
 } // namespace akashi

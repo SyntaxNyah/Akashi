@@ -1,6 +1,7 @@
 // AI-generated: written by Claude.
 #include "akashi/authenticator_plugin.h"
 #include "core/authenticator_registry.h"
+#include "core/server_plugins.h"
 
 #include <QRegularExpression>
 #include <QTest>
@@ -132,21 +133,22 @@ void tst_AuthenticatorRegistry::pluginBringsItsSystem()
 {
     AuthenticatorRegistry l_registry;
     l_registry.registerAuthenticator(std::make_shared<StubAuthenticator>(QStringLiteral("password")), QStringLiteral("core"));
+    LoginPluginStarter l_starter(l_registry);
     StubLoginPlugin l_plugin;
     ServerPluginContext l_context(nullptr, loginPluginInfo());
-    QVERIFY(l_registry.addPlugin(&l_plugin, l_context));
+    QVERIFY(l_starter.addPlugin(&l_plugin, l_context));
     QVERIFY(l_registry.setActive(QStringLiteral("oauth2")));
     logIn(l_registry);
     QCOMPARE(m_answers.last().message, QStringLiteral("oauth2"));
 
     // Without its plugin nobody logs in; the server does not quietly go
     // back to another system.
-    QVERIFY(l_registry.removePlugin(QStringLiteral("test.login")).isEmpty());
+    QVERIFY(l_starter.removePlugin(QStringLiteral("test.login")).isEmpty());
     logIn(l_registry);
     QVERIFY(m_answers.last().kind == AuthOutcome::Kind::Unavailable);
 
     // An updated plugin is in use again right away.
-    QVERIFY(l_registry.addPlugin(&l_plugin, l_context));
+    QVERIFY(l_starter.addPlugin(&l_plugin, l_context));
     logIn(l_registry);
     QCOMPARE(m_answers.last().message, QStringLiteral("oauth2"));
 }
@@ -155,15 +157,16 @@ void tst_AuthenticatorRegistry::openLoginsEndWhenThePluginStops()
 {
     AuthenticatorRegistry l_registry;
     std::function<void()> l_late_answer;
+    LoginPluginStarter l_starter(l_registry);
     StubLoginPlugin l_plugin;
     l_plugin.later = &l_late_answer;
     ServerPluginContext l_context(nullptr, loginPluginInfo());
-    QVERIFY(l_registry.addPlugin(&l_plugin, l_context));
+    QVERIFY(l_starter.addPlugin(&l_plugin, l_context));
     QVERIFY(l_registry.setActive(QStringLiteral("oauth2")));
     logIn(l_registry);
     QVERIFY(m_answers.isEmpty());
 
-    l_registry.removePlugin(QStringLiteral("test.login"));
+    l_starter.removePlugin(QStringLiteral("test.login"));
     QCOMPARE(m_answers.size(), 1);
     QVERIFY(m_answers.first().kind == AuthOutcome::Kind::Unavailable);
 

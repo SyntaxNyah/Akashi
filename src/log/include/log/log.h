@@ -59,7 +59,6 @@ class AKASHI_LIBRARY_EXPORT Log : public QObject, public OwnedRegistry
     // Asks every writer to tidy up, on the log's thread.
     void runMaintenance();
 
-  protected:
     // The writers of an owner, without keeping them alive.
     QList<std::weak_ptr<LogWriter>> writersOf(const QString &f_owner_id) const;
 
