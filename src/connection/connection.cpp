@@ -100,7 +100,10 @@ void Connection::onDisconnected()
 {
     // The close code is no help here: Qt says "normal" for a connection that
     // broke off, too. But a goodbye from either side starts the grace period.
-    report(m_grace_timer->isActive() ? DisconnectKind::Clean : DisconnectKind::Lost);
+    const DisconnectKind l_kind = m_grace_timer->isActive() ? DisconnectKind::Clean : DisconnectKind::Lost;
+    // Some versions of Qt end the connection inside close(), others after it.
+    // Whoever closes one is always done before the end is told.
+    QTimer::singleShot(0, this, [this, l_kind] { report(l_kind); });
 }
 
 void Connection::checkAlive()

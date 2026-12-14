@@ -95,6 +95,8 @@ void tst_Connection::closingIsCleanOnBothSides()
     l_other->send("too late");
     l_closing->close();
     l_closing->close();
+    // Only later, so whoever closes it can finish first.
+    QCOMPARE(l_at_server.size() + l_at_client.size(), 0);
     QVERIFY(!l_closing->isOpen());
     l_closing->send("nobody hears this");
     QTRY_COMPARE(l_at_server.size(), 1);

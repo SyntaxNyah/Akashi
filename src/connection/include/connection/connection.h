@@ -23,7 +23,7 @@ enum class DisconnectKind
 // client's. It moves text and does not look at it.
 //
 // It checks by itself whether the other side still answers, and closed() comes
-// exactly once however the connection ends.
+// exactly once however the connection ends, and never from inside close().
 class CONNECTION_EXPORT Connection : public QObject
 {
     Q_OBJECT
