@@ -47,7 +47,7 @@
             "info.mods",
             "info.about",
             "info.rules",
-            "info.ruleactions"
+            "info.ruletypes"
         ],
         "@cm": [
             "cm.invite",
@@ -111,6 +111,11 @@
             "change_locked_background",
             "modify_evidence",
             "sanction.immune"
+        ],
+        "@settings": [
+            "motd",
+            "settings.server",
+            "settings.plugins"
         ]
     },
     "everyone": {
@@ -121,6 +126,7 @@
     },
     "supervisor": {
         "@moderation": "true",
-        "modify_users": "true"
+        "modify_users": "true",
+        "@settings": "true"
     }
 }

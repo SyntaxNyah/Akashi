@@ -20,15 +20,15 @@ extern "C"
     typedef void (*AkashiEventHandler)(void *f_data, int f_count,
                                        const char *const *f_keys, const char *const *f_values);
 
-    /* Gets the event's values and the arguments the area rule was written
-     * with. A "before" action refuses with akashi_rule_refuse(); f_result is
-     * null for an "after" action. */
-    typedef struct AkashiRuleResult AkashiRuleResult;
-    typedef void (*AkashiRuleHandler)(void *f_data,
-                                      int f_client_identity_id, int f_area_id, int f_floor_id,
-                                      int f_value_count, const char *const *f_value_keys, const char *const *f_values,
-                                      int f_argument_count, const char *const *f_argument_keys, const char *const *f_arguments,
-                                      AkashiRuleResult *f_result);
+    /* Gets who does something and the values of it, and for an area rule the
+     * settings it was attached with; f_settings_keys is null for others. To
+     * refuse it, call akashi_action_refuse() in a "check", and to change it
+     * akashi_action_set_values() in a "change". f_result is null for "done". */
+    typedef struct AkashiActionResult AkashiActionResult;
+    typedef void (*AkashiActionHandler)(void *f_data,
+                                        int f_value_count, const char *const *f_value_keys, const char *const *f_values,
+                                        int f_settings_count, const char *const *f_settings_keys, const char *const *f_settings,
+                                        AkashiActionResult *f_result);
 
     /* A console task or a scheduled job. */
     typedef void (*AkashiTaskHandler)(void *f_data);
@@ -48,7 +48,9 @@ extern "C"
     typedef int (*AkashiMigrationHandler)(void *f_data);
 
     AKASHI_CORE_EXPORT void akashi_filter_set_text(AkashiFilterResult *f_result, const char *f_text, size_t f_text_length);
-    AKASHI_CORE_EXPORT void akashi_rule_refuse(AkashiRuleResult *f_result, const char *f_reason, size_t f_reason_length);
+    AKASHI_CORE_EXPORT void akashi_action_refuse(AkashiActionResult *f_result, const char *f_reason, size_t f_reason_length);
+    AKASHI_CORE_EXPORT void akashi_action_set_values(AkashiActionResult *f_result, int f_count,
+                                                     const char *const *f_keys, const char *const *f_values);
     AKASHI_CORE_EXPORT void akashi_packet_set_fields(AkashiPacketResult *f_result, int f_field_count,
                                                      const char *const *f_fields, const size_t *f_field_lengths);
 

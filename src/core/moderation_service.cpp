@@ -1,19 +1,18 @@
 #include "core/moderation_service.h"
 
-#include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "akashi/sanctions.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
+#include "core/events.h"
 #include "core/ipid.h"
 #include "core/player_directory.h"
 #include "core/scheduler.h"
 #include "core/server_database.h"
 #include "log/log.h"
 #include "protocol/ao2/moderation.h"
-#include "world/rule_registry.h"
 
 #include <QRegularExpression>
 
@@ -22,14 +21,13 @@
 namespace akashi {
 
 CoreModerationService::CoreModerationService(const ServerDatabase &f_database, PlayerDirectory &f_players, const CharacterList &f_characters, Scheduler &f_scheduler,
-                                             Log &f_log, RuleRegistry &f_rules, ServiceRegistry *f_services) :
+                                             Log &f_log, const Events &f_events) :
     m_database(f_database),
     m_players(f_players),
     m_characters(f_characters),
     m_scheduler(f_scheduler),
     m_log(f_log),
-    m_rules(f_rules),
-    m_services(f_services)
+    m_events(f_events)
 {}
 
 static QList<BanHistoryEntry> toHistory(const QList<BanInfo> &f_bans)
@@ -124,7 +122,7 @@ void CoreModerationService::kickClients(const QList<ClientPerson *> &f_targets, 
         .moderator = f_moderator,
         .target_ipid = f_target_ipid,
         .reason = f_reason};
-    m_rules.publish(KickIssuedEvent::id, eventToMap(l_event), m_services);
+    m_events.tell(l_event, Actor::server(f_moderator));
 }
 
 // Enough for a troll who left a while ago on a busy server.
@@ -280,7 +278,7 @@ CoreModerationService::BanResult CoreModerationService::banPlayers(const Person 
         .target_ipid = f_person.ipid,
         .duration = l_duration_text,
         .reason = f_reason};
-    m_rules.publish(BanIssuedEvent::id, eventToMap(l_event), m_services);
+    m_events.tell(l_event, Actor::server(f_moderator));
 
     return l_result;
 }

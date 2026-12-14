@@ -207,34 +207,30 @@ static int handleFilter(void *f_data, const char *f_text, size_t f_text_length, 
     return l_keep;
 }
 
-// A "before" action refuses by returning the reason, or false.
-static void handleRule(void *f_data, int f_client_identity_id, int f_area_id, int f_floor_id,
-                       int f_value_count, const char *const *f_value_keys, const char *const *f_values,
-                       int f_argument_count, const char *const *f_argument_keys, const char *const *f_arguments,
-                       AkashiRuleResult *f_result)
+// A returned table has new values, a text or false refuses.
+static void handleAction(void *f_data, int f_value_count, const char *const *f_value_keys, const char *const *f_values,
+                         int f_settings_count, const char *const *f_settings_keys, const char *const *f_settings,
+                         AkashiActionResult *f_result)
 {
     lua_State *L = pushHandler(f_data);
-    lua_createtable(L, 0, 5);
-    lua_pushinteger(L, f_client_identity_id);
-    lua_setfield(L, -2, "client_identity_id");
-    lua_pushinteger(L, f_area_id);
-    lua_setfield(L, -2, "area_id");
-    lua_pushinteger(L, f_floor_id);
-    lua_setfield(L, -2, "floor_id");
     pushFields(L, f_value_count, f_value_keys, f_values);
-    lua_setfield(L, -2, "payload");
-    pushFields(L, f_argument_count, f_argument_keys, f_arguments);
-    lua_setfield(L, -2, "args");
-    if (!callLua(L, 1, 1, "rule action")) {
+    if (f_settings_keys) {
+        pushFields(L, f_settings_count, f_settings_keys, f_settings);
+    }
+    if (!callLua(L, f_settings_keys ? 2 : 1, 1, "action handler")) {
         return;
     }
-    if (lua_isstring(L, -1)) {
+    if (lua_istable(L, -1)) {
+        const LuaFields l_new_values(L, lua_gettop(L));
+        akashi_action_set_values(f_result, l_new_values.count(), l_new_values.keys(), l_new_values.values());
+    }
+    else if (lua_isstring(L, -1)) {
         size_t l_length = 0;
         const char *l_reason = lua_tolstring(L, -1, &l_length);
-        akashi_rule_refuse(f_result, l_reason, l_length);
+        akashi_action_refuse(f_result, l_reason, l_length);
     }
     else if (isFalse(L)) {
-        akashi_rule_refuse(f_result, "", 0);
+        akashi_action_refuse(f_result, "", 0);
     }
     lua_pop(L, 1);
 }

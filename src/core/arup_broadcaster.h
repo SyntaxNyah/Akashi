@@ -52,8 +52,8 @@ class AKASHI_CORE_EXPORT ArupBroadcaster : public QObject
     void clear();
     void setOwnerFormatter(OwnerFormatter formatter);
 
-    // Unicast all four ARUP types to one client on a specific floor.
-    void sendFullArup(int identityId, int floorId);
+    // Everything about the areas of one floor.
+    QList<Packet> fullArup(int floorId) const;
 
     // Broadcast one ARUP type to everyone right now, bypassing the
     // deferred timer. The handshake handler uses this so the post-join
@@ -64,7 +64,6 @@ class AKASHI_CORE_EXPORT ArupBroadcaster : public QObject
 
   Q_SIGNALS:
     void arupFloorBroadcast(const akashi::Packet &packet, int floorId);
-    void arupUnicast(const akashi::Packet &packet, int identityId);
 
   private:
     void markDirty(Type type);

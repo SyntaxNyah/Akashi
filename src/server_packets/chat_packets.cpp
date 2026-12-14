@@ -6,9 +6,10 @@
 #include "core/client_identity.h"
 #include "core/client_login.h"
 #include "core/client_person.h"
-#include "core/command_list_sender.h"
 #include "core/command_service.h"
+#include "core/list_sender.h"
 #include "core/server_settings.h"
+#include "core/setting_pages.h"
 #include "core/text_filter_registry.h"
 #include "log/log.h"
 #include "packets/packet_registry.h"
@@ -18,17 +19,21 @@
 #include "server_packets/packet_helpers.h"
 #include "world/area.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 
 #include <functional>
+#include <utility>
 
 namespace akashi::packets {
 
-ChatPackets::ChatPackets(const ServerSettings &f_settings, OocChatActions &f_ooc_chat_actions, const CommandService &f_commands, CommandListSender &f_command_lists, const TextFilterRegistry &f_text_filters, const ClientLogin &f_login, Log &f_log) :
+ChatPackets::ChatPackets(const ServerSettings &f_settings, OocChatActions &f_ooc_chat_actions, const CommandService &f_commands, const SettingPages &f_pages, ListSender &f_lists, const TextFilterRegistry &f_text_filters, const ClientLogin &f_login, Log &f_log) :
     m_settings(f_settings),
     m_ooc_chat_actions(f_ooc_chat_actions),
     m_commands(f_commands),
-    m_command_lists(f_command_lists),
+    m_pages(f_pages),
+    m_lists(f_lists),
     m_text_filters(f_text_filters),
     m_login(f_login),
     m_log(f_log)
@@ -40,6 +45,7 @@ void ChatPackets::registerIn(PacketRegistry &f_registry)
     f_registry.registerHandler({ao2::HEADER_CT, permission::user}, std::bind_front(&ChatPackets::say, this), l_owner);
     f_registry.registerHandler({ao2::HEADER_CMD, permission::user}, std::bind_front(&ChatPackets::command, this), l_owner);
     f_registry.registerHandler({ao2::HEADER_CML, permission::user}, std::bind_front(&ChatPackets::listCommands, this), l_owner);
+    f_registry.registerHandler({ao2::HEADER_STL, permission::user}, std::bind_front(&ChatPackets::listSettings, this), l_owner);
 }
 
 // An OOC mute silences the chat, not the doors: the login flow stays open (a
@@ -98,6 +104,8 @@ void ChatPackets::run(const QString &f_command, const QStringList &f_arguments, 
                        .ipid = f_identity.person().ipid,
                        .message = f_command,
                        .args = m_commands.withoutSecrets(f_command, f_arguments).join(QStringLiteral(" "))});
+    // It may change what can be typed next, like a saved testimony.
+    m_lists.checkPlayer(&f_identity);
     m_commands.runFor(f_identity, f_command, f_arguments);
 }
 
@@ -155,6 +163,7 @@ void ChatPackets::command(const Packet &f_packet, ClientIdentity &f_identity) co
 
     const QString l_line = stripZalgo(l_sent);
     if (!fits(l_line)) {
+        f_identity.sendServerMessage(QStringLiteral("That is too long, %1 characters are the most.").arg(m_settings.maximum_characters()));
         return;
     }
     const auto l_filtered = m_text_filters.apply(f_identity, l_line, TextChannel::Ooc);
@@ -168,6 +177,44 @@ void ChatPackets::command(const Packet &f_packet, ClientIdentity &f_identity) co
     run(l_command, l_arguments, f_identity);
 }
 
-void ChatPackets::listCommands(const Packet &, ClientIdentity &f_identity) const { m_command_lists.sendTo(f_identity); }
+static QString toText(const QJsonObject &f_object) { return QString::fromUtf8(QJsonDocument(f_object).toJson(QJsonDocument::Compact)); }
+
+void ChatPackets::listCommands(const Packet &, ClientIdentity &f_identity) const
+{
+    m_lists.sendTo(f_identity, ao2::HEADER_CML, [this](const ClientIdentity &f_player) {
+        QStringList l_list;
+        const QStringList l_names = m_commands.namesByGroup();
+        for (const QString &l_name : l_names) {
+            const QJsonObject l_command = m_commands.describe(l_name, std::bind_front(&ClientIdentity::canPerform, &f_player));
+            if (!l_command.isEmpty()) {
+                l_list.append(toText(l_command));
+            }
+        }
+        return ao2::CommandListToClient{.commands = l_list}.write();
+    });
+}
+
+void ChatPackets::listSettings(const Packet &f_packet, ClientIdentity &f_identity) const
+{
+    const auto l_packet = ao2::SettingListToServer::read(f_packet);
+    if (!l_packet) {
+        return;
+    }
+    const QString l_page = l_packet->page;
+    const auto l_maker = [this, l_page](const ClientIdentity &f_player) {
+        ao2::SettingListToClient l_list{.page = l_page};
+        const QList<QJsonObject> l_entries = l_page.isEmpty() ? m_pages.pagesFor(f_player) : m_pages.settingsFor(f_player, l_page);
+        for (const QJsonObject &l_entry : l_entries) {
+            l_list.settings.append(toText(l_entry));
+        }
+        return l_list.write();
+    };
+    // A name that somebody made up is answered, but not kept.
+    if (!l_page.isEmpty() && !m_pages.mayOpen(f_identity, l_page)) {
+        f_identity.sendPacket(l_maker(f_identity));
+        return;
+    }
+    m_lists.sendTo(f_identity, ao2::HEADER_STL + QLatin1Char('#') + l_page, l_maker);
+}
 
 } // namespace akashi::packets

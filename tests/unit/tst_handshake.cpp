@@ -22,7 +22,7 @@ using namespace akashi;
 struct Rig : PacketRig
 {
     packets::HandshakePackets handshake{settings, characters, world, players, database.bans, authenticators, moderation, log};
-    packets::JoinPackets join{settings, characters, world, players, area_rules, broadcaster, area_updates, player_list, movement, character_actions};
+    packets::JoinPackets join{settings, characters, world, players, overview, broadcaster, area_updates, player_list, movement, character_actions};
 
     Rig()
     {
@@ -47,7 +47,7 @@ class tst_Handshake : public QObject
     void clientVersions();
     void webaoEnableIsReplaced();
     void listsAndTheirLengths();
-    void joinRunsJoinRulesBeforeDone();
+    void joinShowsTheAreaBeforeDone();
     void joinRefusedByServerRule();
     void joinNeedsAHwidAndHappensOnce();
     void packetsOfTheGameNeedPermission();
@@ -123,7 +123,7 @@ void tst_Handshake::identifyAcceptsAo2AndDescribesServer()
     // The last feature is the login system that AUTH has to name.
     QVERIFY(l_got[1].startsWith("FL|noencryption|"));
     QVERIFY(l_got[1].endsWith("|auth_password"));
-    QCOMPARE(l_got[1].count('|'), 22);
+    QCOMPARE(l_got[1].count('|'), 23);
     QCOMPARE(l_got[2], QString("ASS|http://attorneyoffline.de/base/"));
 }
 
@@ -255,31 +255,40 @@ void tst_Handshake::listsAndTheirLengths()
     QCOMPARE(l_rig.got(), QStringList({"SI|3|0|5", "SC|Phoenix|Edgeworth|Maya", "SM|Basement|Courtroom|== Music ==|song1.opus|song2.opus"}));
 }
 
-void tst_Handshake::joinRunsJoinRulesBeforeDone()
+void tst_Handshake::joinShowsTheAreaBeforeDone()
 {
     Rig l_rig;
-    // The area's state travels through the player_joined after-rules, which
-    // must run while the client still shows its loading screen.
-    for (const QString &l_event : {QString(AreaEvents::PlayerJoined), QString(AreaEvents::ServerJoined)}) {
-        l_rig.rules.registerObserver(l_event, 0, [&l_rig, l_event](const RuleContext &) { l_rig.person().write(Packet("RULE", {l_event})); });
-    }
+    const auto l_mark = [&l_rig](const ActionInfo &f_info) { l_rig.person().write(Packet("TOLD", {f_info.action})); };
+    l_rig.actions.addDone("join_server", 0, l_mark, "test");
+    l_rig.events.addObserver(EnteredAreaEvent::id, 0, l_mark, "test");
     l_rig.send("HI", {"hwid123"});
     l_rig.got();
     l_rig.send("RD");
 
     QVERIFY(l_rig.isOpen() && l_rig.person().isJoined());
     const QStringList l_got = l_rig.got();
-    QCOMPARE(l_got.mid(0, 6), QStringList({"CharsCheck|0|0|0", "RULE|player_joined", "TI|0|3", "DONE", l_rig.fromServer("=== MOTD ===\r\nMOTD is not set.\r\n============="), "RULE|server_joined"}));
+    // The area comes while the client still shows its loading screen.
+    const int l_end = int(l_got.indexOf("DONE"));
+    QCOMPARE(l_got.first(), QString("CharsCheck|0|0|0"));
+    QCOMPARE(l_got.value(l_end - 1), QString("TI|0|3"));
+    QStringList l_headers;
+    for (const QString &l_packet : l_got.mid(1, l_end - 2)) {
+        l_headers.append(l_packet.section('|', 0, 0));
+    }
+    l_headers.removeDuplicates();
+    QCOMPARE(l_headers, QStringList({"LE", "HP", "BN", "TI", "FM", "MC", "FA", "ARUP"}));
+    QCOMPARE(l_got.mid(l_end + 1, 2), QStringList({l_rig.fromServer("=== MOTD ===\r\nMOTD is not set.\r\n============="), "TOLD|join_server"}));
     // Then they are in the player list.
-    QVERIFY(l_got.mid(6).contains("PR|0|0"));
+    QVERIFY(l_got.mid(l_end).contains("PR|0|0"));
+    QVERIFY(l_got.contains("TOLD|entered_area"));
     QCOMPARE(l_rig.world.areaById(0)->identities(), QVector<int>{0});
 }
 
 void tst_Handshake::joinRefusedByServerRule()
 {
     Rig l_rig;
-    const auto l_rule = [](const RuleContext &) -> RuleVerdict { return {false, "The whole floor is locked down."}; };
-    l_rig.world.floorById(0)->before_rules.append({AreaEvents::ServerJoined, "test", l_rule, "test", {}});
+    const ActionCheck l_rule = [](const ActionInfo &) -> Refusal { return "The whole floor is locked down."; };
+    l_rig.world.floorById(0)->rules.append({.action = "join_server", .rule = "test", .settings = {}, .owner_id = "test", .function = l_rule});
     l_rig.send("HI", {"hwid123"});
     l_rig.got();
     l_rig.send("RD");

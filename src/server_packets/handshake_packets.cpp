@@ -38,8 +38,8 @@ static QStringList serverFeatures()
         "arup", "casing_alerts", "modcall_reason",
         "looping_sfx", "additive", "effects",
         "y_offset", "expanded_desk_mods", "auth_packet", "custom_blips",
-        // Not from AO2: CMD and CML, and AP and RP.
-        "command_packets", "several_players"};
+        // Not from AO2: CMD and CML, AP and RP, and STL.
+        "command_packets", "several_players", "settings_list"};
 }
 
 HandshakePackets::HandshakePackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, const PlayerDirectory &f_players, const BanStore &f_bans, const AuthenticatorRegistry &f_authenticators, CoreModerationService &f_moderation, Log &f_log) :

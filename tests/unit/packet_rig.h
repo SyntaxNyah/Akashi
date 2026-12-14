@@ -10,7 +10,7 @@
 #include "core/actions/movement_actions.h"
 #include "core/actions/music_actions.h"
 #include "core/actions/ooc_chat_actions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -19,8 +19,9 @@
 #include "core/client_identity.h"
 #include "core/client_login.h"
 #include "core/client_session.h"
-#include "core/command_list_sender.h"
 #include "core/command_service.h"
+#include "core/events.h"
+#include "core/list_sender.h"
 #include "core/moderation_service.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
@@ -28,6 +29,7 @@
 #include "core/scheduler.h"
 #include "core/server_database.h"
 #include "core/server_settings.h"
+#include "core/setting_pages.h"
 #include "core/text_filter_registry.h"
 #include "log/log.h"
 #include "log/text_log_writer.h"
@@ -76,7 +78,7 @@ struct PacketRig
     akashi::ServiceRegistry services;
     akashi::RuleRegistry rules;
     QSettings areas_ini{dir.filePath("areas.ini"), QSettings::IniFormat};
-    akashi::World world{&rules, &services, &areas_ini};
+    akashi::World world{&rules, &areas_ini};
     akashi::PlayerDirectory players;
     PlayerList player_list;
     akashi::CharacterList characters{{"Phoenix", "Edgeworth", "Maya"}};
@@ -91,21 +93,23 @@ struct PacketRig
     akashi::Scheduler scheduler;
     akashi::Floodguard floodguard;
 
-    akashi::AreaRules area_rules{world, rules, &services};
-    akashi::Actions actions{world, players, area_rules, log};
+    akashi::Actions actions{world, players, log};
     akashi::Broadcaster broadcaster{world, players, characters};
+    akashi::Events events{world};
     akashi::ArupBroadcaster area_updates;
-    akashi::MovementActions movement{actions, players, world, characters, area_rules, broadcaster, settings};
+    akashi::AreaOverview overview{world, players, area_updates, settings};
+    akashi::MovementActions movement{actions, players, world, characters, events, overview, broadcaster, settings};
     akashi::CharacterActions character_actions{actions, players, characters, broadcaster};
     akashi::OocChatActions ooc_chat{actions, world, players, filters, settings};
     akashi::IcChatActions ic_chat{actions, players, filters, settings, floodguard};
     akashi::EvidenceActions evidence{actions, players};
     akashi::MusicActions music{actions, world};
     akashi::JudgeActions judge{actions, players};
-    akashi::CoreModerationService moderation{database, players, characters, scheduler, log, rules, &services};
+    akashi::CoreModerationService moderation{database, players, characters, scheduler, log, events};
     akashi::ClientLogin login{authenticators, throttle, log, settings};
     akashi::CommandService commands{{.players = &players, .settings = &settings, .services = &services}};
-    akashi::CommandListSender command_lists{commands};
+    akashi::SettingPages pages{config, commands};
+    akashi::ListSender lists;
     akashi::PacketService packets;
 
     QList<akashi::FakeConnection *> connections;

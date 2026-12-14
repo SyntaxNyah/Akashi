@@ -1,6 +1,5 @@
 #include "core/actions/judge_actions.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
@@ -11,18 +10,8 @@
 
 namespace akashi {
 
-// These are functions because the names of the events are not there yet when
-// the variables of a file are set up.
-static const ActionKind &showSplashKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("show_splash"), .rule = AreaEvents::WtceUsed, .rule_values = {{QStringLiteral("kind"), QStringLiteral("wtce")}}};
-    return s_kind;
-}
-static const ActionKind &changePenaltyKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_penalty"), .rule = AreaEvents::WtceUsed, .rule_values = {{QStringLiteral("kind"), QStringLiteral("penalty")}}};
-    return s_kind;
-}
+static const QString SHOW_SPLASH = QStringLiteral("show_splash");
+static const QString CHANGE_PENALTY = QStringLiteral("change_penalty");
 
 static Refusal mayUseJudgeControls(const ClientIdentity &f_identity)
 {
@@ -49,8 +38,8 @@ JudgeActions::JudgeActions(Actions &f_actions, const PlayerDirectory &f_players)
     m_actions(f_actions),
     m_players(f_players)
 {
-    m_actions.add<Splash>(showSplashKind(), std::bind_front(&JudgeActions::showSplash, this));
-    m_actions.add<Penalty>(changePenaltyKind(), std::bind_front(&JudgeActions::changePenalty, this));
+    m_actions.add<Splash>(SHOW_SPLASH, std::bind_front(&JudgeActions::showSplash, this));
+    m_actions.add<Penalty>(CHANGE_PENALTY, std::bind_front(&JudgeActions::changePenalty, this));
 }
 
 Outcome JudgeActions::showSplash(const Actor &f_actor, int f_area_id, Splash f_splash)
@@ -65,7 +54,7 @@ Outcome JudgeActions::showSplash(const Actor &f_actor, int f_area_id, Splash f_s
     const auto l_packets = [](const Splash &f_seen, const ClientIdentity &) -> QList<Packet> {
         return {ao2::SplashToClient{.splash = f_seen.splash, .variant = f_seen.variant.isEmpty() ? std::nullopt : std::optional(f_seen.variant)}.write()};
     };
-    return m_actions.run(showSplashKind(), f_actor, f_area_id, f_splash, mayShowSplash, l_change, l_packets);
+    return m_actions.run(SHOW_SPLASH, f_actor, f_area_id, f_splash, mayShowSplash, l_change, l_packets);
 }
 
 Outcome JudgeActions::changePenalty(const Actor &f_actor, int f_area_id, Penalty f_penalty)
@@ -88,7 +77,7 @@ Outcome JudgeActions::changePenalty(const Actor &f_actor, int f_area_id, Penalty
         return {ao2::PenaltyToClient{.bar = 1, .value = l_is_defence ? f_seen.value : l_other_value}.write(),
                 ao2::PenaltyToClient{.bar = 2, .value = l_is_defence ? l_other_value : f_seen.value}.write()};
     };
-    return m_actions.run(changePenaltyKind(), f_actor, f_area_id, f_penalty, mayUseJudgeControls, l_change, l_packets);
+    return m_actions.run(CHANGE_PENALTY, f_actor, f_area_id, f_penalty, mayUseJudgeControls, l_change, l_packets);
 }
 
 } // namespace akashi

@@ -2,6 +2,7 @@
 
 #include "akashi/event.h"
 #include "akashi/logging_categories.h"
+#include "akashi/permissions.h"
 #include "akashi/sanctions.h"
 #include "modbot_worker.h"
 
@@ -22,35 +23,39 @@ ModbotPlugin::~ModbotPlugin() = default;
 bool ModbotPlugin::start(akashi::ServerPluginContext &f_context)
 {
     m_context = &f_context;
+    // They are read once, right below.
+    const auto l_options = [](const QString &f_title, akashi::SettingKind f_kind = akashi::SettingKind::FromValue) {
+        return akashi::SettingOptions{.permission = akashi::permission::settings_plugins, .needs_restart = true, .title = f_title, .icon = QStringLiteral("shield"), .kind = f_kind};
+    };
     f_context.declareSettings({
         akashi::ConfigEntry(QStringLiteral("enabled"), false,
-                            QStringLiteral("Whether the automated moderator runs at all.")),
+                            QStringLiteral("Whether the automated moderator runs at all."), {}, l_options(QStringLiteral("Enabled"))),
         akashi::ConfigEntry(QStringLiteral("screen_patterns"), QString(),
-                            QStringLiteral("Comma-separated regular expressions; a message matching one never reaches other players.")),
+                            QStringLiteral("Comma-separated regular expressions; a message matching one never reaches other players."), {}, l_options(QStringLiteral("Blocked patterns"), akashi::SettingKind::List)),
         akashi::ConfigEntry(QStringLiteral("flood_messages"), 8,
-                            QStringLiteral("Messages inside the flood window that count as a flood; 0 turns the rule off."), akashi::atLeast(0)),
+                            QStringLiteral("Messages inside the flood window that count as a flood; 0 turns the rule off."), akashi::atLeast(0), l_options(QStringLiteral("Flood, messages"))),
         akashi::ConfigEntry(QStringLiteral("flood_seconds"), 5,
-                            QStringLiteral("The flood window, in seconds."), akashi::atLeast(1)),
+                            QStringLiteral("The flood window, in seconds."), akashi::atLeast(1), l_options(QStringLiteral("Flood, seconds"))),
         akashi::ConfigEntry(QStringLiteral("repeat_messages"), 4,
-                            QStringLiteral("Saying the same line this many times in a row counts as spam; 0 turns the rule off."), akashi::atLeast(0)),
+                            QStringLiteral("Saying the same line this many times in a row counts as spam; 0 turns the rule off."), akashi::atLeast(0), l_options(QStringLiteral("Repeats"))),
         akashi::ConfigEntry(QStringLiteral("strike_screen_drops"), 3,
-                            QStringLiteral("Screened messages inside the strike window that earn a verdict; 0 turns the rule off."), akashi::atLeast(0)),
+                            QStringLiteral("Screened messages inside the strike window that earn a verdict; 0 turns the rule off."), akashi::atLeast(0), l_options(QStringLiteral("Blocked messages until a verdict"))),
         akashi::ConfigEntry(QStringLiteral("strike_window_seconds"), 60,
-                            QStringLiteral("The screen-strike window, in seconds."), akashi::atLeast(1)),
+                            QStringLiteral("The screen-strike window, in seconds."), akashi::atLeast(1), l_options(QStringLiteral("Blocked messages, seconds"))),
         akashi::ConfigEntry(QStringLiteral("modcall_flood_count"), 3,
-                            QStringLiteral("Modcalls inside the window that earn a warning; 0 turns the rule off."), akashi::atLeast(0)),
+                            QStringLiteral("Modcalls inside the window that earn a warning; 0 turns the rule off."), akashi::atLeast(0), l_options(QStringLiteral("Modcall flood, modcalls"))),
         akashi::ConfigEntry(QStringLiteral("modcall_flood_seconds"), 30,
-                            QStringLiteral("The modcall window, in seconds."), akashi::atLeast(1)),
+                            QStringLiteral("The modcall window, in seconds."), akashi::atLeast(1), l_options(QStringLiteral("Modcall flood, seconds"))),
         akashi::ConfigEntry(QStringLiteral("mute_minutes"), 5,
-                            QStringLiteral("The first mute length, in minutes."), akashi::atLeast(1)),
+                            QStringLiteral("The first mute length, in minutes."), akashi::atLeast(1), l_options(QStringLiteral("First mute, minutes"))),
         akashi::ConfigEntry(QStringLiteral("mute_minutes_repeat"), 30,
-                            QStringLiteral("The repeat-offender mute length, in minutes."), akashi::atLeast(1)),
+                            QStringLiteral("The repeat-offender mute length, in minutes."), akashi::atLeast(1), l_options(QStringLiteral("Later mutes, minutes"))),
         akashi::ConfigEntry(QStringLiteral("kick_after_incidents"), 4,
-                            QStringLiteral("The incident count at which a verdict becomes a kick."), akashi::atLeast(1)),
+                            QStringLiteral("The incident count at which a verdict becomes a kick."), akashi::atLeast(1), l_options(QStringLiteral("Kick after"))),
         akashi::ConfigEntry(QStringLiteral("notify_moderators"), true,
-                            QStringLiteral("Whether logged-in moderators are told about the bot's actions.")),
+                            QStringLiteral("Whether logged-in moderators are told about the bot's actions."), {}, l_options(QStringLiteral("Tell moderators"))),
         akashi::ConfigEntry(QStringLiteral("exempt_authenticated"), true,
-                            QStringLiteral("Whether logged-in moderators are exempt from the bot entirely.")),
+                            QStringLiteral("Whether logged-in moderators are exempt from the bot entirely."), {}, l_options(QStringLiteral("Spare moderators"))),
     });
 
     if (!f_context.setting<bool>(QStringLiteral("enabled"))) {
@@ -89,11 +94,9 @@ bool ModbotPlugin::start(akashi::ServerPluginContext &f_context)
                             true, {akashi::TextChannel::Ic, akashi::TextChannel::Ooc});
 
     // Everything else is analysis: committed facts stream to the worker.
-    f_context.addObserver(akashi::IcMessageEvent::id, 0, std::bind_front(&ModbotPlugin::observeChatMessage, this, Event::Kind::IcMessage));
-    f_context.addObserver(akashi::OocMessageEvent::id, 0, std::bind_front(&ModbotPlugin::observeChatMessage, this, Event::Kind::OocMessage));
-    // Global chat, adverts, PMs and CM area-broadcasts leave the sender's
-    // area outside the ooc event; count them toward the same flood window.
-    f_context.addObserver(akashi::GlobalMessageEvent::id, 0, std::bind_front(&ModbotPlugin::observeChatMessage, this, Event::Kind::OocMessage));
+    f_context.addActionDone(QStringLiteral("say_ic"), 0, std::bind_front(&ModbotPlugin::observeChatMessage, this, Event::Kind::IcMessage));
+    // Global chat, adverts and PMs count toward the same flood window.
+    f_context.addActionDone(QStringLiteral("say_ooc"), 0, std::bind_front(&ModbotPlugin::observeChatMessage, this, Event::Kind::OocMessage));
     f_context.addObserver(akashi::ModcallEvent::id, 0, std::bind_front(&ModbotPlugin::observeModcall, this));
     f_context.addObserver(akashi::BanIssuedEvent::id, 0, std::bind_front(&ModbotPlugin::observeModeration, this, Event::Kind::BanIssued));
     f_context.addObserver(akashi::KickIssuedEvent::id, 0, std::bind_front(&ModbotPlugin::observeModeration, this, Event::Kind::KickIssued));
@@ -125,18 +128,18 @@ void ModbotPlugin::stop()
     }
 }
 
-bool ModbotPlugin::isExempt(int f_client_session_id) const
+bool ModbotPlugin::isExempt(int f_client_identity_id) const
 {
     if (!m_exempt_authenticated) {
         return false;
     }
-    const auto l_player = m_context->player(f_client_session_id);
+    const auto l_player = m_context->player(f_client_identity_id);
     return l_player && l_player->isAuthenticated();
 }
 
 std::optional<QString> ModbotPlugin::screenMessage(const QString &f_text, const akashi::TextFilterContext &f_context)
 {
-    if (m_rules_config.screen_patterns.isEmpty() || isExempt(f_context.client_session_id)) {
+    if (m_rules_config.screen_patterns.isEmpty() || isExempt(f_context.client_identity_id)) {
         return f_text;
     }
     for (const QRegularExpression &l_pattern : std::as_const(m_rules_config.screen_patterns)) {
@@ -154,54 +157,53 @@ std::optional<QString> ModbotPlugin::screenMessage(const QString &f_text, const 
     return f_text;
 }
 
-void ModbotPlugin::observeChatMessage(Event::Kind f_kind, const akashi::RuleContext &f_context)
+// Everything an event of a player has in common.
+static Event eventOf(Event::Kind f_kind, const akashi::Actor &f_actor)
 {
-    if (isExempt(f_context.client_session_id)) {
-        return;
-    }
     Event l_event;
     l_event.kind = f_kind;
     l_event.epoch = QDateTime::currentSecsSinceEpoch();
-    l_event.client_session_id = f_context.client_session_id;
-    l_event.character = f_context.payload.value(QStringLiteral("char_name")).toString();
-    l_event.ooc_name = f_context.payload.value(QStringLiteral("ooc_name")).toString();
-    l_event.message = f_context.payload.value(QStringLiteral("message")).toString();
-    // The payload carries no ipid; the main thread resolves it here, at
-    // enqueue time, so the worker never has to touch the directory.
-    if (const auto l_player = m_context->player(f_context.client_session_id)) {
-        l_event.ipid = l_player->ipid();
-    }
-    enqueue(l_event);
+    l_event.client_session_id = f_actor.client_session_id;
+    l_event.ipid = f_actor.ipid;
+    l_event.character = f_actor.character;
+    l_event.ooc_name = f_actor.ooc_name;
+    return l_event;
 }
 
-void ModbotPlugin::observeModcall(const akashi::RuleContext &f_context)
+void ModbotPlugin::observeChatMessage(Event::Kind f_kind, const akashi::ActionInfo &f_info)
 {
-    if (isExempt(f_context.client_session_id)) {
+    // What moderators say among themselves is none of the bot's business.
+    static const QStringList s_staff_channels{QStringLiteral("moderators"), QStringLiteral("globalModerator"), QStringLiteral("areaModerator")};
+    if (!f_info.actor.isPlayer() || isExempt(f_info.actor.client_identity_id) || s_staff_channels.contains(f_info.values.value(QStringLiteral("channel")).toString())) {
         return;
     }
-    Event l_event;
-    l_event.kind = Event::Kind::Modcall;
-    l_event.epoch = QDateTime::currentSecsSinceEpoch();
-    l_event.client_session_id = f_context.client_session_id;
-    l_event.ipid = f_context.payload.value(QStringLiteral("ipid")).toString();
-    l_event.character = f_context.payload.value(QStringLiteral("char_name")).toString();
-    l_event.ooc_name = f_context.payload.value(QStringLiteral("ooc_name")).toString();
-    l_event.area_name = f_context.payload.value(QStringLiteral("area_name")).toString();
-    l_event.message = f_context.payload.value(QStringLiteral("reason")).toString();
+    Event l_event = eventOf(f_kind, f_info.actor);
+    l_event.message = f_info.values.value(QStringLiteral("message")).toString();
     enqueue(l_event);
 }
 
-void ModbotPlugin::observeModeration(Event::Kind f_kind, const akashi::RuleContext &f_context)
+void ModbotPlugin::observeModcall(const akashi::ActionInfo &f_info)
+{
+    if (isExempt(f_info.actor.client_identity_id)) {
+        return;
+    }
+    Event l_event = eventOf(Event::Kind::Modcall, f_info.actor);
+    l_event.area_name = f_info.values.value(QStringLiteral("area_name")).toString();
+    l_event.message = f_info.values.value(QStringLiteral("reason")).toString();
+    enqueue(l_event);
+}
+
+void ModbotPlugin::observeModeration(Event::Kind f_kind, const akashi::ActionInfo &f_info)
 {
     // The bot's own kicks are in its history already.
-    if (f_context.payload.value(QStringLiteral("moderator")).toString() == s_name) {
+    if (f_info.values.value(QStringLiteral("moderator")).toString() == s_name) {
         return;
     }
     Event l_event;
     l_event.kind = f_kind;
     l_event.epoch = QDateTime::currentSecsSinceEpoch();
-    l_event.ipid = f_context.payload.value(QStringLiteral("target_ipid")).toString();
-    l_event.message = f_context.payload.value(QStringLiteral("reason")).toString();
+    l_event.ipid = f_info.values.value(QStringLiteral("target_ipid")).toString();
+    l_event.message = f_info.values.value(QStringLiteral("reason")).toString();
     enqueue(l_event);
 }
 

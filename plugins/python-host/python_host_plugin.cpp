@@ -264,33 +264,31 @@ static int handleFilter(void *f_data, const char *f_text, size_t f_text_length, 
     return l_keep;
 }
 
-// A "before" action refuses by returning the reason, or False.
-static void handleRule(void *f_data, int f_client_identity_id, int f_area_id, int f_floor_id,
-                       int f_value_count, const char *const *f_value_keys, const char *const *f_values,
-                       int f_argument_count, const char *const *f_argument_keys, const char *const *f_arguments,
-                       AkashiRuleResult *f_result)
+// A returned dict has new values, a text or False refuses.
+static void handleAction(void *f_data, int f_value_count, const char *const *f_value_keys, const char *const *f_values,
+                         int f_settings_count, const char *const *f_settings_keys, const char *const *f_settings,
+                         AkashiActionResult *f_result)
 {
-    PyObject *l_info = PyDict_New();
-    const auto l_add = [l_info](const char *f_key, PyObject *f_value) {
-        PyDict_SetItemString(l_info, f_key, f_value);
-        Py_DECREF(f_value);
-    };
-    l_add("client_identity_id", PyLong_FromLong(f_client_identity_id));
-    l_add("area_id", PyLong_FromLong(f_area_id));
-    l_add("floor_id", PyLong_FromLong(f_floor_id));
-    l_add("payload", makeDict(f_value_count, f_value_keys, f_values));
-    l_add("args", makeDict(f_argument_count, f_argument_keys, f_arguments));
-
-    PyObject *l_result = callHandler(f_data, l_info);
+    PyObject *l_values = makeDict(f_value_count, f_value_keys, f_values);
+    PyObject *l_result = f_settings_keys ? callHandler(f_data, l_values, makeDict(f_settings_count, f_settings_keys, f_settings)) : callHandler(f_data, l_values);
     if (!l_result) {
         return;
     }
-    if (PyUnicode_Check(l_result)) {
+    if (PyDict_Check(l_result)) {
+        const PythonFields l_new_values(l_result);
+        if (PyErr_Occurred()) {
+            PyErr_Print();
+        }
+        else {
+            akashi_action_set_values(f_result, l_new_values.count(), l_new_values.keys(), l_new_values.values());
+        }
+    }
+    else if (PyUnicode_Check(l_result)) {
         const QByteArray l_reason = textOf(l_result);
-        akashi_rule_refuse(f_result, l_reason.constData(), size_t(l_reason.size()));
+        akashi_action_refuse(f_result, l_reason.constData(), size_t(l_reason.size()));
     }
     else if (l_result == Py_False) {
-        akashi_rule_refuse(f_result, "", 0);
+        akashi_action_refuse(f_result, "", 0);
     }
     Py_DECREF(l_result);
 }

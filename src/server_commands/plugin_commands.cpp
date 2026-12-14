@@ -135,8 +135,7 @@ void registerPluginCommands(CommandRegistry &f_registry)
     CommandSpec l_spec;
     l_spec.name = QStringLiteral("plugin");
     l_spec.permissions = {permission::super};
-    l_spec.min_args = 1;
-    l_spec.usage = QStringLiteral("/plugin <list|load|unload|reload> [id] [--cascade]");
+    l_spec.arguments = {Argument::choice("what", {"list", "load", "unload", "reload"}), Argument::text("id").from("plugin").orNothing(), Argument::choice("option", {"--cascade"}).meaning("also unloads what needs the plugin").orNothing()};
     l_spec.description = QStringLiteral("Manage server plugins.");
 
     f_registry.registerCommand(l_spec, cmdPlugin, QStringLiteral("core"));

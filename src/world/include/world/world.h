@@ -21,7 +21,6 @@ class QSettings;
 namespace akashi {
 
 class RuleRegistry;
-class ServiceRegistry;
 
 // The map itself: every floor and area, how they are built from config,
 // saved back to it, and reshaped at runtime. Purely structural - clients,
@@ -33,7 +32,7 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     Q_OBJECT
 
   public:
-    World(RuleRegistry *f_rules, ServiceRegistry *f_services,
+    World(RuleRegistry *f_rules,
           QSettings *f_areas_ini, QObject *parent = nullptr);
 
     QString serviceId() const override;
@@ -77,9 +76,17 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     // raw areas.json the rule declarations load from.
     void buildFromConfig(const QString &f_rules_path);
 
-    // Replaces all "config"-owned rules on floors and areas with the
-    // declarations in the given file.
+    // Puts the rules from this file in place of those that came from a file
+    // before.
     void applyConfigRules(const QString &f_path);
+    // Gives their function to rules that had to wait for a plugin.
+    void connectRules();
+
+    // --- Rules ---
+
+    // The rules that count for this: first those of the area, then those of its
+    // floor that the area has none of the same name for.
+    QVector<AreaRule> rulesFor(const Area &f_area, const ActionInfo &f_info) const;
 
     // --- Saving ---
 
@@ -108,6 +115,9 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     void rebuild(const QString &f_rules_path);
 
   Q_SIGNALS:
+    // The rules of areas and floors were read from a file.
+    void rulesRead();
+
     // A new area exists; the server wires its jukebox packets and the
     // area-update broadcaster here.
     void areaBuilt(akashi::Area *f_area);
@@ -119,13 +129,14 @@ class AKASHI_CORE_EXPORT World : public QObject, public Service
     Area *buildArea(int f_area_id, const QString &f_name, int f_floor_id,
                     QSettings *f_settings = nullptr, const QString &f_settings_group = {});
     void applyDefaultFloorRules(Floor &f_floor);
+    // Adds rules and gives them their functions.
+    void attach(QVector<AreaRule> f_new, QVector<AreaRule> &f_rules) const;
 
     // Deletes the given areas and renumbers the survivors; returns the
     // old-to-new id mapping.
     QVector<int> compactAreas(QVector<int> f_removed_ids);
 
     RuleRegistry *m_rules;
-    ServiceRegistry *m_services;
     QSettings *m_areas_ini;
 
     QVector<Area *> m_areas;

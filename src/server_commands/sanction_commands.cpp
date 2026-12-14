@@ -250,7 +250,7 @@ void SanctionCommands::cmdUnblockDj(CommandContext &f_context)
 void SanctionCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("mute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("mute"), .permissions = {akashi::permission::sanction_mute}, .description = QStringLiteral("Mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdMute, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -258,7 +258,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUnmute, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("ooc_mute"), .aliases = {QStringLiteral("mute_ooc"), QStringLiteral("oocmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("ooc_mute"), .aliases = {QStringLiteral("mute_ooc"), QStringLiteral("oocmute")}, .permissions = {akashi::permission::sanction_ooc_mute}, .description = QStringLiteral("OOC-mutes a client, until a time like 1d12h, friday or 01.01.2028 18:00 if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdOocMute, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -266,7 +266,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdOocUnmute, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("block_wtce"), .aliases = {QStringLiteral("blockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Blocks a client from using judge controls, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("block_wtce"), .aliases = {QStringLiteral("blockwtce")}, .permissions = {akashi::permission::sanction_block_wtce}, .description = QStringLiteral("Blocks a client from using judge controls, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdBlockWtce, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -274,7 +274,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUnblockWtce, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("block_dj"), .aliases = {QStringLiteral("blockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("block_dj"), .aliases = {QStringLiteral("blockdj")}, .permissions = {akashi::permission::sanction_block_dj}, .description = QStringLiteral("Blocks a client from changing music, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdBlockDj, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -282,7 +282,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUnblockDj, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("gimp"), .permissions = {permission::sanction_gimp}, .description = QStringLiteral("Replaces a client's IC messages with canned lines, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("gimp"), .permissions = {permission::sanction_gimp}, .description = QStringLiteral("Replaces a client's IC messages with canned lines, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdGimp, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -290,7 +290,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUngimp, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("disemvowel"), .permissions = {permission::sanction_disemvowel}, .description = QStringLiteral("Strips the vowels from a client's IC messages, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("disemvowel"), .permissions = {permission::sanction_disemvowel}, .description = QStringLiteral("Strips the vowels from a client's IC messages, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdDisemvowel, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -298,7 +298,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUnDisemvowel, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("shake"), .permissions = {permission::sanction_shake}, .description = QStringLiteral("Shuffles the words of a client's IC messages, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("shake"), .permissions = {permission::sanction_shake}, .description = QStringLiteral("Shuffles the words of a client's IC messages, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdShake, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -306,7 +306,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUnShake, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("medieval"), .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Makes a client speak in medieval English, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").toTheEnd().orNothing()}},
+        {.name = QStringLiteral("medieval"), .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Makes a client speak in medieval English, until a time like 1d12h if one is given."), .arguments = {Argument::of("person", "person"), Argument::of("until", "until").suggesting({"30m", "1d", "7d"}).toTheEnd().orNothing()}},
         std::bind_front(&SanctionCommands::cmdMedieval, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -314,7 +314,7 @@ void SanctionCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&SanctionCommands::cmdUnmedieval, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("lift_sanction"), .aliases = {QStringLiteral("liftsanction")}, .permissions = {akashi::permission::sanction_mute, akashi::permission::sanction_ooc_mute, akashi::permission::sanction_block_dj, akashi::permission::sanction_block_wtce, akashi::permission::sanction_gimp, akashi::permission::sanction_disemvowel, akashi::permission::sanction_shake, akashi::permission::sanction_medieval, akashi::permission::sanction_charcurse}, .description = QStringLiteral("Lifts a stored sanction by IPID, whether the person is online or not."), .arguments = {Argument::of("person", "person"), Argument::text("sanction")}},
+        {.name = QStringLiteral("lift_sanction"), .aliases = {QStringLiteral("liftsanction")}, .permissions = {akashi::permission::sanction_mute, akashi::permission::sanction_ooc_mute, akashi::permission::sanction_block_dj, akashi::permission::sanction_block_wtce, akashi::permission::sanction_gimp, akashi::permission::sanction_disemvowel, akashi::permission::sanction_shake, akashi::permission::sanction_medieval, akashi::permission::sanction_charcurse}, .description = QStringLiteral("Lifts a stored sanction by IPID, whether the person is online or not."), .arguments = {Argument::of("person", "person"), Argument::text("sanction").from("sanction")}},
         std::bind_front(&SanctionCommands::cmdLiftSanction, this), QStringLiteral("core"));
 }
 

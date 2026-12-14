@@ -14,14 +14,13 @@
 
 namespace akashi {
 
+class Events;
 class CharacterList;
 class ClientPerson;
 class Log;
 class PlayerDirectory;
-class RuleRegistry;
 class Scheduler;
 class ServerDatabase;
-class ServiceRegistry;
 
 // Somebody a moderator means, who need not be here any more.
 struct Person
@@ -50,7 +49,7 @@ class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
 {
   public:
     CoreModerationService(const ServerDatabase &f_database, PlayerDirectory &f_players, const CharacterList &f_characters, Scheduler &f_scheduler,
-                          Log &f_log, RuleRegistry &f_rules, ServiceRegistry *f_services);
+                          Log &f_log, const Events &f_events);
 
     QList<BanHistoryEntry> banHistory(const QString &f_ipid) const override;
     QList<BanHistoryEntry> banHistoryByHwid(const QString &f_hwid) const override;
@@ -118,8 +117,7 @@ class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
     const CharacterList &m_characters;
     Scheduler &m_scheduler;
     Log &m_log;
-    RuleRegistry &m_rules;
-    ServiceRegistry *m_services;
+    const Events &m_events;
 };
 
 } // namespace akashi

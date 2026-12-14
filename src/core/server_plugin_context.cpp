@@ -7,6 +7,7 @@
 #include "core/console_menu.h"
 #include "core/database_service.h"
 #include "core/discord_hook.h"
+#include "core/events.h"
 #include "core/log_service.h"
 #include "core/network_service.h"
 #include "core/permission_registry.h"
@@ -49,6 +50,7 @@ QStringList ServerPluginContext::features()
         QStringLiteral("commands"),
         QStringLiteral("console"),
         QStringLiteral("discord"),
+        QStringLiteral("events"),
         QStringLiteral("internals"),
         QStringLiteral("log"),
         QStringLiteral("moderation"),
@@ -250,72 +252,42 @@ Refusal ServerPluginContext::performFor(int f_identity_id, const QString &f_acti
     return l_outcome.is_done ? std::nullopt : Refusal(l_outcome.text);
 }
 
-bool ServerPluginContext::addObserver(const QString &f_event, int f_order, ObserverFunction f_function)
+bool ServerPluginContext::addObserver(const QString &f_event, int f_order, ActionDone f_function)
 {
-    if (!allows(QStringLiteral("rules"), QStringLiteral("listen to ") + f_event)) {
+    if (!allows(QStringLiteral("events"), QStringLiteral("listen to ") + f_event)) {
         return false;
     }
-    const auto l_rules = server<RuleRegistry>("akashi.rules");
-    if (!l_rules || !f_function) {
+    const auto l_events = server<Events>("akashi.events");
+    return l_events && l_events->addObserver(f_event, f_order, std::move(f_function), pluginId());
+}
+
+bool ServerPluginContext::publishEvent(const QString &f_event, const QVariantMap &f_values, int f_area_id)
+{
+    if (!allows(QStringLiteral("events"), QStringLiteral("publish ") + f_event)) {
         return false;
     }
-    l_rules->registerObserver(f_event, f_order, std::move(f_function), pluginId());
+    const auto l_events = server<Events>("akashi.events");
+    if (!l_events) {
+        return false;
+    }
+    const auto l_world = server<World>("akashi.world");
+    l_events->tell(f_event, Actor::server(pluginId()), l_world ? l_world->areaById(f_area_id) : nullptr, f_values);
     return true;
 }
 
-bool ServerPluginContext::addBeforeAction(const QString &f_name, BeforeActionFactory f_factory)
+template <typename Function>
+bool ServerPluginContext::addRule(const QString &f_name, RuleFactory<Function> f_factory)
 {
-    if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule action ") + f_name)) {
+    if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule ") + f_name)) {
         return false;
     }
     const auto l_rules = server<RuleRegistry>("akashi.rules");
-    if (!l_rules || !f_factory || f_name.isEmpty() || l_rules->hasAction(f_name)) {
-        return false;
-    }
-    l_rules->registerBeforeAction(f_name, std::move(f_factory), pluginId());
-    return true;
+    return l_rules && l_rules->add(f_name, std::move(f_factory), pluginId());
 }
 
-bool ServerPluginContext::addAfterAction(const QString &f_name, AfterActionFactory f_factory)
-{
-    if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule action ") + f_name)) {
-        return false;
-    }
-    const auto l_rules = server<RuleRegistry>("akashi.rules");
-    if (!l_rules || !f_factory || f_name.isEmpty() || l_rules->hasAction(f_name)) {
-        return false;
-    }
-    l_rules->registerAfterAction(f_name, std::move(f_factory), pluginId());
-    return true;
-}
-
-bool ServerPluginContext::addTransformAction(const QString &f_name, TransformActionFactory f_factory)
-{
-    if (!allows(QStringLiteral("rules"), QStringLiteral("add the rule action ") + f_name)) {
-        return false;
-    }
-    const auto l_rules = server<RuleRegistry>("akashi.rules");
-    if (!l_rules || !f_factory || f_name.isEmpty() || l_rules->hasAction(f_name)) {
-        return false;
-    }
-    l_rules->registerTransformAction(f_name, std::move(f_factory), pluginId());
-    return true;
-}
-
-bool ServerPluginContext::publishEvent(const QString &f_event, const QVariantMap &f_payload)
-{
-    if (!allows(QStringLiteral("rules"), QStringLiteral("publish ") + f_event)) {
-        return false;
-    }
-    const auto l_rules = server<RuleRegistry>("akashi.rules");
-    if (!l_rules) {
-        return false;
-    }
-    RuleContext l_context;
-    l_context.payload = f_payload;
-    l_rules->notifyObservers(f_event, l_context);
-    return true;
-}
+bool ServerPluginContext::addChangeRule(const QString &f_name, RuleFactory<ActionChange> f_factory) { return addRule(f_name, std::move(f_factory)); }
+bool ServerPluginContext::addCheckRule(const QString &f_name, RuleFactory<ActionCheck> f_factory) { return addRule(f_name, std::move(f_factory)); }
+bool ServerPluginContext::addDoneRule(const QString &f_name, RuleFactory<ActionDone> f_factory) { return addRule(f_name, std::move(f_factory)); }
 
 // Jobs carry the plugin id, so two plugins may pick the same name.
 static QString jobId(const QString &f_plugin_id, const QString &f_id)

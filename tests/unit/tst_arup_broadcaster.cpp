@@ -19,7 +19,7 @@ class tst_ArupBroadcaster : public QObject
     void buildCmFree();
     void buildCmWithOwners();
     void buildLock();
-    void sendFullArupUnicasts();
+    void fullArupHasEveryType();
     void broadcastNowSendsImmediately();
     void signalCoalescesWithinOneTurn();
     void multipleTypesDirtyFlushOnce();
@@ -28,7 +28,7 @@ class tst_ArupBroadcaster : public QObject
     void playerCountNeverNegative();
     void floorArupOnlyContainsFloorAreas();
     void flushBroadcastsPerFloor();
-    void sendFullArupUsesFloor();
+    void fullArupIsForOneFloor();
 };
 
 void tst_ArupBroadcaster::buildPlayerCount()
@@ -106,25 +106,18 @@ void tst_ArupBroadcaster::buildLock()
     QCOMPARE(p.fields(), QStringList({"3", "FREE", "LOCKED"}));
 }
 
-void tst_ArupBroadcaster::sendFullArupUnicasts()
+void tst_ArupBroadcaster::fullArupHasEveryType()
 {
     akashi::Area a0(0, "Lobby", 0, 0);
     akashi::ArupBroadcaster b;
     b.addArea(&a0, 0);
 
-    QSignalSpy spy(&b, &akashi::ArupBroadcaster::arupUnicast);
-    b.sendFullArup(42, 0);
-
-    QCOMPARE(spy.size(), 4);
-    QCOMPARE(spy.at(0).at(1).toInt(), 42);
-    const auto p0 = spy.at(0).at(0).value<akashi::Packet>();
-    const auto p1 = spy.at(1).at(0).value<akashi::Packet>();
-    const auto p2 = spy.at(2).at(0).value<akashi::Packet>();
-    const auto p3 = spy.at(3).at(0).value<akashi::Packet>();
-    QCOMPARE(p0.fields().constFirst(), QStringLiteral("0"));
-    QCOMPARE(p1.fields().constFirst(), QStringLiteral("1"));
-    QCOMPARE(p2.fields().constFirst(), QStringLiteral("2"));
-    QCOMPARE(p3.fields().constFirst(), QStringLiteral("3"));
+    const QList<akashi::Packet> l_packets = b.fullArup(0);
+    QStringList l_types;
+    for (const akashi::Packet &l_packet : l_packets) {
+        l_types.append(l_packet.fields().constFirst());
+    }
+    QCOMPARE(l_types, QStringList({"0", "1", "2", "3"}));
 }
 
 void tst_ArupBroadcaster::broadcastNowSendsImmediately()
@@ -274,7 +267,7 @@ void tst_ArupBroadcaster::flushBroadcastsPerFloor()
     QCOMPARE(spy.at(1).at(1).toInt(), 1);
 }
 
-void tst_ArupBroadcaster::sendFullArupUsesFloor()
+void tst_ArupBroadcaster::fullArupIsForOneFloor()
 {
     akashi::Area a0(0, "Lobby", 0, 0);
     akashi::Area a1(1, "Court", 1, 0);
@@ -285,12 +278,7 @@ void tst_ArupBroadcaster::sendFullArupUsesFloor()
     b.addArea(&a0, 0);
     b.addArea(&a1, 1);
 
-    QSignalSpy spy(&b, &akashi::ArupBroadcaster::arupUnicast);
-    b.sendFullArup(42, 1);
-
-    QCOMPARE(spy.size(), 4);
-    const auto p = spy.at(0).at(0).value<akashi::Packet>();
-    QCOMPARE(p.fields(), QStringList({"0", "1"}));
+    QCOMPARE(b.fullArup(1).value(0).fields(), QStringList({"0", "1"}));
 }
 
 } // namespace unittests

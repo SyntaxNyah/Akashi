@@ -18,7 +18,6 @@
 
 #include "core/server.h"
 
-#include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
 #include "connection/listener.h"
@@ -34,7 +33,7 @@
 #include "core/actions/ooc_chat_actions.h"
 #include "core/actions/testimony_actions.h"
 #include "core/actions/timer_actions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
 #include "core/arup_broadcaster.h"
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
@@ -42,28 +41,30 @@
 #include "core/client_identity.h"
 #include "core/client_login.h"
 #include "core/client_session.h"
-#include "core/command_list_sender.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
 #include "core/console_menu.h"
 #include "core/core_authenticators.h"
+#include "core/core_rules.h"
 #include "core/core_text_filters.h"
 #include "core/database_service.h"
 #include "core/database_tasks.h"
 #include "core/discord_hook.h"
+#include "core/events.h"
 #include "core/ipid.h"
+#include "core/list_sender.h"
 #include "core/log_service.h"
 #include "core/login_setup.h"
 #include "core/moderation_service.h"
 #include "core/network_service.h"
 #include "core/permission_registry.h"
 #include "core/permission_setup.h"
-#include "core/rule_actions.h"
 #include "core/scheduler.h"
 #include "core/server_database.h"
 #include "core/server_plugins.h"
 #include "core/server_publisher.h"
 #include "core/server_settings.h"
+#include "core/setting_pages.h"
 #include "core/text_filter_registry.h"
 #include "core/world_editor.h"
 #include "log/text_log_writer.h"
@@ -78,6 +79,7 @@
 #include "protocol/ao2_format.h"
 #include "protocol/packet.h"
 #include "server_commands/area_commands.h"
+#include "server_commands/argument_lists.h"
 #include "server_commands/argument_types.h"
 #include "server_commands/authentication_commands.h"
 #include "server_commands/ban_commands.h"
@@ -85,6 +87,7 @@
 #include "server_commands/character_commands.h"
 #include "server_commands/charcurse_commands.h"
 #include "server_commands/chat_commands.h"
+#include "server_commands/config_commands.h"
 #include "server_commands/help_commands.h"
 #include "server_commands/music_commands.h"
 #include "server_commands/permission_commands.h"
@@ -323,7 +326,7 @@ void Server::buildCore()
     auto *l_discord_hook = new DiscordHook(l_network_service ? l_network_service->networkManager() : nullptr, this);
     m_services->registerService(std::shared_ptr<DiscordHook>(l_discord_hook, [](auto *) {}));
 
-    m_world = new World(m_rules, m_services, m_config_store->settings(QStringLiteral("areas")), this);
+    m_world = new World(m_rules, m_config_store->settings(QStringLiteral("areas")), this);
     m_services->registerService(std::shared_ptr<World>(m_world, [](auto *) {}));
     m_services->registerService(std::shared_ptr<PlayerDirectory>(&m_players, [](auto *) {}));
     connect(m_world, &World::areaBuilt, this, &Server::onAreaBuilt);
@@ -355,36 +358,40 @@ void Server::buildCore()
     m_services->registerService(std::shared_ptr<LogService>(m_log_service, [](auto *) {}));
     m_services->registerService(std::shared_ptr<TextFilterRegistry>(m_text_filters, [](auto *) {}));
     m_services->registerService(std::shared_ptr<RuleRegistry>(m_rules, [](auto *) {}));
-    m_area_rules = std::make_unique<AreaRules>(*m_world, *m_rules, m_services);
-    m_actions = new Actions(*m_world, m_players, *m_area_rules, *m_log_service);
+    m_events = std::make_shared<Events>(*m_world);
+    m_services->registerService(m_events);
+    m_actions = new Actions(*m_world, m_players, *m_log_service);
     m_services->registerService(std::shared_ptr<Actions>(m_actions, [](auto *) {}));
     m_services->registerService(std::shared_ptr<AuthenticatorRegistry>(m_logins, [](auto *) {}));
 
     m_area_updates = new ArupBroadcaster(this);
     m_area_updates->setOwnerFormatter(std::bind_front(&Server::formatAreaOwner, this));
     connect(m_area_updates, &ArupBroadcaster::arupFloorBroadcast, this, &Server::onAreaUpdate);
-    connect(m_area_updates, &ArupBroadcaster::arupUnicast, this, [this](const Packet &f_packet, int f_identity_id) {
-        if (ClientIdentity *l_identity = m_players.identityById(f_identity_id)) {
-            l_identity->sendPacket(f_packet);
-        }
-    });
+    m_area_overview = std::make_unique<AreaOverview>(*m_world, m_players, *m_area_updates, *m_settings);
     createActions();
-    registerCoreRuleActions({.players = &m_players, .world = m_world, .characters = &m_characters, .text_filters = m_text_filters, .broadcaster = m_broadcaster.get(), .area_updates = m_area_updates, .settings = m_settings}, *m_rules);
+    addCoreRules({.players = &m_players, .world = m_world, .characters = &m_characters, .text_filters = m_text_filters, .broadcaster = m_broadcaster.get(), .settings = m_settings}, *m_rules);
     m_console_menu = new ConsoleMenu({.players = &m_players, .world = m_world, .broadcaster = m_broadcaster.get(), .services = m_services, .config = m_config_store, .settings = m_settings, .authenticators = m_logins, .accounts = &m_database->accounts, .roles = m_roles}, this);
     m_services->registerService(std::shared_ptr<ConsoleMenu>(m_console_menu, [](auto *) {}));
-    m_moderation = std::make_shared<CoreModerationService>(*m_database, m_players, m_characters, *m_scheduler, *m_log_service, *m_rules, m_services);
+    m_moderation = std::make_shared<CoreModerationService>(*m_database, m_players, m_characters, *m_scheduler, *m_log_service, *m_events);
     m_services->registerService(m_moderation);
 
     m_commands = new CommandService({.players = &m_players, .moderation = m_moderation.get(), .broadcaster = m_broadcaster.get(), .actions = m_actions, .settings = m_settings, .services = m_services});
     m_services->registerService(std::shared_ptr<CommandService>(m_commands, [](auto *) {}));
     commands::registerArgumentTypes(*m_commands);
-    m_command_lists = new CommandListSender(*m_commands, this);
-    m_permissions->setGrantsChanged(std::bind_front(&CommandListSender::checkEverybody, m_command_lists));
+    m_setting_pages = std::make_unique<SettingPages>(*m_config_store, *m_commands);
+    m_lists = new ListSender(this);
+    m_permissions->setGrantsChanged(std::bind_front(&ListSender::checkEverybody, m_lists));
+    connect(m_config_store, &ConfigStore::valueChanged, m_lists, &ListSender::checkEverybody);
+    connect(m_config_store, &ConfigStore::configReloaded, m_lists, &ListSender::checkEverybody);
+    // What the page of an area shows.
+    for (const char *l_action : {"change_area_setting", "change_area_message", "change_background", "change_background_side", "change_document", "change_evidence_access", "change_lock", "change_status"}) {
+        m_actions->addDone(l_action, 0, [this](const ActionInfo &f_info) { m_lists->checkArea(f_info.area_id); }, QStringLiteral("core"));
+    }
 
     m_login = std::make_unique<ClientLogin>(*m_logins, *m_auth_throttle, *m_log_service, *m_settings);
     m_login_setup = std::make_unique<LoginSetup>(*m_settings, *m_config_store, *m_logins, m_database->accounts);
     m_permission_setup = std::make_unique<PermissionSetup>(*m_permissions, *m_roles, *m_world, *m_config_store);
-    m_world_editor = std::make_unique<WorldEditor>(*m_world, m_players, m_characters, *m_broadcaster, *m_area_rules, *m_area_updates, *m_config_store, *m_permissions, *m_permission_setup);
+    m_world_editor = std::make_unique<WorldEditor>(*m_world, m_players, *m_broadcaster, *m_movement_actions, *m_area_updates, *m_config_store, *m_permissions, *m_permission_setup);
     m_database_tasks = std::make_unique<DatabaseTasks>(*m_database_service, *m_database, *m_scheduler, *m_settings, m_players);
 }
 
@@ -402,7 +409,7 @@ void Server::createActions()
     m_timer_actions = std::make_unique<TimerActions>(*m_actions, *m_world);
     m_judge_actions = std::make_unique<JudgeActions>(*m_actions, m_players);
     m_broadcaster = std::make_unique<Broadcaster>(*m_world, m_players, m_characters);
-    m_movement_actions = std::make_unique<MovementActions>(*m_actions, m_players, *m_world, m_characters, *m_area_rules, *m_broadcaster, *m_settings);
+    m_movement_actions = std::make_unique<MovementActions>(*m_actions, m_players, *m_world, m_characters, *m_events, *m_area_overview, *m_broadcaster, *m_settings);
     m_character_actions = std::make_unique<CharacterActions>(*m_actions, m_players, m_characters, *m_broadcaster);
 }
 
@@ -466,6 +473,11 @@ void Server::loadContent()
 // /reloadrules.
 void Server::connectReload()
 {
+    const auto l_limit_logins = [this] { m_auth_throttle->setLimits(m_settings->max_login_attempts(), m_settings->login_lockout_seconds()); };
+    connect(m_settings->max_login_attempts.notifier(), &SettingNotifier::changed, this, l_limit_logins);
+    connect(m_settings->login_lockout_seconds.notifier(), &SettingNotifier::changed, this, l_limit_logins);
+    connect(m_settings->logging.notifier(), &SettingNotifier::changed, this, &Server::applyLoggingMode);
+
     const auto l_then = [this](auto f_function) { connect(m_config_store, &ConfigStore::configReloaded, this, f_function); };
     l_then(&Server::reloadBackgrounds);
     // The texts have the addresses that songs may come from.
@@ -480,11 +492,9 @@ void Server::connectReload()
     l_then([this] { m_network_bans.load(configPath("ipbans.json")); });
     l_then([this] { m_log_service->reloadTemplates(); });
     l_then(&Server::reloadPermissions);
-    l_then([this] { m_auth_throttle->setLimits(m_settings->max_login_attempts(), m_settings->login_lockout_seconds()); });
     l_then([this] { m_login_setup->warnAboutChange(); });
-    l_then(&Server::applyLoggingMode);
     // Plugins hear of it last.
-    l_then([this] { m_rules->publish(ConfigReloadedEvent::id, {}, m_services); });
+    l_then([this] { m_events->tell(ConfigReloadedEvent{}, Actor()); });
 }
 
 void Server::registerCommands()
@@ -494,22 +504,39 @@ void Server::registerCommands()
         f_commands->registerIn(*m_commands);
         m_core_handlers.append(f_commands);
     };
+    const auto l_group = [this](const char *f_section, const char *f_title, const char *f_icon) {
+        m_commands->groupNewCommands({.title = QString::fromLatin1(f_title), .icon = QString::fromLatin1(f_icon), .section = QString::fromLatin1(f_section)});
+    };
+    l_add(std::make_shared<ChatCommands>(*m_ooc_chat_actions, *m_world));
+    l_group("Courtroom", "Chat", "chat");
+    l_add(std::make_shared<CharacterCommands>(*m_character_actions, m_players, m_characters));
+    l_group("Courtroom", "Characters", "person");
+    l_add(std::make_shared<RoleplayCommands>(*m_notecard_actions, *m_timer_actions, *m_world, *m_settings, *m_broadcaster, m_texts));
+    l_group("Courtroom", "Dice and roleplay", "dice");
+    l_add(std::make_shared<CasingCommands>(*m_area_actions, *m_evidence_actions, *m_testimony_actions));
+    l_group("Courtroom", "Case", "scales");
+    l_add(std::make_shared<MusicCommands>(*m_area_actions, *m_music_actions));
+    l_group("Courtroom", "Music", "note");
     l_add(std::make_shared<AreaCommands>(*m_area_actions, *m_background_actions, *m_movement_actions, m_players, *m_world));
+    l_group("Areas", "This area", "home");
     l_add(std::make_shared<WorldCommands>(*m_world, *m_world_editor));
-    l_add(std::make_shared<AuthenticationCommands>(*m_logins, m_database->accounts, *m_roles, *m_settings));
-    l_add(std::make_shared<PermissionCommands>(m_players, *m_world, *m_roles, *m_commands, *m_permissions, *m_permission_setup));
-    l_add(std::make_shared<BanCommands>(m_players, m_database->bans, *m_settings, *m_moderation));
+    l_group("Areas", "Floors and areas", "grid");
+    l_add(std::make_shared<RuleCommands>(*m_world, *m_world_editor, *m_permission_setup, *m_rules, *m_actions, *m_log_service));
+    l_group("Areas", "Rules", "list");
     l_add(std::make_shared<SanctionCommands>(m_players, m_database->sanctions, *m_settings, *m_moderation, m_texts));
     l_add(std::make_shared<CharcurseCommands>(*m_character_actions, *m_settings, *m_broadcaster, m_characters, *m_moderation));
-    l_add(std::make_shared<CharacterCommands>(*m_character_actions, m_players, m_characters));
-    l_add(std::make_shared<ChatCommands>(*m_ooc_chat_actions, *m_world));
-    l_add(std::make_shared<CasingCommands>(*m_area_actions, *m_evidence_actions, *m_testimony_actions));
-    l_add(std::make_shared<MusicCommands>(*m_area_actions, *m_music_actions));
-    l_add(std::make_shared<RoleplayCommands>(*m_notecard_actions, *m_timer_actions, *m_world, *m_settings, *m_broadcaster, m_texts));
-    l_add(std::make_shared<RuleCommands>(*m_world, *m_world_editor, *m_permission_setup, *m_rules, *m_log_service));
+    l_group("Moderation", "Sanctions", "gag");
+    l_add(std::make_shared<BanCommands>(m_players, m_database->bans, *m_settings, *m_moderation));
+    l_group("Moderation", "Kicks and bans", "hammer");
+    l_add(std::make_shared<AuthenticationCommands>(*m_logins, m_database->accounts, *m_roles, *m_settings));
+    l_add(std::make_shared<PermissionCommands>(m_players, *m_world, *m_roles, *m_commands, *m_permissions, *m_permission_setup));
+    l_group("Server", "Accounts", "shield");
     l_add(std::make_shared<HelpCommands>(*m_world, *m_commands));
     l_add(std::make_shared<ServerCommands>(m_players, *m_settings, *m_broadcaster, *m_config_store));
+    l_add(std::make_shared<ConfigCommands>(*m_config_store, *m_setting_pages, *m_log_service));
     registerPluginCommands(*m_commands);
+    l_group("Server", "Server", "gear");
+    registerArgumentLists(*m_commands, {.roles = *m_roles, .accounts = m_database->accounts, .actions = *m_actions, .backgrounds = *m_background_actions, .config = *m_config_store, .rules = *m_rules, .services = *m_services, .texts = m_texts, .world = *m_world});
 }
 
 void Server::registerPackets()
@@ -520,15 +547,15 @@ void Server::registerPackets()
         m_core_handlers.append(f_packets);
     };
     l_add(std::make_shared<HandshakePackets>(*m_settings, m_characters, *m_world, m_players, m_database->bans, *m_logins, *m_moderation, *m_log_service));
-    l_add(std::make_shared<JoinPackets>(*m_settings, m_characters, *m_world, m_players, *m_area_rules, *m_broadcaster, *m_area_updates, m_player_list, *m_movement_actions, *m_character_actions));
-    l_add(std::make_shared<ChatPackets>(*m_settings, *m_ooc_chat_actions, *m_commands, *m_command_lists, *m_text_filters, *m_login, *m_log_service));
+    l_add(std::make_shared<JoinPackets>(*m_settings, m_characters, *m_world, m_players, *m_area_overview, *m_broadcaster, *m_area_updates, m_player_list, *m_movement_actions, *m_character_actions));
+    l_add(std::make_shared<ChatPackets>(*m_settings, *m_ooc_chat_actions, *m_commands, *m_setting_pages, *m_lists, *m_text_filters, *m_login, *m_log_service));
     l_add(std::make_shared<IcPackets>(*m_ic_chat_actions));
     l_add(std::make_shared<EvidencePackets>(*m_evidence_actions));
     l_add(std::make_shared<MusicPackets>(*m_music_actions, *m_movement_actions, *m_world));
     l_add(std::make_shared<JudgePackets>(*m_judge_actions));
     l_add(std::make_shared<CasingPackets>(m_players));
     l_add(std::make_shared<ModerationPackets>(*m_settings, m_players, *m_logins, *m_moderation, *m_login));
-    l_add(std::make_shared<ModcallPackets>(*m_settings, m_players, *m_log_service, *m_text_writer, *m_rules, m_services));
+    l_add(std::make_shared<ModcallPackets>(*m_settings, m_players, *m_log_service, *m_text_writer, *m_events));
 }
 
 void Server::startPlugins()
@@ -550,9 +577,11 @@ void Server::startPlugins()
 
     const QStringList l_plugin_allowlist = readEntries(configPath("plugins.ini"));
     m_plugin_manager->startPlugins(l_plugin_allowlist);
-    // After the plugins, so that the files can name their commands and permissions.
-    applyCommandExtensions();
-    reloadPermissions();
+    // After the plugins, so that the files can name what they have.
+    onPluginLoaded();
+    const auto l_warn = [this] { warnAboutRules(*m_world, *m_rules, *m_actions); };
+    l_warn();
+    connect(m_world, &World::rulesRead, this, l_warn);
 }
 
 void Server::applyCommandExtensions()
@@ -562,15 +591,16 @@ void Server::applyCommandExtensions()
 
 void Server::onPluginLoaded()
 {
-    // The files may have named its commands and permissions before it was there.
+    // The files may have named its commands, permissions and rules before it was there.
     applyCommandExtensions();
     reloadPermissions();
+    m_world->connectRules();
 }
 
 void Server::reloadPermissions()
 {
     m_permission_setup->reload();
-    m_command_lists->checkEverybody();
+    m_lists->checkEverybody();
 }
 
 void Server::applyLoggingMode()
@@ -685,7 +715,7 @@ void Server::onConnected(Connection *f_connection)
     m_players.addClient(&l_person);
     m_moderation->applyStoredSanctions(l_person);
     connect(client, &ClientSession::connectionClosed, this, std::bind_front(&Server::onConnectionClosed, this, client));
-    connect(&l_person, &ClientPerson::permissionsChanged, m_command_lists, [this, &l_person] { m_command_lists->checkPerson(l_person); });
+    connect(&l_person, &ClientPerson::permissionsChanged, m_lists, [this, &l_person] { m_lists->checkPerson(l_person); });
     connect(&l_person, &ClientPerson::identityKnown, this, std::bind_front(&Server::takeOldPlace, this, client));
     connect(client, &ClientSession::reconnectTimedOut, this, std::bind_front(&Server::removeSession, this, client));
 
@@ -731,14 +761,8 @@ void Server::removeSession(ClientSession *f_client)
         return;
     }
     ClientPerson &l_person = f_client->person();
-    PlayerDisconnectedEvent l_event;
-    l_event.client_session_id = l_person.sessionId();
-    l_event.client_identity_id = f_client->identity().id();
-    l_event.was_joined = l_person.isJoined();
-    l_event.ipid = l_person.ipid;
-    l_event.hwid = l_person.hwid;
-    l_event.char_name = f_client->identity().showname();
-    l_event.ooc_name = f_client->identity().oocName();
+    const PlayerDisconnectedEvent l_event{.was_joined = l_person.isJoined(), .hwid = l_person.hwid};
+    const Actor l_actor = f_client->identity().actor();
 
     const bool l_was_joined = l_person.isJoined();
     if (l_was_joined) {
@@ -761,7 +785,7 @@ void Server::removeSession(ClientSession *f_client)
     f_client->deleteLater();
 
     // The player is fully gone; plugins clean up whatever they keyed on them.
-    m_rules->publish(PlayerDisconnectedEvent::id, eventToMap(l_event), m_services, l_event.client_identity_id, l_event.client_session_id);
+    m_events->tell(l_event, l_actor);
 }
 
 QString Server::formatAreaOwner(int f_owner_id) const
@@ -788,7 +812,7 @@ void Server::onAreaBuilt(Area *f_area)
     connect(f_area->jukebox(), &Jukebox::musicListChanged, this, std::bind_front(&Server::onJukeboxMusicListChanged, this, f_area));
     connect(f_area->jukebox(), &Jukebox::songStarted, this, std::bind_front(&Server::onJukeboxSongStarted, this, f_area));
     m_area_updates->addArea(f_area, f_area->floorId());
-    m_command_lists->watchArea(f_area);
+    m_lists->watchArea(f_area);
 }
 
 void Server::onAreaAboutToBeRemoved(Area *f_area) { m_area_updates->removeArea(f_area); }
@@ -810,22 +834,19 @@ void Server::onJukeboxSongStarted(Area *f_area, const JukeboxSong &f_song)
 void Server::onPluginAboutToUnload(const QString &f_plugin_id)
 {
     // Looked at when its commands are gone.
-    m_command_lists->checkEverybody();
-
-    const QStringList l_owned = m_rules->actionsOwnedBy(f_plugin_id);
-    const QSet<QString> l_actions(l_owned.begin(), l_owned.end());
+    m_lists->checkEverybody();
 
     int l_removed = 0;
     for (Floor &l_floor : m_world->floors()) {
-        l_removed += RuleRegistry::removeRules(f_plugin_id, l_actions, l_floor.before_rules, l_floor.after_rules, l_floor.transform_rules);
+        l_removed += m_rules->detach(f_plugin_id, l_floor.rules);
     }
-    const QVector<Area *> l_sweep_areas = m_world->areas();
-    for (Area *l_area : l_sweep_areas) {
-        l_removed += RuleRegistry::removeRules(f_plugin_id, l_actions, l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+    const QVector<Area *> l_areas = m_world->areas();
+    for (Area *l_area : l_areas) {
+        l_removed += m_rules->detach(f_plugin_id, l_area->rules());
         l_area->jukebox()->dropPolicyOf(f_plugin_id);
     }
     if (l_removed > 0) {
-        qCInfo(akashiPlugins) << "Removed" << l_removed << "rule(s) that belonged to plugin" << f_plugin_id;
+        qCInfo(akashiPlugins) << "Stopped" << l_removed << "area rule(s) of plugin" << f_plugin_id;
     }
 }
 

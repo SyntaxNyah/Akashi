@@ -128,15 +128,15 @@ static void cmdFirstPerson(CommandContext &f_context)
 void CharacterCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("pos"), .permissions = {permission::characters_pos}, .description = QStringLiteral("Moves you to a position in the area (def, pro, wit, jud, ...)."), .arguments = {Argument::text("position")}},
+        {.name = QStringLiteral("pos"), .permissions = {permission::characters_pos}, .description = QStringLiteral("Moves you to a position in the area (def, pro, wit, jud, ...)."), .arguments = {Argument::text("position").from("position")}},
         std::bind_front(&CharacterCommands::cmdPos, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("forcepos"), .permissions = {permission::cm_forcepos}, .description = QStringLiteral("Forces a client to a position."), .arguments = {Argument::text("position"), Argument::text("id").meaning("a person, or * for everyone in the area")}},
+        {.name = QStringLiteral("forcepos"), .permissions = {permission::cm_forcepos}, .description = QStringLiteral("Forces a client to a position."), .arguments = {Argument::text("position").from("position"), Argument::text("id").from("person").suggesting({"*"}).meaning("a person, or * for everyone in the area")}},
         std::bind_front(&CharacterCommands::cmdForcePos, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("switch"), .permissions = {permission::characters_switch}, .description = QStringLiteral("Switches you to the named character."), .arguments = {Argument::rest("character")}},
+        {.name = QStringLiteral("switch"), .permissions = {permission::characters_switch}, .description = QStringLiteral("Switches you to the named character."), .arguments = {Argument::rest("character").from("character")}},
         std::bind_front(&CharacterCommands::cmdSwitch, this), QStringLiteral("core"));
 
     f_registry.registerCommand(

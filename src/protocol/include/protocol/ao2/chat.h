@@ -53,6 +53,27 @@ struct PROTOCOL_EXPORT CommandListToClient
     akashi::Packet write() const;
 };
 
+// STL: the client wants a page of settings, now and whenever it changes. Without
+// a name it wants the list of pages.
+struct PROTOCOL_EXPORT SettingListToServer
+{
+    QString page;
+
+    static std::optional<SettingListToServer> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
+// STL: the settings of a page, or the pages when page is empty. Each value is
+// a JSON object; SettingPages says what is in it.
+struct PROTOCOL_EXPORT SettingListToClient
+{
+    QString page;
+    QStringList settings;
+
+    static std::optional<SettingListToClient> read(const akashi::Packet &f_packet);
+    akashi::Packet write() const;
+};
+
 // CT: a chat line. Clients show lines from the server in another colour.
 struct PROTOCOL_EXPORT ChatToClient
 {

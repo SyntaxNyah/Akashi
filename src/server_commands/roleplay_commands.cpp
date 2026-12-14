@@ -221,7 +221,7 @@ void RoleplayCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&RoleplayCommands::cmdRoll, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("rolla"), .permissions = {permission::roleplay_rolla}, .description = QStringLiteral("Rolls a named die from the dice config."), .arguments = {Argument::rest("name")}},
+        {.name = QStringLiteral("rolla"), .permissions = {permission::roleplay_rolla}, .description = QStringLiteral("Rolls a named die from the dice config."), .arguments = {Argument::rest("name").from("dice")}},
         std::bind_front(&RoleplayCommands::cmdRollA, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -233,7 +233,7 @@ void RoleplayCommands::registerIn(CommandRegistry &f_registry)
         l_timer.name = QStringLiteral("timer");
         l_timer.permissions = {permission::cm_timer};
         l_timer.usage = QStringLiteral("/timer [id] [time|start|pause|hide]");
-        l_timer.arguments = {Argument::number("id").between(0, 4).orNothing(), Argument::text("action").meaning("a time like 00:05:00, or start, pause or hide").orNothing()};
+        l_timer.arguments = {Argument::number("id").between(0, 4).orNothing(), Argument::text("action").suggesting({"start", "pause", "hide", "00:05:00"}).meaning("a time like 00:05:00, or start, pause or hide").orNothing()};
         l_timer.description = QStringLiteral("Shows or controls the area's timers.");
         l_timer.escalates_to = permission::timer_global;
         l_timer.escalates_when = QStringLiteral("altering timer 0, the server-wide one");

@@ -8,12 +8,11 @@
 
 namespace akashi {
 
-class AreaRules;
 class ArupBroadcaster;
 class Broadcaster;
-class CharacterList;
 class ClientIdentity;
 class ConfigStore;
+class MovementActions;
 class PermissionRegistry;
 class PermissionSetup;
 class PlayerDirectory;
@@ -26,8 +25,8 @@ class World;
 class WorldEditor
 {
   public:
-    WorldEditor(World &f_world, const PlayerDirectory &f_players, const CharacterList &f_characters, const Broadcaster &f_broadcaster,
-                const AreaRules &f_rules, ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup);
+    WorldEditor(World &f_world, const PlayerDirectory &f_players, const Broadcaster &f_broadcaster,
+                const MovementActions &f_movement_actions, ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup);
 
     // The ID of the new one, or -1 when the name or the floor is no good.
     int createArea(const QString &f_name, int f_floor_id);
@@ -68,13 +67,11 @@ class WorldEditor
     void renumberAreas(const QVector<int> &f_new_ids);
     // Where everybody is who joined, if f_counts says that it matters.
     QVector<Place> places(const std::function<bool(const ClientIdentity &f_identity)> &f_counts) const;
-    void putInto(ClientIdentity &f_identity, int f_area_id) const;
 
     World &m_world;
     const PlayerDirectory &m_players;
-    const CharacterList &m_characters;
     const Broadcaster &m_broadcaster;
-    const AreaRules &m_rules;
+    const MovementActions &m_movement_actions;
     ArupBroadcaster &m_area_updates;
     ConfigStore &m_config;
     PermissionRegistry &m_permissions;

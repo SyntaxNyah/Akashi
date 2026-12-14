@@ -118,7 +118,7 @@ void CharcurseCommands::cmdUnCharCurse(CommandContext &f_context)
 void CharcurseCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("charcurse"), .permissions = {permission::sanction_charcurse}, .description = QStringLiteral("Restricts a client to the listed characters."), .arguments = {Argument::of("person", "person"), Argument::rest("characters").orNothing().meaning("names with commas between them")}},
+        {.name = QStringLiteral("charcurse"), .permissions = {permission::sanction_charcurse}, .description = QStringLiteral("Restricts a client to the listed characters."), .arguments = {Argument::of("person", "person"), Argument::rest("characters").from("character").orNothing().meaning("names with commas between them")}},
         std::bind_front(&CharcurseCommands::cmdCharCurse, this), QStringLiteral("core"));
 
     f_registry.registerCommand(

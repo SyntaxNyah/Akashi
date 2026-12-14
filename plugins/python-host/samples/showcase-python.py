@@ -2,7 +2,7 @@
 {
     "id": "akashi.showcase-python",
     "version": "1.0.0",
-    "uses": ["commands", "console", "permissions", "rules", "text-filters"],
+    "uses": ["commands", "console", "events", "permissions", "rules", "text-filters"],
     "about": "The Python showcase, by the akashi dev team."
 }
 """
@@ -52,17 +52,17 @@ def on_modcall(payload):
 akashi.subscribe_event("showcase.roll", on_roll)
 akashi.subscribe_event("modcall", on_modcall)
 
-# A rule action for the area rule system: an after action reacts to events
-# that actually happened in areas it is attached to.
+# A rule that owners attach to areas. One for "done" hears of what has happened
+# there.
 ic_tallied = 0
 
 
-def tally_rule(info):
+def tally_rule(values, settings):
     global ic_tallied
     ic_tallied += 1
 
 
-akashi.register_rule_action("py.tally", "after", tally_rule)
+akashi.register_rule("py.tally", "done", tally_rule)
 
 
 def tally_command(ctx, args):

@@ -31,8 +31,6 @@ class tst_ConfigLoading : public QObject
     void iprangeBans();
     void areaRules();
     void areaRulesSkipNameless();
-    void areaRulesReadTransformBuckets();
-    void deprecatedSettingNamesRemapOrRefuse();
     void malformedAreaRulesFilesLoadNothing();
     void areaSectionsAreSortedByNumber();
     void malformedMusicListLoadsNothing();
@@ -139,21 +137,15 @@ void tst_ConfigLoading::areaRules()
         "floors": {
             "Courtroom": {
                 "rules": {
-                    "ic_message_sent": {
-                        "before": [{"action": "block", "message": "Silence in the court."}]
-                    },
-                    "player_joined": {
-                        "after": [{"action": "send_message", "message": "All rise.", "target": "player"}]
-                    }
+                    "say_ic": [{"rule": "block", "message": "Silence in the court."}, {"rule": "apply_filter", "filter": "medieval"}],
+                    "entered_area": [{"rule": "send_message", "message": "All rise."}]
                 }
             }
         },
         "0:Basement": {
             "background": "gs4",
             "rules": {
-                "evidence_added": {
-                    "before": [{"action": "check_setting", "setting": "evidence_allowed"}]
-                }
+                "add_evidence": [{"rule": "check_setting", "setting": "evidence_allowed"}]
             }
         },
         "1:Hallway": {
@@ -162,33 +154,20 @@ void tst_ConfigLoading::areaRules()
     })");
 
     const akashi::config::AreaRulesConfig l_config = akashi::config::loadAreaRules(l_path);
-
     QCOMPARE(l_config.floor_rules.size(), 1);
-    const auto l_floor_rules = l_config.floor_rules.value("Courtroom");
-    QCOMPARE(l_floor_rules.size(), 2);
-    for (const akashi::config::RuleDeclaration &l_rule : l_floor_rules) {
-        if (l_rule.event == "ic_message_sent") {
-            QCOMPARE(l_rule.phase, akashi::RulePhase::Before);
-            QCOMPARE(l_rule.action, QString("block"));
-            QCOMPARE(l_rule.args.value("message").toString(), QString("Silence in the court."));
-        }
-        else {
-            QCOMPARE(l_rule.event, QString("player_joined"));
-            QCOMPARE(l_rule.phase, akashi::RulePhase::After);
-            QCOMPARE(l_rule.action, QString("send_message"));
-            QCOMPARE(l_rule.args.value("target").toString(), QString("player"));
-        }
+    QStringList l_found;
+    for (const akashi::AreaRule &l_rule : l_config.floor_rules.value("Courtroom")) {
+        l_found << l_rule.action + " " + l_rule.rule + " " + l_rule.owner_id;
     }
+    QCOMPARE(l_found, QStringList({"entered_area send_message config", "say_ic block config", "say_ic apply_filter config"}));
 
     // Only areas that declare rules appear; the key is the area index.
     QCOMPARE(l_config.area_rules.size(), 1);
     const auto l_area_rules = l_config.area_rules.constBegin().value();
     QCOMPARE(l_area_rules.size(), 1);
-    QCOMPARE(l_area_rules[0].event, QString("evidence_added"));
-    QCOMPARE(l_area_rules[0].phase, akashi::RulePhase::Before);
-    QCOMPARE(l_area_rules[0].action, QString("check_setting"));
-    QCOMPARE(l_area_rules[0].args.value("setting").toString(), QString("evidence_allowed"));
-    QVERIFY(!l_area_rules[0].args.contains("action"));
+    QCOMPARE(l_area_rules[0].action, QString("add_evidence"));
+    QCOMPARE(l_area_rules[0].rule, QString("check_setting"));
+    QCOMPARE(l_area_rules[0].settings, QVariantMap({{"setting", "evidence_allowed"}}));
 }
 
 void tst_ConfigLoading::areaRulesSkipNameless()
@@ -198,104 +177,20 @@ void tst_ConfigLoading::areaRulesSkipNameless()
         "floors": {
             "Lobby": {
                 "rules": {
-                    "music_changed": {
-                        "before": [{"message": "no action name here"}, {"action": "block"}]
-                    }
+                    "play_music": [{"message": "no name here"}, {"rule": "block"}],
+                    "say_ic": {"rule": "block"}
                 }
             }
         }
     })");
 
     // The skip announces itself so a typo does not vanish silently.
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("names no action and was skipped"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("has no name and was skipped"));
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("\"say_ic\" are not a list and were skipped"));
     const akashi::config::AreaRulesConfig l_config = akashi::config::loadAreaRules(l_path);
     const auto l_rules = l_config.floor_rules.value("Lobby");
     QCOMPARE(l_rules.size(), 1);
-    QCOMPARE(l_rules[0].action, QString("block"));
-}
-
-void tst_ConfigLoading::areaRulesReadTransformBuckets()
-{
-    QTemporaryDir l_dir;
-    const QString l_path = writeAreasFile(l_dir, R"({
-        "floors": {
-            "Tavern": {
-                "rules": {
-                    "ic_message_sent": {
-                        "transform": [{"action": "apply_filter", "filter": "medieval"}]
-                    }
-                }
-            }
-        }
-    })");
-
-    const akashi::config::AreaRulesConfig l_config = akashi::config::loadAreaRules(l_path);
-    const auto l_rules = l_config.floor_rules.value("Tavern");
-    QCOMPARE(l_rules.size(), 1);
-    QCOMPARE(l_rules[0].phase, akashi::RulePhase::Transform);
-    QCOMPARE(l_rules[0].action, QString("apply_filter"));
-    QCOMPARE(l_rules[0].args.value("filter").toString(), QString("medieval"));
-}
-
-void tst_ConfigLoading::deprecatedSettingNamesRemapOrRefuse()
-{
-    QTemporaryDir l_dir;
-    const QString l_path = writeAreasFile(l_dir, R"({
-        "floors": {
-            "Legacy": {
-                "rules": {
-                    "music_changed": {
-                        "before": [{"action": "check_setting", "setting": "music", "bypass": "gamemaster"}]
-                    },
-                    "ic_message_sent": {
-                        "before": [
-                            {"action": "check_setting", "setting": "blankposting"},
-                            {"action": "check_setting", "setting": "iniswap"},
-                            {"action": "check_setting", "setting": "shouts"},
-                            {"action": "check_setting", "setting": "shownames"},
-                            {"action": "check_setting", "setting": "ic_messages"}
-                        ]
-                    },
-                    "wtce_used": {
-                        "before": [{"action": "check_setting", "setting": "wtce"}]
-                    }
-                }
-            }
-        }
-    })");
-
-    // The remaps say where the name went; the refusals name the mechanism
-    // that replaced them.
-    QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"music\" is deprecated - remapped to \"music_allowed\""));
-    QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"blankposting\" is deprecated - remapped to the check_blankposting action"));
-    QTest::ignoreMessage(QtInfoMsg, QRegularExpression("\"iniswap\" is deprecated - remapped to the check_iniswap action"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"shouts\".*strip_shouts"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"shownames\".*check_showname"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"wtce\".*check_wtce"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no longer covers \"ic_messages\".*floodguard"));
-    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("bypass argument names.*gamemaster.*legacy name"));
-
-    const akashi::config::AreaRulesConfig l_config = akashi::config::loadAreaRules(l_path);
-    const auto l_rules = l_config.floor_rules.value("Legacy");
-
-    // "music" remaps to the property name and keeps its other arguments,
-    // so a save writes the rule back in its new form.
-    // "blankposting" and "iniswap" become their dedicated actions.
-    // "shouts", "shownames", "wtce" and "ic_messages" refuse outright.
-    QCOMPARE(l_rules.size(), 3);
-    for (const akashi::config::RuleDeclaration &l_rule : l_rules) {
-        if (l_rule.event == "music_changed") {
-            QCOMPARE(l_rule.action, QString("check_setting"));
-            QCOMPARE(l_rule.args.value("setting").toString(), QString("music_allowed"));
-            // The legacy bypass value translated to its new name.
-            QCOMPARE(l_rule.args.value("bypass").toString(), QString("area.cm"));
-        }
-        else {
-            QCOMPARE(l_rule.event, QString("ic_message_sent"));
-            QVERIFY(l_rule.action == "check_blankposting" || l_rule.action == "check_iniswap");
-            QVERIFY(!l_rule.args.contains("setting"));
-        }
-    }
+    QCOMPARE(l_rules[0].rule, QString("block"));
 }
 
 void tst_ConfigLoading::malformedAreaRulesFilesLoadNothing()

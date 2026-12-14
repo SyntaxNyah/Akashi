@@ -132,7 +132,7 @@ void ServerCommands::cmdNoticeG(CommandContext &f_context)
 void ServerCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("about"), .permissions = {akashi::permission::info_about}, .description = QStringLiteral("Shows who made the server and its plugins; a plugin id shows that one alone."), .arguments = {Argument::text("plugin").orNothing()}},
+        {.name = QStringLiteral("about"), .permissions = {akashi::permission::info_about}, .description = QStringLiteral("Shows who made the server and its plugins; a plugin id shows that one alone."), .arguments = {Argument::text("plugin").from("plugin").orNothing()}},
         cmdAbout, QStringLiteral("core"));
 
     f_registry.registerCommand(

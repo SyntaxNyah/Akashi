@@ -298,7 +298,7 @@ void tst_TextFilter::bothChannelFilterRunsOnBoth()
 
 void tst_TextFilter::applyFilterRunsOneFilterAlone()
 {
-    // The apply_filter rule action reaches one named filter directly:
+    // The apply_filter rule reaches one named filter directly:
     // channels, active sets and the other filters play no part.
     TextFilterRegistry l_registry;
     l_registry.registerFilter(

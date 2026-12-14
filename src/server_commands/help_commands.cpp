@@ -133,7 +133,7 @@ void HelpCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&HelpCommands::cmdCommands, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("help"), .permissions = {akashi::permission::info_help}, .description = QStringLiteral("Displays help for a command."), .arguments = {Argument::text("command").meaning("the name of a command, or all").orNothing()}},
+        {.name = QStringLiteral("help"), .permissions = {akashi::permission::info_help}, .description = QStringLiteral("Displays help for a command."), .arguments = {Argument::text("command").from("command").suggesting({"all"}).meaning("the name of a command, or all").orNothing()}},
         std::bind_front(&HelpCommands::cmdHelp, this), QStringLiteral("core"));
 }
 

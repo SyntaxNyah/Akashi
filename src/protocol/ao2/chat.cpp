@@ -58,6 +58,26 @@ akashi::Packet CommandListToClient::write() const
     return akashi::Packet(QLatin1String(HEADER_CML), commands);
 }
 
+std::optional<SettingListToServer> SettingListToServer::read(const akashi::Packet &f_packet)
+{
+    return SettingListToServer{.page = f_packet.field(0)};
+}
+
+akashi::Packet SettingListToServer::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_STL), page.isEmpty() ? QStringList() : QStringList(page));
+}
+
+std::optional<SettingListToClient> SettingListToClient::read(const akashi::Packet &f_packet)
+{
+    return SettingListToClient{.page = f_packet.field(0), .settings = f_packet.fields().mid(1)};
+}
+
+akashi::Packet SettingListToClient::write() const
+{
+    return akashi::Packet(QLatin1String(HEADER_STL), QStringList(page) + settings);
+}
+
 std::optional<ChatToClient> ChatToClient::read(const akashi::Packet &f_packet)
 {
     if (f_packet.fieldCount() < 2) {

@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QLoggingCategory>
 
+#include <algorithm>
 #include <limits>
 #include <utility>
 
@@ -26,6 +27,16 @@ bool CommandRegistry::addArgumentType(const QString &f_type, const QString &f_de
         return false;
     }
     m_argument_types.insert(f_type, {f_description, std::move(f_reader), f_owner_id});
+    return true;
+}
+
+bool CommandRegistry::addArgumentList(const QString &f_list, std::function<QList<ArgumentValue>()> f_values, const QString &f_owner_id)
+{
+    AKASHI_ASSERT_OWNER_THREAD();
+    if (m_argument_lists.contains(f_list) || !f_values) {
+        return false;
+    }
+    m_argument_lists.insert(f_list, {std::move(f_values), f_owner_id});
     return true;
 }
 
@@ -342,8 +353,23 @@ QJsonObject CommandRegistry::describeForm(const QString &f_usage, const QString 
         if (l_argument.default_value.isValid()) {
             l_object.insert(QStringLiteral("default"), l_argument.default_value.toString());
         }
-        if (!l_argument.choices.isEmpty()) {
-            l_object.insert(QStringLiteral("choices"), QJsonArray::fromStringList(l_argument.choices));
+        QStringList l_choices = l_argument.choices;
+        QStringList l_meanings;
+        if (!l_argument.list.isEmpty()) {
+            l_object.insert(QStringLiteral("list"), l_argument.list);
+            const auto l_list = m_argument_lists.constFind(l_argument.list);
+            const QList<ArgumentValue> l_values = l_list == m_argument_lists.constEnd() ? QList<ArgumentValue>() : l_list->values();
+            l_meanings.fill(QString(), l_choices.size());
+            for (const ArgumentValue &l_value : l_values) {
+                l_choices.append(l_value.value);
+                l_meanings.append(l_value.meaning);
+            }
+        }
+        if (!l_choices.isEmpty()) {
+            l_object.insert(QStringLiteral("choices"), QJsonArray::fromStringList(l_choices));
+        }
+        if (!l_meanings.join(QString()).isEmpty()) {
+            l_object.insert(QStringLiteral("meanings"), QJsonArray::fromStringList(l_meanings));
         }
         if (l_argument.smallest != std::numeric_limits<int>::min()) {
             l_object.insert(QStringLiteral("min"), l_argument.smallest);
@@ -378,10 +404,17 @@ QJsonObject CommandRegistry::describe(const QString &f_command_name, const std::
     if (l_forms.isEmpty()) {
         return {};
     }
-    return {{QStringLiteral("name"), l_spec->name},
-            {QStringLiteral("aliases"), QJsonArray::fromStringList(l_spec->aliases)},
-            {QStringLiteral("description"), l_spec->description},
-            {QStringLiteral("forms"), l_forms}};
+    QJsonObject l_command{{QStringLiteral("name"), l_spec->name},
+                          {QStringLiteral("aliases"), QJsonArray::fromStringList(l_spec->aliases)},
+                          {QStringLiteral("description"), l_spec->description},
+                          {QStringLiteral("forms"), l_forms}};
+    if (const int l_group = m_entries.value(resolve(f_command_name)).group; l_group >= 0) {
+        const CommandGroup &l_place = m_groups.at(l_group);
+        l_command.insert(QStringLiteral("group"), l_place.title);
+        l_command.insert(QStringLiteral("icon"), l_place.icon);
+        l_command.insert(QStringLiteral("section"), l_place.section);
+    }
+    return l_command;
 }
 
 bool CommandRegistry::registerCommand(const CommandSpec &f_spec, CommandHandler f_handler,
@@ -467,6 +500,21 @@ bool CommandRegistry::registerVariant(const QString &f_command_name, const Comma
     return true;
 }
 
+void CommandRegistry::groupNewCommands(const CommandGroup &f_group)
+{
+    AKASHI_ASSERT_OWNER_THREAD();
+    const auto l_known = std::ranges::find(std::as_const(m_groups), f_group.title, &CommandGroup::title);
+    const int l_group = int(std::distance(m_groups.cbegin(), l_known));
+    if (l_known == m_groups.cend()) {
+        m_groups.append(f_group);
+    }
+    for (Entry &l_entry : m_entries) {
+        if (l_entry.group < 0) {
+            l_entry.group = l_group;
+        }
+    }
+}
+
 void CommandRegistry::unregisterAll(const QString &f_owner_id)
 {
     AKASHI_ASSERT_OWNER_THREAD();
@@ -483,6 +531,7 @@ void CommandRegistry::unregisterAll(const QString &f_owner_id)
         return false;
     });
     removeOwnedBy(m_argument_types, f_owner_id);
+    removeOwnedBy(m_argument_lists, f_owner_id);
 }
 
 QString CommandRegistry::resolve(const QString &f_name) const
@@ -512,6 +561,16 @@ CommandHandler CommandRegistry::handler(const QString &f_command_name) const
         return it->handler;
     }
     return {};
+}
+
+QStringList CommandRegistry::namesByGroup() const
+{
+    QStringList l_names = commandNames();
+    std::ranges::sort(l_names, {}, [this](const QString &f_name) {
+        const int l_group = m_entries.value(resolve(f_name)).group;
+        return std::pair(l_group < 0 ? m_groups.size() : l_group, f_name);
+    });
+    return l_names;
 }
 
 QStringList CommandRegistry::commandNames() const

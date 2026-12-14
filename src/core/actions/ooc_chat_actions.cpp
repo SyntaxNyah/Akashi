@@ -1,6 +1,5 @@
 #include "core/actions/ooc_chat_actions.h"
 
-#include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
 #include "core/client_identity.h"
@@ -16,38 +15,7 @@ namespace akashi {
 
 using ooc::Channel;
 
-// One action for plugins, but the area rules only know what is said in an area.
-// These are functions because the names of the events are not there yet when
-// the variables of a file are set up.
-static const ActionKind &sayInAreaKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("say_ooc"), .rule = OocMessageEvent::id};
-    return s_kind;
-}
-static const ActionKind &sayElsewhereKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("say_ooc"), .rule = GlobalMessageEvent::id, .tells_ipid = true};
-    return s_kind;
-}
-static const ActionKind &sayToModeratorsKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("say_ooc")};
-    return s_kind;
-}
-
-static const ActionKind &kindOf(Channel f_channel)
-{
-    switch (f_channel) {
-    case Channel::Area:
-        return sayInAreaKind();
-    case Channel::Moderators:
-    case Channel::GlobalModerator:
-    case Channel::AreaModerator:
-        return sayToModeratorsKind();
-    default:
-        return sayElsewhereKind();
-    }
-}
+static const QString SAY_OOC = QStringLiteral("say_ooc");
 
 OocChatActions::OocChatActions(Actions &f_actions, const World &f_world, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings) :
     m_actions(f_actions),
@@ -56,7 +24,7 @@ OocChatActions::OocChatActions(Actions &f_actions, const World &f_world, const P
     m_filters(f_filters),
     m_settings(f_settings)
 {
-    m_actions.add<OocMessage>(sayInAreaKind(), std::bind_front(&OocChatActions::say, this));
+    m_actions.add<OocMessage>(SAY_OOC, std::bind_front(&OocChatActions::say, this));
 }
 
 Refusal OocChatActions::mayTalk(const ClientIdentity &f_identity, int f_area_id, Channel f_channel) const
@@ -174,7 +142,7 @@ Outcome OocChatActions::say(const Actor &f_actor, int f_area_id, OocMessage f_me
         return std::nullopt;
     };
     const auto l_packets = [&](const OocMessage &f_seen, const ClientIdentity &f_receiver) { return packets(f_actor, l_area, f_seen, f_receiver); };
-    return m_actions.run(kindOf(f_message.channel), f_actor, f_area_id, f_message, l_permission, l_change, l_packets, receivers(f_actor, f_message));
+    return m_actions.run(SAY_OOC, f_actor, f_area_id, f_message, l_permission, l_change, l_packets, receivers(f_actor, f_message));
 }
 
 } // namespace akashi

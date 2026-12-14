@@ -314,7 +314,7 @@ void ProtocolTest::performHandshake(TestClient &client, int expectedPlayers)
     QCOMPARE(client.takeNext(),
              QStringLiteral("FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#"
                             "evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#"
-                            "effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%"));
+                            "effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ASS#http://attorneyoffline.de/base/#%"));
 
     client.send(QStringLiteral("askchaa#%"));
@@ -356,8 +356,8 @@ void ProtocolTest::joinBurst()
 
     client.send(QStringLiteral("RD#%"));
 
-    // Join packets in send order: the player_joined after-rules deliver the
-    // area state first, then the handler closes the loading screen.
+    // Join packets in send order: what the area looks like first, then the end
+    // of the loading screen.
     QCOMPARE(client.takeNext(), QStringLiteral("CharsCheck#0#0#0#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("LE#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("HP#1#10#%"));
@@ -378,7 +378,7 @@ void ProtocolTest::joinBurst()
     QCOMPARE(client.takeNext(), QStringLiteral("FA#Basement#Courtroom 1#%"));
 
     // One ARUP per type: player count, status, CM, lock.
-    // The count is still 0 because the join rules run before addSession.
+    // The count is still 0 because nobody is in the area yet.
     QCOMPARE(client.takeNext(), QStringLiteral("ARUP#0#0#0#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ARUP#1#IDLE#IDLE#%"));
     QCOMPARE(client.takeNext(), QStringLiteral("ARUP#2#FREE#FREE#%"));
@@ -392,7 +392,7 @@ void ProtocolTest::joinBurst()
     QVERIFY2(motd.startsWith(QStringLiteral("CT#")) && motd.contains(QStringLiteral("MOTD")),
              qPrintable("unexpected MOTD packet: " + motd));
 
-    // The floor's server_joined config rule fires once per session.
+    // The floor's join_server config rule fires once per session.
     QVERIFY(client.takeNext().endsWith(QStringLiteral("#Welcome to the test server.#1#%")));
 
     // The remaining packets have no fixed order, so only their types are checked.
@@ -452,7 +452,7 @@ void ProtocolTest::configRuleBlocksIc()
         sawIc |= client.takeNext().startsWith(QStringLiteral("MS#"));
     QVERIFY(sawIc);
 
-    // Courtroom 1 declares a blocking ic_message_sent rule in areas.json.
+    // Courtroom 1 declares a blocking say_ic rule in areas.json.
     client.send(QStringLiteral("MC#Courtroom 1#1#%"));
     QVERIFY(client.waitForIdle());
     while (client.pendingCount() > 0)
@@ -712,7 +712,7 @@ void ProtocolTest::ruleCommandsGovernIc()
     // An area rule added at runtime blocks IC on the spot - and it binds
     // the moderator who added it too: rules bind everyone, so an area
     // can be made silent, never moderator-proof.
-    client.send(QStringLiteral("CT#Tester#/addrule ic_message_sent block message=The judge calls for order.#%"));
+    client.send(QStringLiteral("CT#Tester#/addrule say_ic block message=The judge calls for order.#%"));
     drain();
     sendIc(QStringLiteral("order in the court"));
     QVERIFY(client.waitForIdle());
@@ -746,26 +746,26 @@ void ProtocolTest::ruleCommandsGovernIc()
     bool listed = false;
     while (client.pendingCount() > 0) {
         const QString packet = client.takeNext();
-        listed |= packet.contains(QStringLiteral("ic_message_sent [before] block (area, command)"));
+        listed |= packet.contains(QStringLiteral("say_ic [check] block (area, command)"));
     }
     QVERIFY(listed);
 
     // Removing it frees the court again - no logout dance needed, since
     // the rule bound the moderator like anyone else.
     login();
-    client.send(QStringLiteral("CT#Tester#/removerule ic_message_sent block#%"));
+    client.send(QStringLiteral("CT#Tester#/removerule say_ic block#%"));
     drain();
     sendIc(QStringLiteral("objection sustained"));
     QVERIFY(client.waitForIdle());
     QVERIFY(icEchoed());
 
     // The same round trip works floor-wide.
-    client.send(QStringLiteral("CT#Tester#/floorrule add ic_message_sent block message=The floor is sealed.#%"));
+    client.send(QStringLiteral("CT#Tester#/floorrule add say_ic block message=The floor is sealed.#%"));
     drain();
     sendIc(QStringLiteral("sealed away"));
     QVERIFY(client.waitForIdle());
     QVERIFY(!icEchoed());
-    client.send(QStringLiteral("CT#Tester#/floorrule remove ic_message_sent block#%"));
+    client.send(QStringLiteral("CT#Tester#/floorrule remove say_ic block#%"));
     drain();
     sendIc(QStringLiteral("free again"));
     QVERIFY(client.waitForIdle());
@@ -791,22 +791,20 @@ void ProtocolTest::ruleMutationRefusals()
     QVERIFY(!received.filter(QStringLiteral("=== Rules in Basement ===")).isEmpty());
 
     // ... but attaching one needs modify_rules, and the refusal changed nothing.
-    command(QStringLiteral("/addrule ic_message_sent block"));
+    command(QStringLiteral("/addrule say_ic block"));
     QVERIFY(!received.filter(QStringLiteral("You do not have permission to use that command.")).isEmpty());
     command(QStringLiteral("/rules"));
-    QVERIFY(received.filter(QStringLiteral("ic_message_sent [before] block (area, command)")).isEmpty());
+    QVERIFY(received.filter(QStringLiteral("say_ic [check] block (area, command)")).isEmpty());
 
-    // A moderator holds the permission, but the catalog still validates:
-    // a placeless event dispatches no rule phases, and the action name
-    // must exist.
+    // A moderator holds the permission, but the rule still has to exist and to
+    // fit: an event has happened already, so nothing can refuse it.
     loginAsModerator(client);
     command(QStringLiteral("/addrule ban_issued block"));
-    QVERIFY(!received.filter(QStringLiteral("block is a before action, but ban_issued does not dispatch before rules.")).isEmpty());
-    // global_message_sent (the /g, /need, /pm, /a, /s signal) is placeless too.
-    command(QStringLiteral("/addrule global_message_sent block"));
-    QVERIFY(!received.filter(QStringLiteral("block is a before action, but global_message_sent does not dispatch before rules.")).isEmpty());
-    command(QStringLiteral("/addrule ic_message_sent explode"));
-    QVERIFY(!received.filter(QStringLiteral("There is no rule action named explode. See /ruleactions.")).isEmpty());
+    QVERIFY(!received.filter(QStringLiteral("ban_issued is an event, so a rule cannot refuse or change it like block does.")).isEmpty());
+    command(QStringLiteral("/addrule sing block"));
+    QVERIFY(!received.filter(QStringLiteral("There is no action named sing.")).isEmpty());
+    command(QStringLiteral("/addrule say_ic explode"));
+    QVERIFY(!received.filter(QStringLiteral("There is no rule named explode. See /ruletypes.")).isEmpty());
 }
 
 void ProtocolTest::timedSanctionLiftsItself()
@@ -2040,7 +2038,7 @@ void ProtocolTest::savedWorldSurvivesAReload()
 
     // Build up a world worth keeping: a new floor, a rule, a rename.
     command(QStringLiteral("/createfloor Tower"));
-    command(QStringLiteral("/floorrule add ic_message_sent block message=The floor is sealed."));
+    command(QStringLiteral("/floorrule add say_ic block message=The floor is sealed."));
     command(QStringLiteral("/renamearea Lounge"));
     QVERIFY(!received.filter(QStringLiteral("This area is now called Lounge.")).isEmpty());
 
@@ -2059,7 +2057,7 @@ void ProtocolTest::savedWorldSurvivesAReload()
     // The saved floor rule came back as a config rule and still bites - for
     // an ordinary player, so the moderator logs out first.
     command(QStringLiteral("/rules"));
-    QVERIFY(!received.filter(QStringLiteral("ic_message_sent [before] block (floor, config)")).isEmpty());
+    QVERIFY(!received.filter(QStringLiteral("say_ic [check] block (floor, config)")).isEmpty());
     command(QStringLiteral("/logout"));
     client.send(QStringLiteral("MS#chat#-#Phoenix#normal#silence#def#1#0#1#0#0#0#0#0#0#%"));
     drainInto();
@@ -2087,13 +2085,13 @@ void ProtocolTest::floorFileRoundTrip()
     command(QStringLiteral("/createfloor Tower"));
     command(QStringLiteral("/floor Tower"));
     command(QStringLiteral("/renamearea Belfry"));
-    command(QStringLiteral("/floorrule add ic_message_sent block message=The tower is sealed."));
+    command(QStringLiteral("/floorrule add say_ic block message=The tower is sealed."));
     command(QStringLiteral("/savefloor"));
     QVERIFY(!received.filter(QStringLiteral("Saved floor Tower")).isEmpty());
 
     // Wreck the floor, then restore it from the file.
     command(QStringLiteral("/renamearea Attic"));
-    command(QStringLiteral("/floorrule remove ic_message_sent block"));
+    command(QStringLiteral("/floorrule remove say_ic block"));
     command(QStringLiteral("/loadfloor Tower"));
     QVERIFY(!received.filter(QStringLiteral("Loaded floor Tower from its file.")).isEmpty());
 
@@ -2103,7 +2101,7 @@ void ProtocolTest::floorFileRoundTrip()
     // The client landed back on the restored floor; the file's rule bites -
     // for an ordinary player, so the moderator logs out first.
     command(QStringLiteral("/rules"));
-    QVERIFY(!received.filter(QStringLiteral("ic_message_sent [before] block (floor, config)")).isEmpty());
+    QVERIFY(!received.filter(QStringLiteral("say_ic [check] block (floor, config)")).isEmpty());
     command(QStringLiteral("/logout"));
     client.send(QStringLiteral("MS#chat#-#Phoenix#normal#quiet#def#1#0#1#0#0#0#0#0#0#%"));
     received.clear();

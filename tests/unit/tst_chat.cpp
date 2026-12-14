@@ -15,7 +15,7 @@ using namespace akashi;
 // Anna, number 0, and Bob, number 1.
 struct Rig : PacketRig
 {
-    packets::ChatPackets chat{settings, ooc_chat, commands, command_lists, filters, login, log};
+    packets::ChatPackets chat{settings, ooc_chat, commands, pages, lists, filters, login, log};
     packets::CasingPackets casing{players};
     // The commands that ran, like "baninfo|1,hdid".
     QStringList commands_run;
@@ -124,11 +124,11 @@ void tst_Chat::oocCommandsAreNoChat()
 {
     Rig l_rig;
     QStringList l_checked;
-    const auto l_rule = [&l_checked](const RuleContext &f_context) -> RuleVerdict {
-        l_checked.append(f_context.payload["message"].toString());
-        return {false, "The gallery is silent."};
+    const ActionCheck l_rule = [&l_checked](const ActionInfo &f_info) -> Refusal {
+        l_checked.append(f_info.values["message"].toString());
+        return "The gallery is silent.";
     };
-    l_rig.world.floorById(0)->before_rules.append({AreaEvents::OocMessageSent, "test", l_rule, "test", {}});
+    l_rig.world.floorById(0)->rules.append({.action = "say_ooc", .rule = "test", .settings = {}, .owner_id = "test", .function = l_rule});
     l_rig.send("CT", {"someone", "/help"});
     QCOMPARE(l_rig.commands_run, QStringList("help|"));
     // One that nobody registered is still a command and no chat.

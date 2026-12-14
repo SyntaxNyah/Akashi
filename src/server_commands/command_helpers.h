@@ -1,5 +1,7 @@
 #pragma once
 
+#include "akashi/argument.h"
+
 #include <QString>
 
 class ServerSettings;
@@ -17,7 +19,10 @@ namespace akashi::commands {
 // Tells them why an action was not done, or what it answered.
 void replyWith(CommandContext &f_context, const Outcome &f_outcome);
 
-// Turns one of areaSwitches() on or off. Without an answer the area is told.
+// What a command takes that calls toggleSetting().
+Argument onOrOff();
+// Turns one of areaSwitches() on or off, as it was typed, or the other way
+// around when nothing was. Without an answer the area is told.
 void toggleSetting(CommandContext &f_context, AreaActions &f_area_actions, const QString &f_setting, const QString &f_answer = {}, const QString &f_on = {}, const QString &f_off = {});
 
 // The name that a ban or punishment is stored with. Without accounts there is

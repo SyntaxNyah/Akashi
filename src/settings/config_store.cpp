@@ -11,6 +11,7 @@
 #include <QLoggingCategory>
 
 #include <algorithm>
+#include <utility>
 
 Q_LOGGING_CATEGORY(settingsLog, "akashi.config")
 
@@ -103,8 +104,87 @@ void ConfigStore::setValue(const QString &f_name, const QString &f_key, const QV
     const QVariant l_value = withQtTypes(f_value);
     settings(f_name)->setValue(f_key, l_value);
     if (m_values.contains(f_name)) {
-        m_values[f_name].insert(f_key, l_value);
+        const QVariant l_old = std::exchange(m_values[f_name][f_key], l_value);
+        if (l_old != l_value) {
+            tellChanged(f_name, f_key, l_old, l_value);
+        }
     }
+}
+
+void ConfigStore::tellChanged(const QString &f_name, const QString &f_key, const QVariant &f_old, const QVariant &f_new)
+{
+    Q_EMIT valueChanged(f_name, f_key, f_old, f_new);
+    if (SettingNotifier *l_notifier = m_notifiers.value({f_name, f_key})) {
+        Q_EMIT l_notifier->changed();
+    }
+}
+
+QList<ConfigEntry> ConfigStore::entries(const QString &f_name) const { return m_entries.value(f_name); }
+
+QStringList ConfigStore::declaredNames() const
+{
+    QStringList l_names = m_entries.keys();
+    l_names.sort();
+    return l_names;
+}
+
+// What a setting takes, in words.
+static QString describeValues(const ConfigEntry &f_entry)
+{
+    const ConfigEntry::Check &l_check = f_entry.check();
+    if (f_entry.typeId() == QMetaType::Bool) {
+        return QStringLiteral("yes or no");
+    }
+    if (!l_check.words.isEmpty()) {
+        return QStringLiteral("one of these: ") + l_check.words.join(QStringLiteral(", "));
+    }
+    if (f_entry.typeId() == QMetaType::QTime) {
+        return QStringLiteral("a time like 04:30");
+    }
+    if (f_entry.options().kind == SettingKind::Url) {
+        return QStringLiteral("an address that starts with http:// or https://");
+    }
+    const auto l_number = [](double f_number) { return QString::number(f_number, 'g', 15); };
+    if (l_check.smallest && l_check.largest) {
+        return QStringLiteral("a number from %1 to %2").arg(l_number(*l_check.smallest), l_number(*l_check.largest));
+    }
+    if (l_check.smallest) {
+        return QStringLiteral("a number, %1 or more").arg(l_number(*l_check.smallest));
+    }
+    if (l_check.largest) {
+        return QStringLiteral("a number, %1 or less").arg(l_number(*l_check.largest));
+    }
+    if (f_entry.typeId() == QMetaType::Int || f_entry.typeId() == QMetaType::Double) {
+        return QStringLiteral("a number");
+    }
+    return {};
+}
+
+std::optional<QString> ConfigStore::change(const QString &f_name, const QString &f_key, const QString &f_text)
+{
+    const ConfigEntry *l_entry = findEntry(f_name, f_key);
+    if (!l_entry) {
+        return QStringLiteral("There is no setting called %1.").arg(f_key);
+    }
+    QString l_text = f_text;
+    if (l_entry->typeId() == QMetaType::Bool) {
+        const QString l_word = f_text.toLower();
+        l_text = l_word == QStringLiteral("yes") || l_word == QStringLiteral("on")   ? QStringLiteral("true")
+                 : l_word == QStringLiteral("no") || l_word == QStringLiteral("off") ? QStringLiteral("false")
+                                                                                     : f_text;
+    }
+    const std::optional<QVariant> l_value = convertValue(l_text, l_entry->typeId());
+    if (!l_value || !l_entry->checkValue(*l_value)) {
+        const QString l_values = describeValues(*l_entry);
+        return l_values.isEmpty() ? QStringLiteral("That value does not fit %1.").arg(f_key) : QStringLiteral("%1 has to be %2.").arg(f_key, l_values);
+    }
+    setValue(f_name, f_key, *l_value);
+    QSettings *l_file = settings(f_name);
+    l_file->sync();
+    if (l_file->status() != QSettings::NoError) {
+        return QStringLiteral("%1 is changed until the server restarts, but the file could not be written.").arg(f_key);
+    }
+    return std::nullopt;
 }
 
 void ConfigStore::registerFormat(const QString &f_name, QSettings::Format f_format,
@@ -185,10 +265,7 @@ void ConfigStore::reload()
         const QHash<QString, QVariant> l_new_values = m_values.value(l_name);
         for (auto l_value_iterator = l_new_values.begin(); l_value_iterator != l_new_values.end(); ++l_value_iterator) {
             if (l_old_values.value(l_value_iterator.key()) != l_value_iterator.value()) {
-                Q_EMIT valueChanged(l_name, l_value_iterator.key(), l_old_values.value(l_value_iterator.key()), l_value_iterator.value());
-                if (SettingNotifier *l_notifier = m_notifiers.value({l_name, l_value_iterator.key()})) {
-                    Q_EMIT l_notifier->changed();
-                }
+                tellChanged(l_name, l_value_iterator.key(), l_old_values.value(l_value_iterator.key()), l_value_iterator.value());
             }
         }
     }

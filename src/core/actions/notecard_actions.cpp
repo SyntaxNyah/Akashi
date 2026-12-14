@@ -5,8 +5,8 @@
 
 namespace akashi {
 
-static const ActionKind WRITE_NOTECARD{.name = QStringLiteral("write_notecard")};
-static const ActionKind REVEAL_NOTECARDS{.name = QStringLiteral("reveal_notecards")};
+static const QString WRITE_NOTECARD = QStringLiteral("write_notecard");
+static const QString REVEAL_NOTECARDS = QStringLiteral("reveal_notecards");
 
 NotecardActions::NotecardActions(Actions &f_actions, const ServerSettings &f_settings) :
     m_actions(f_actions),

@@ -1,6 +1,5 @@
 #include "core/actions/area_actions.h"
 
-#include "akashi/area_rule.h"
 #include "core/actions/evidence_actions.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
@@ -10,41 +9,23 @@
 
 namespace akashi {
 
-// These are functions because the names of the events are not there yet when
-// the variables of a file are set up.
-static const ActionKind &changeLockKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_lock"), .rule = AreaEvents::LockChanged};
-    return s_kind;
-}
-static const ActionKind &changeOwnerKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_owner"), .rule = AreaEvents::OwnerChanged};
-    return s_kind;
-}
-static const ActionKind &changeStatusKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_status"), .rule = AreaEvents::StatusChanged};
-    return s_kind;
-}
-static const ActionKind &changeDocumentKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_document"), .rule = AreaEvents::DocChanged};
-    return s_kind;
-}
-static const ActionKind CHANGE_INVITATION{.name = QStringLiteral("change_invitation")};
-static const ActionKind CHANGE_AREA_SETTING{.name = QStringLiteral("change_area_setting")};
-static const ActionKind CHANGE_AREA_MESSAGE{.name = QStringLiteral("change_area_message")};
+static const QString CHANGE_LOCK = QStringLiteral("change_lock");
+static const QString CHANGE_OWNER = QStringLiteral("change_owner");
+static const QString CHANGE_STATUS = QStringLiteral("change_status");
+static const QString CHANGE_DOCUMENT = QStringLiteral("change_document");
+static const QString CHANGE_INVITATION = QStringLiteral("change_invitation");
+static const QString CHANGE_AREA_SETTING = QStringLiteral("change_area_setting");
+static const QString CHANGE_AREA_MESSAGE = QStringLiteral("change_area_message");
 
 AreaActions::AreaActions(Actions &f_actions, const PlayerDirectory &f_players, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_players(f_players),
     m_settings(f_settings)
 {
-    m_actions.add<LockChange>(changeLockKind(), std::bind_front(&AreaActions::changeLock, this));
-    m_actions.add<OwnerChange>(changeOwnerKind(), std::bind_front(&AreaActions::changeOwner, this));
-    m_actions.add<StatusChange>(changeStatusKind(), std::bind_front(&AreaActions::changeStatus, this));
-    m_actions.add<DocumentChange>(changeDocumentKind(), std::bind_front(&AreaActions::changeDocument, this));
+    m_actions.add<LockChange>(CHANGE_LOCK, std::bind_front(&AreaActions::changeLock, this));
+    m_actions.add<OwnerChange>(CHANGE_OWNER, std::bind_front(&AreaActions::changeOwner, this));
+    m_actions.add<StatusChange>(CHANGE_STATUS, std::bind_front(&AreaActions::changeStatus, this));
+    m_actions.add<DocumentChange>(CHANGE_DOCUMENT, std::bind_front(&AreaActions::changeDocument, this));
     m_actions.add<InvitationChange>(CHANGE_INVITATION, std::bind_front(&AreaActions::changeInvitation, this));
     m_actions.add<AreaSettingChange>(CHANGE_AREA_SETTING, std::bind_front(&AreaActions::changeSetting, this));
     m_actions.add<AreaMessageChange>(CHANGE_AREA_MESSAGE, std::bind_front(&AreaActions::changeMessage, this));
@@ -93,7 +74,7 @@ Outcome AreaActions::changeLock(const Actor &f_actor, int f_area_id, LockChange 
         return std::nullopt;
     };
     const auto l_packets = [&](const LockChange &f_seen, const ClientIdentity &) -> QList<Packet> { return {serverMessage(m_settings, lockNotice(f_seen.state))}; };
-    return m_actions.run(changeLockKind(), f_actor, f_area_id, f_lock, noPermissionNeeded, l_change, l_packets);
+    return m_actions.run(CHANGE_LOCK, f_actor, f_area_id, f_lock, noPermissionNeeded, l_change, l_packets);
 }
 
 Outcome AreaActions::changeOwner(const Actor &f_actor, int f_area_id, OwnerChange f_owner)
@@ -129,7 +110,7 @@ Outcome AreaActions::changeOwner(const Actor &f_actor, int f_area_id, OwnerChang
         }
         return l_list;
     };
-    return m_actions.run(changeOwnerKind(), f_actor, f_area_id, f_owner, noPermissionNeeded, l_change, l_packets);
+    return m_actions.run(CHANGE_OWNER, f_actor, f_area_id, f_owner, noPermissionNeeded, l_change, l_packets);
 }
 
 Outcome AreaActions::changeStatus(const Actor &f_actor, int f_area_id, StatusChange f_status)
@@ -144,7 +125,7 @@ Outcome AreaActions::changeStatus(const Actor &f_actor, int f_area_id, StatusCha
     const auto l_packets = [&](const StatusChange &f_seen, const ClientIdentity &) -> QList<Packet> {
         return {serverMessage(m_settings, f_actor.characterOrName() + " changed status to " + f_seen.status.toUpper())};
     };
-    return m_actions.run(changeStatusKind(), f_actor, f_area_id, f_status, noPermissionNeeded, l_change, l_packets);
+    return m_actions.run(CHANGE_STATUS, f_actor, f_area_id, f_status, noPermissionNeeded, l_change, l_packets);
 }
 
 // AO2 has no packet for the document. Players look at it with /doc.
@@ -158,7 +139,7 @@ Outcome AreaActions::changeDocument(const Actor &f_actor, int f_area_id, Documen
         const QString l_by = f_actor.isPlayer() ? f_actor.ooc_name : f_actor.showname;
         return {serverMessage(m_settings, l_by + (f_seen.document.isEmpty() ? " cleared the document." : " changed the document."))};
     };
-    return m_actions.run(changeDocumentKind(), f_actor, f_area_id, f_document, noPermissionNeeded, l_change, l_packets);
+    return m_actions.run(CHANGE_DOCUMENT, f_actor, f_area_id, f_document, noPermissionNeeded, l_change, l_packets);
 }
 
 Outcome AreaActions::changeInvitation(const Actor &f_actor, int f_area_id, InvitationChange f_invitation)

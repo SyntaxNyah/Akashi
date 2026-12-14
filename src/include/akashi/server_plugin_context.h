@@ -107,13 +107,25 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     // and have to keep to the area rules, as if they did it themselves.
     Refusal performFor(int f_identity_id, const QString &f_action, const QVariantMap &f_values);
 
-    // --- "rules": events and area rules ---
+    // --- "events": what has happened and nobody could refuse ---
 
-    bool addObserver(const QString &f_event, int f_order, ObserverFunction f_function);
-    bool addBeforeAction(const QString &f_name, BeforeActionFactory f_factory);
-    bool addAfterAction(const QString &f_name, AfterActionFactory f_factory);
-    bool addTransformAction(const QString &f_name, TransformActionFactory f_factory);
-    bool publishEvent(const QString &f_event, const QVariantMap &f_payload);
+    // The events of the server are in event.h. Any other name works too, for
+    // what another plugin publishes. A lower order runs earlier.
+    bool addObserver(const QString &f_event, int f_order, ActionDone f_function);
+    // Tells everybody who listens that something happened. With an area its
+    // rules hear of it too.
+    bool publishEvent(const QString &f_event, const QVariantMap &f_values, int f_area_id = -1);
+
+    // --- "rules": what owners can attach to areas and floors ---
+    //
+    // A rule joins the same steps as the functions above, but only where
+    // somebody attached it. The factory makes its function from the settings
+    // that it was attached with. False when the name is taken.
+
+    bool addChangeRule(const QString &f_name, RuleFactory<ActionChange> f_factory);
+    bool addCheckRule(const QString &f_name, RuleFactory<ActionCheck> f_factory);
+    // It can be attached to events as well.
+    bool addDoneRule(const QString &f_name, RuleFactory<ActionDone> f_factory);
 
     // --- "scheduler" ---
 
@@ -193,6 +205,8 @@ class AKASHI_CORE_EXPORT ServerPluginContext : public PluginContext
     // One of the server's own services, or null when this server has none.
     template <typename T>
     std::shared_ptr<T> server(const char *f_service_id) const;
+    template <typename Function>
+    bool addRule(const QString &f_name, RuleFactory<Function> f_factory);
     std::optional<Grant> makeGrant(const QString &f_permission, const Audience &f_audience) const;
 
     Database m_database;

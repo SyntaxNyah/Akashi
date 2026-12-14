@@ -156,11 +156,11 @@ void CasingCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&CasingCommands::cmdAdd, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("savetestimony"), .permissions = {akashi::permission::save_testimony}, .description = QStringLiteral("Saves the current testimony to a file."), .arguments = {Argument::text("name")}},
+        {.name = QStringLiteral("savetestimony"), .permissions = {akashi::permission::save_testimony}, .description = QStringLiteral("Saves the current testimony to a file."), .arguments = {Argument::text("name").from("testimony")}},
         cmdSaveTestimony, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("loadtestimony"), .permissions = {akashi::permission::cm_loadtestimony}, .description = QStringLiteral("Loads a saved testimony for playback."), .arguments = {Argument::text("name")}},
+        {.name = QStringLiteral("loadtestimony"), .permissions = {akashi::permission::cm_loadtestimony}, .description = QStringLiteral("Loads a saved testimony for playback."), .arguments = {Argument::text("name").from("testimony")}},
         std::bind_front(&CasingCommands::cmdLoadTestimony, this), QStringLiteral("core"));
 }
 

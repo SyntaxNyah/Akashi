@@ -1,16 +1,17 @@
 // AI-generated: written by Claude.
 #include "akashi/permissions.h"
 #include "core/actions/movement_actions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
+#include "core/arup_broadcaster.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_session.h"
+#include "core/events.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "log/log.h"
-#include "plugins/service_registry.h"
 #include "settings/config_store.h"
 #include "testtools/fake_connection.h"
 #include "world/rule_registry.h"
@@ -19,6 +20,8 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <algorithm>
 
 using akashi::FakeConnection;
 
@@ -97,10 +100,9 @@ void tst_SessionStage::skipsStraightToJoined()
 void tst_SessionStage::aWorldIsEnoughToWalkAround()
 {
     // No Server here, only the parts that moving needs.
-    akashi::ServiceRegistry l_services;
     akashi::RuleRegistry l_rules;
     QSettings l_areas_ini(QStringLiteral("tst_session_blank_areas.ini"), QSettings::IniFormat);
-    akashi::World l_world(&l_rules, &l_services, &l_areas_ini);
+    akashi::World l_world(&l_rules, &l_areas_ini);
     l_world.createFloor("Floor");
     const int l_second = l_world.createArea("Second", 0);
     akashi::PlayerDirectory l_players;
@@ -114,9 +116,11 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     akashi::PermissionRegistry l_permissions;
     akashi::AuthenticatorRegistry l_authenticators;
     akashi::Log l_log;
-    akashi::AreaRules l_area_rules(l_world, l_rules, &l_services);
-    akashi::Actions l_actions(l_world, l_players, l_area_rules, l_log);
-    akashi::MovementActions l_movement(l_actions, l_players, l_world, l_characters, l_area_rules, l_broadcaster, l_settings);
+    const akashi::Events l_events(l_world);
+    const akashi::ArupBroadcaster l_area_updates;
+    const akashi::AreaOverview l_overview(l_world, l_players, l_area_updates, l_settings);
+    akashi::Actions l_actions(l_world, l_players, l_log);
+    akashi::MovementActions l_movement(l_actions, l_players, l_world, l_characters, l_events, l_overview, l_broadcaster, l_settings);
 
     const akashi::ClientSession::Parts l_parts{.identity = {.world = &l_world, .characters = &l_characters, .permissions = &l_permissions, .authenticators = &l_authenticators, .settings = &l_settings}};
     auto *l_connection = new FakeConnection(true);
@@ -137,7 +141,7 @@ void tst_SessionStage::aWorldIsEnoughToWalkAround()
     QCOMPARE(l_session.identity().areaId(), l_second);
     QVERIFY(l_world.areaById(0)->identities().isEmpty());
     QCOMPARE(l_world.areaById(l_second)->identities(), QVector<int>{0});
-    QVERIFY(l_connection->written.last().field(1).contains("Second"));
+    QVERIFY(std::ranges::any_of(l_connection->written, [](const akashi::Packet &f_packet) { return f_packet.header() == "CT" && f_packet.field(1).contains("Second"); }));
 
     l_movement.leave(l_session.identity());
     QVERIFY(l_world.areaById(l_second)->identities().isEmpty());

@@ -14,6 +14,7 @@
 #include "core/text_filter_registry.h"
 #include "plugins/service_registry.h"
 #include "testtools/fake_connection.h"
+#include "world/area.h"
 #include "world/rule_registry.h"
 #include "world/world.h"
 
@@ -51,7 +52,7 @@ class tst_ScriptFunctions : public QObject
 
     void commandGetsItsContextAndArguments();
     void filterCanChangeAndDrop();
-    void ruleActionCanRefuse();
+    void rulesAndHooksJoinActions();
     void eventsCarryWhereTheyHappened();
     void settingsFallBackAndConvert();
     void databaseRoundTrip();
@@ -129,7 +130,7 @@ void tst_ScriptFunctions::init()
 {
     PluginInfo l_info;
     l_info.id = QStringLiteral("test.script");
-    l_info.uses = {QStringLiteral("commands"), QStringLiteral("rules"), QStringLiteral("text-filters")};
+    l_info.uses = {QStringLiteral("actions"), QStringLiteral("commands"), QStringLiteral("events"), QStringLiteral("rules"), QStringLiteral("text-filters")};
     m_context = std::make_unique<ServerPluginContext>(m_server->services(), l_info);
     m_invoker->person().setAuthenticated(false);
     runAs(m_invoker, m_target);
@@ -184,26 +185,53 @@ void tst_ScriptFunctions::filterCanChangeAndDrop()
     QVERIFY(!l_filters->apply(QStringLiteral("drop"), {}));
 }
 
-void tst_ScriptFunctions::ruleActionCanRefuse()
+void tst_ScriptFunctions::rulesAndHooksJoinActions()
 {
-    const auto l_rule = [](void *, int, int, int, int, const char *const *, const char *const *f_values,
-                           int f_argument_count, const char *const *f_keys, const char *const *f_arguments, AkashiRuleResult *f_result) {
-        if (f_argument_count == 1 && qstrcmp(f_keys[0], "word") == 0 && qstrcmp(f_values[0], f_arguments[0]) == 0) {
-            akashi_rule_refuse(f_result, TEXT_ARG(""));
+    // Refuses the word of the rule, or "pear" when it is no rule.
+    const auto l_check = [](void *, int f_count, const char *const *f_keys, const char *const *f_values,
+                            int f_settings_count, const char *const *f_settings_keys, const char *const *f_settings, AkashiActionResult *f_result) {
+        const char *l_word = f_settings_keys && f_settings_count == 1 ? f_settings[0] : "pear";
+        for (int i = 0; i < f_count; i++) {
+            if (qstrcmp(f_keys[i], "document") == 0 && qstrcmp(f_values[i], l_word) == 0) {
+                akashi_action_refuse(f_result, TEXT_ARG(""));
+            }
         }
     };
-    QVERIFY(!akashi_register_rule_action(plugin(), TEXT_ARG("no_word"), TEXT_ARG("during"), l_rule, nullptr));
-    QVERIFY(akashi_register_rule_action(plugin(), TEXT_ARG("no_word"), TEXT_ARG("before"), l_rule, nullptr));
+    const auto l_change = [](void *, int, const char *const *, const char *const *, int, const char *const *, const char *const *, AkashiActionResult *f_result) {
+        const char *const l_keys[] = {"document"};
+        const char *const l_values[] = {"changed"};
+        akashi_action_set_values(f_result, 1, l_keys, l_values);
+    };
+    QVERIFY(!akashi_register_rule(plugin(), TEXT_ARG("no_word"), TEXT_ARG("during"), l_check, nullptr));
+    QVERIFY(akashi_register_rule(plugin(), TEXT_ARG("no_word"), TEXT_ARG("check"), l_check, nullptr));
 
     const auto l_rules = m_server->services()->resolve<RuleRegistry>(QStringLiteral("akashi.rules"));
-    const auto l_check = l_rules->buildBefore(QStringLiteral("no_word"), *m_server->services(), {{QStringLiteral("word"), QStringLiteral("banana")}});
-    QVERIFY(l_check);
-    RuleContext l_event;
-    l_event.payload = {{QStringLiteral("message"), QStringLiteral("apple")}};
-    QVERIFY((*l_check)(l_event).allowed);
-    l_event.payload = {{QStringLiteral("message"), QStringLiteral("banana")}};
-    QVERIFY(!(*l_check)(l_event).allowed);
-    QCOMPARE((*l_check)(l_event).reason, QStringLiteral("This is not allowed here."));
+    const RuleFunction l_rule = l_rules->build(QStringLiteral("no_word"), {{QStringLiteral("word"), QStringLiteral("banana")}});
+    const auto l_ask = [&l_rule](const QString &f_text) {
+        ActionInfo l_info;
+        l_info.values = {{QStringLiteral("document"), f_text}};
+        return std::get<ActionCheck>(l_rule)(l_info);
+    };
+    QCOMPARE(l_ask(QStringLiteral("pear")), Refusal());
+    QCOMPARE(l_ask(QStringLiteral("banana")), Refusal(QStringLiteral("This is not allowed here.")));
+
+    const auto l_write = [this](const char *f_text) {
+        const char *const l_keys[] = {"document"};
+        const char *const l_values[] = {f_text};
+        size_t l_length = 0;
+        const char *l_answer = akashi_perform_action(plugin(), TEXT_ARG("change_document"), 0, 1, l_keys, l_values, &l_length);
+        return take(l_answer, l_length);
+    };
+    QVERIFY(!akashi_register_action_hook(plugin(), TEXT_ARG("dance"), TEXT_ARG("check"), l_check, nullptr, 0));
+    QVERIFY(!akashi_register_action_hook(plugin(), TEXT_ARG("change_document"), TEXT_ARG("during"), l_check, nullptr, 0));
+    QVERIFY(akashi_register_action_hook(plugin(), TEXT_ARG("change_document"), TEXT_ARG("check"), l_check, nullptr, 0));
+    QCOMPARE(l_write("pear"), QByteArray("This is not allowed here."));
+    QCOMPARE(l_write("apple"), QByteArray());
+    const auto l_world = m_server->services()->resolve<World>(QStringLiteral("akashi.world"));
+    QCOMPARE(l_world->areaById(0)->document(), QStringLiteral("apple"));
+    QVERIFY(akashi_register_action_hook(plugin(), TEXT_ARG("change_document"), TEXT_ARG("change"), l_change, nullptr, 0));
+    QCOMPARE(l_write("pear"), QByteArray());
+    QCOMPARE(l_world->areaById(0)->document(), QStringLiteral("changed"));
 }
 
 void tst_ScriptFunctions::eventsCarryWhereTheyHappened()
@@ -217,10 +245,10 @@ void tst_ScriptFunctions::eventsCarryWhereTheyHappened()
     QVERIFY(akashi_subscribe_event(plugin(), TEXT_ARG("rolled"), l_handler, &l_seen));
     const char *const l_keys[] = {"sides", "area_id"};
     const char *const l_values[] = {"6", "from the event"};
-    QVERIFY(akashi_publish_event(plugin(), TEXT_ARG("rolled"), 2, l_keys, l_values));
+    QVERIFY(akashi_publish_event(plugin(), TEXT_ARG("rolled"), 2, l_keys, l_values, 0));
     QCOMPARE(l_seen.value(QStringLiteral("sides")).toString(), QStringLiteral("6"));
     QCOMPARE(l_seen.value(QStringLiteral("area_id")).toString(), QStringLiteral("from the event"));
-    QVERIFY(l_seen.contains(QStringLiteral("floor_id")));
+    QVERIFY(l_seen.contains(QStringLiteral("client_identity_id")));
 }
 
 void tst_ScriptFunctions::settingsFallBackAndConvert()

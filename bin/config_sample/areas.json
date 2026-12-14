@@ -2,14 +2,12 @@
     "floors": {
         "Default": {
             "rules": {
-                "server_joined": {
-                    "after": [
-                        {
-                            "action": "send_message",
-                            "message": "Welcome! Be nice to each other."
-                        }
-                    ]
-                }
+                "join_server": [
+                    {
+                        "rule": "send_message",
+                        "message": "Welcome! Be nice to each other."
+                    }
+                ]
             }
         }
     },

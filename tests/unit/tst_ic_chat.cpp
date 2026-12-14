@@ -1,8 +1,6 @@
 // AI-generated: written by Claude.
-#include "akashi/event.h"
 #include "akashi/permissions.h"
 #include "core/actions/ic_chat_actions.h"
-#include "core/area_rules.h"
 #include "core/authenticator_registry.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
@@ -12,7 +10,6 @@
 #include "core/server_settings.h"
 #include "core/text_filter_registry.h"
 #include "log/log.h"
-#include "plugins/service_registry.h"
 #include "protocol/ao2/ic.h"
 #include "settings/config_store.h"
 #include "testtools/fake_connection.h"
@@ -40,18 +37,16 @@ struct Rig
     QTemporaryDir dir;
     akashi::ConfigStore config{dir.path()};
     ServerSettings settings{&config};
-    akashi::ServiceRegistry services;
     akashi::RuleRegistry rules;
     QSettings areas_ini{QStringLiteral("tst_ic_chat_blank_areas.ini"), QSettings::IniFormat};
-    akashi::World world{&rules, &services, &areas_ini};
+    akashi::World world{&rules, &areas_ini};
     akashi::PlayerDirectory players;
     akashi::CharacterList characters{{"Phoenix", "Edgeworth", "Maya"}};
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::TextFilterRegistry filters;
     akashi::Log log;
-    akashi::AreaRules area_rules{world, rules, &services};
-    akashi::Actions actions{world, players, area_rules, log};
+    akashi::Actions actions{world, players, log};
     akashi::Floodguard floodguard;
     akashi::IcChatActions chat{actions, players, filters, settings, floodguard};
     QList<akashi::FakeConnection *> connections;
@@ -116,9 +111,10 @@ struct Rig
 
     akashi::Area &area() { return *world.areaById(0); }
     akashi::ClientIdentity &player(int f_client = 0) { return clients[f_client]->identity(); }
-    void addRule(const QString &f_event, const QString &f_reason)
+    void addRule(const QString &f_action, const QString &f_reason)
     {
-        world.floorById(0)->before_rules.append({f_event, "test", [f_reason](const akashi::RuleContext &) -> akashi::RuleVerdict { return {false, f_reason}; }, "test", {}});
+        const akashi::ActionCheck l_check = [f_reason](const akashi::ActionInfo &) -> akashi::Refusal { return f_reason; };
+        world.floorById(0)->rules.append({.action = f_action, .rule = "test", .settings = {}, .owner_id = "test", .function = l_check});
     }
 
     // The messages that a player got since the last time.
@@ -180,7 +176,7 @@ void tst_IcChat::theAreaHearsAMessage()
 {
     Rig l_rig;
     QStringList l_events;
-    l_rig.rules.registerObserver(akashi::IcMessageEvent::id, 0, [&](const akashi::RuleContext &f_context) { l_events << f_context.payload["message"].toString() << f_context.payload["char_name"].toString(); });
+    l_rig.actions.addDone("say_ic", 0, [&](const ActionInfo &f_info) { l_events << f_info.values["message"].toString() << f_info.values["char_name"].toString() << f_info.actor.character; }, "test");
     IcLine l_line = l_rig.line("  hello ");
     l_line.char_name = "Other";
     QVERIFY(l_rig.say(l_line).is_done);
@@ -198,8 +194,8 @@ void tst_IcChat::theAreaHearsAMessage()
     QCOMPARE(l_rig.player().iniswap, QString("Other"));
     QCOMPARE(l_rig.player().showname(), QString("Anna"));
     QCOMPARE(l_rig.player().pos, QString("def"));
-    // Afterwards it is the character the player really has.
-    QCOMPARE(l_events, QStringList({"hello", "Phoenix"}));
+    // The actor has the character that the player really has.
+    QCOMPARE(l_events, QStringList({"hello", "Other", "Phoenix"}));
     QCOMPARE(l_rig.log.recent(l_rig.area().name()).size(), 1);
 }
 
@@ -297,7 +293,8 @@ void tst_IcChat::filtersComeBeforeTheRules()
     Rig l_rig;
     l_rig.filters.registerFilter("word-filter", 100, [](const QString &f_text) -> std::optional<QString> { return f_text == "secret" ? std::nullopt : std::optional(QString(f_text).replace("bad", "***")); }, true, "core", {akashi::TextChannel::Ic});
     QString l_asked;
-    l_rig.world.floorById(0)->before_rules.append({akashi::AreaEvents::IcMessageSent, "test", [&](const akashi::RuleContext &f_context) -> akashi::RuleVerdict { l_asked = f_context.payload["message"].toString(); return {}; }, "test", {}});
+    const akashi::ActionCheck l_check = [&](const ActionInfo &f_info) -> akashi::Refusal { l_asked = f_info.values["message"].toString(); return std::nullopt; };
+    l_rig.world.floorById(0)->rules.append({.action = "say_ic", .rule = "test", .settings = {}, .owner_id = "test", .function = l_check});
     QVERIFY(l_rig.say("a bad word").is_done);
     QCOMPARE(l_asked, QString("a *** word"));
     QCOMPARE(l_rig.heardText(1), QString("a *** word"));
@@ -314,9 +311,12 @@ void tst_IcChat::rulesSeeAndChangeTheMessage()
 {
     Rig l_rig;
     QVariantMap l_asked;
-    l_rig.world.floorById(0)->transform_rules.append({akashi::AreaEvents::IcMessageSent, "test", [&](const akashi::RuleContext &f_context) {
-        l_asked = f_context.payload;
-        return QVariantMap{{"message", "Ye olde " + f_context.payload["message"].toString()}, {"objection_mod", "0"}}; }, "test", {}});
+    const akashi::ActionChange l_change = [&](const ActionInfo &f_info, QVariantMap &f_values) {
+        l_asked = f_info.values;
+        f_values["message"] = "Ye olde " + f_values["message"].toString();
+        f_values["objection_mod"] = "0";
+    };
+    l_rig.world.floorById(0)->rules.append({.action = "say_ic", .rule = "test", .settings = {}, .owner_id = "test", .function = l_change});
     IcLine l_line = l_rig.line("hello");
     l_line.char_name = "Other";
     l_line.objection_mod = "2";
@@ -324,18 +324,16 @@ void tst_IcChat::rulesSeeAndChangeTheMessage()
     const ao2::IcToClient l_heard = l_rig.heard(1).value(0);
     QCOMPARE(l_heard.message_text, QString("Ye olde hello"));
     QCOMPARE(l_heard.objection_mod, QString("0"));
-    // Before it is said, the character is the one in the message.
     QCOMPARE(l_asked["char_name"].toString(), QString("Other"));
     QCOMPARE(l_asked["objection_mod"].toString(), QString("2"));
     QCOMPARE(l_asked["showname"].toString(), QString("Anna"));
     QCOMPARE(l_asked["evidence"].toInt(), 0);
-    QCOMPARE(l_asked["client_session_id"].toInt(), 0);
 }
 
 void tst_IcChat::aRefusedMessageLeavesNothingBehind()
 {
     Rig l_rig;
-    l_rig.addRule(akashi::AreaEvents::IcMessageSent, "The judge calls for order.");
+    l_rig.addRule("say_ic", "The judge calls for order.");
     IcLine l_line = l_rig.line("hello");
     l_line.pair_requested = 1;
     QCOMPARE(l_rig.say(l_line).text, QString("The judge calls for order."));
@@ -402,7 +400,7 @@ void tst_IcChat::evidenceCanBeRefused()
 {
     Rig l_rig;
     QList<int> l_events;
-    l_rig.rules.registerObserver(akashi::EvidencePresentedEvent::id, 0, [&](const akashi::RuleContext &f_context) { l_events.append(f_context.payload["index"].toInt()); });
+    QVERIFY(l_rig.actions.addDone("present_evidence", 0, [&](const ActionInfo &f_info) { l_events.append(f_info.values["index"].toInt()); }, "test"));
     l_rig.area().appendEvidence({"Knife", "sharp", "k.png"});
     l_rig.say("nothing");
     IcLine l_line = l_rig.line("this");
@@ -412,7 +410,7 @@ void tst_IcChat::evidenceCanBeRefused()
     QCOMPARE(l_events, QList<int>({1}));
 
     l_rig.heard(0);
-    l_rig.addRule(akashi::AreaEvents::EvidencePresented, "Not now.");
+    l_rig.addRule("present_evidence", "Not now.");
     l_line.message_text = "and this";
     QVERIFY(l_rig.say(l_line).is_done);
     QCOMPARE(l_rig.notices(0), QString("Not now."));
@@ -461,7 +459,7 @@ void tst_IcChat::testimonyIsRecordedAndReplayed()
     l_rig.heard(0);
     l_rig.heard(1);
     QStringList l_events;
-    l_rig.rules.registerObserver(akashi::IcMessageEvent::id, 0, [&](const akashi::RuleContext &f_context) { l_events << f_context.payload["message"].toString(); });
+    l_rig.actions.addDone("say_ic", 0, [&](const ActionInfo &f_info) { l_events << f_info.values["message"].toString(); }, "test");
     l_rig.say(">", 1);
     QCOMPARE(l_rig.notices(0), QString("Bob moved to the next statement."));
     l_heard = l_rig.heard(0).value(0);

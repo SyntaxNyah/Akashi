@@ -1,10 +1,9 @@
 #include "server_packets/join_packets.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
 #include "core/actions/character_actions.h"
 #include "core/actions/movement_actions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
 #include "core/arup_broadcaster.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
@@ -28,12 +27,12 @@
 
 namespace akashi::packets {
 
-JoinPackets::JoinPackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, PlayerDirectory &f_players, const AreaRules &f_area_rules, const Broadcaster &f_broadcaster, ArupBroadcaster &f_area_updates, PlayerList &f_player_list, const MovementActions &f_movement_actions, CharacterActions &f_character_actions) :
+JoinPackets::JoinPackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, PlayerDirectory &f_players, const AreaOverview &f_overview, const Broadcaster &f_broadcaster, ArupBroadcaster &f_area_updates, PlayerList &f_player_list, MovementActions &f_movement_actions, CharacterActions &f_character_actions) :
     m_settings(f_settings),
     m_characters(f_characters),
     m_world(f_world),
     m_players(f_players),
-    m_area_rules(f_area_rules),
+    m_overview(f_overview),
     m_broadcaster(f_broadcaster),
     m_area_updates(f_area_updates),
     m_player_list(f_player_list),
@@ -64,10 +63,7 @@ void JoinPackets::showGame(ClientIdentity &f_identity) const
 {
     m_broadcaster.takenCharacters(*f_identity.area());
 
-    // The area's state (evidence, penalties, background, timers, music,
-    // floor map) reaches the client through the player_joined after-rules.
-    m_area_rules.tell(f_identity, AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
-
+    m_overview.show(f_identity);
     sendTimer(f_identity, 0, m_world.timer());
     // Here lies OPPASS, the genius of FanatSors who send the modpass to everyone in plain text.
     f_identity.sendPacket(ao2::JoinToClient{}.write());
@@ -75,8 +71,8 @@ void JoinPackets::showGame(ClientIdentity &f_identity) const
 
 void JoinPackets::enter(ClientIdentity &f_identity) const
 {
-    f_identity.area()->enter(-1, f_identity.id());
     m_player_list.addIdentity(&f_identity);
+    m_movement_actions.enter(f_identity);
     // Tell everyone there is a new player.
     m_area_updates.broadcastNow(ArupBroadcaster::Type::PlayerCount);
 }
@@ -99,19 +95,14 @@ void JoinPackets::join(const Packet &, ClientIdentity &f_identity) const
         return;
     }
 
-    // A blocking server_joined rule turns the connection away like a
-    // ban does: reason shown, never counted as joined.
-    if (const auto l_block = m_area_rules.check(f_identity, AreaEvents::ServerJoined)) {
-        turnAway(f_identity, *l_block);
+    const Outcome l_outcome = m_movement_actions.joinServer(f_identity, [this, &f_identity] {
+        showGame(f_identity);
+        f_identity.sendServerMessage("=== MOTD ===\r\n" + m_settings.motd() + "\r\n=============");
+    });
+    if (!l_outcome.is_done) {
+        turnAway(f_identity, l_outcome.text);
         return;
     }
-
-    l_person.advanceStage(ClientPerson::Stage::Joined);
-    showGame(f_identity);
-    f_identity.sendServerMessage("=== MOTD ===\r\n" + m_settings.motd() + "\r\n=============");
-
-    // Once per connection, unlike player_joined which fires on every area entry.
-    m_area_rules.tell(f_identity, AreaEvents::ServerJoined);
     enter(f_identity);
 }
 

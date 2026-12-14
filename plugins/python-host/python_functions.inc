@@ -172,14 +172,14 @@ static PyObject *python_register_text_filter(PyObject *, PyObject *f_args)
     Py_RETURN_TRUE;
 }
 
-static PyObject *python_register_rule_action(PyObject *, PyObject *f_args)
+static PyObject *python_register_rule(PyObject *, PyObject *f_args)
 {
     const char *l_name = nullptr;
     Py_ssize_t l_name_length = 0;
-    const char *l_phase = nullptr;
-    Py_ssize_t l_phase_length = 0;
+    const char *l_step = nullptr;
+    Py_ssize_t l_step_length = 0;
     PyObject *l_handler = nullptr;
-    if (!PyArg_ParseTuple(f_args, "s#s#O:register_rule_action", &l_name, &l_name_length, &l_phase, &l_phase_length, &l_handler)) {
+    if (!PyArg_ParseTuple(f_args, "s#s#O:register_rule", &l_name, &l_name_length, &l_step, &l_step_length, &l_handler)) {
         return nullptr;
     }
     AkashiPlugin *l_plugin = activePlugin();
@@ -189,8 +189,8 @@ static PyObject *python_register_rule_action(PyObject *, PyObject *f_args)
     if (!checkCallable(l_handler)) {
         return nullptr;
     }
-    if (!akashi_register_rule_action(l_plugin, l_name, size_t(l_name_length), l_phase, size_t(l_phase_length), handleRule, keepHandler(l_handler))) {
-        PyErr_SetString(PyExc_ValueError, "register_rule_action: the name is taken or invalid, or the phase is neither \"before\" nor \"after\", or \"rules\" is missing from the plugin's \"uses\" list");
+    if (!akashi_register_rule(l_plugin, l_name, size_t(l_name_length), l_step, size_t(l_step_length), handleAction, keepHandler(l_handler))) {
+        PyErr_SetString(PyExc_ValueError, "register_rule: the name is taken or invalid, or the step is none of \"change\", \"check\" and \"done\", or \"rules\" is missing from the plugin's \"uses\" list");
         return nullptr;
     }
     Py_RETURN_TRUE;
@@ -251,6 +251,75 @@ static PyObject *python_register_outbound_interceptor(PyObject *, PyObject *f_ar
     return PyBool_FromLong(akashi_register_outbound_interceptor(l_plugin, l_header, size_t(l_header_length), l_order, handlePacket, keepHandler(l_handler)));
 }
 
+static PyObject *python_register_action_hook(PyObject *, PyObject *f_args)
+{
+    const char *l_action = nullptr;
+    Py_ssize_t l_action_length = 0;
+    const char *l_step = nullptr;
+    Py_ssize_t l_step_length = 0;
+    PyObject *l_handler = nullptr;
+    int l_order = 0;
+    if (!PyArg_ParseTuple(f_args, "s#s#O|i:register_action_hook", &l_action, &l_action_length, &l_step, &l_step_length, &l_handler, &l_order)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    if (!checkCallable(l_handler)) {
+        return nullptr;
+    }
+    if (!akashi_register_action_hook(l_plugin, l_action, size_t(l_action_length), l_step, size_t(l_step_length), handleAction, keepHandler(l_handler), l_order)) {
+        PyErr_SetString(PyExc_ValueError, "register_action_hook: there is no such action, or the step is none of \"change\", \"check\" and \"done\", or \"actions\" is missing from the plugin's \"uses\" list");
+        return nullptr;
+    }
+    Py_RETURN_TRUE;
+}
+
+static PyObject *python_perform_action(PyObject *, PyObject *f_args)
+{
+    const char *l_action = nullptr;
+    Py_ssize_t l_action_length = 0;
+    int l_area_id = 0;
+    PyObject *l_values_dict = nullptr;
+    if (!PyArg_ParseTuple(f_args, "s#iO!:perform_action", &l_action, &l_action_length, &l_area_id, &PyDict_Type, &l_values_dict)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    const PythonFields l_values(l_values_dict);
+    if (PyErr_Occurred()) {
+        return nullptr;
+    }
+    size_t l_length = 0;
+    const char *l_value = akashi_perform_action(l_plugin, l_action, size_t(l_action_length), l_area_id, l_values.count(), l_values.keys(), l_values.values(), &l_length);
+    return PyUnicode_DecodeUTF8(l_value, Py_ssize_t(l_length), "replace");
+}
+
+static PyObject *python_perform_action_for(PyObject *, PyObject *f_args)
+{
+    int l_client_identity_id = 0;
+    const char *l_action = nullptr;
+    Py_ssize_t l_action_length = 0;
+    PyObject *l_values_dict = nullptr;
+    if (!PyArg_ParseTuple(f_args, "is#O!:perform_action_for", &l_client_identity_id, &l_action, &l_action_length, &PyDict_Type, &l_values_dict)) {
+        return nullptr;
+    }
+    AkashiPlugin *l_plugin = activePlugin();
+    if (!l_plugin) {
+        return nullptr;
+    }
+    const PythonFields l_values(l_values_dict);
+    if (PyErr_Occurred()) {
+        return nullptr;
+    }
+    size_t l_length = 0;
+    const char *l_value = akashi_perform_action_for(l_plugin, l_client_identity_id, l_action, size_t(l_action_length), l_values.count(), l_values.keys(), l_values.values(), &l_length);
+    return PyUnicode_DecodeUTF8(l_value, Py_ssize_t(l_length), "replace");
+}
+
 static PyObject *python_subscribe_event(PyObject *, PyObject *f_args)
 {
     const char *l_name = nullptr;
@@ -274,7 +343,8 @@ static PyObject *python_publish_event(PyObject *, PyObject *f_args)
     const char *l_name = nullptr;
     Py_ssize_t l_name_length = 0;
     PyObject *l_values_dict = nullptr;
-    if (!PyArg_ParseTuple(f_args, "s#O!:publish_event", &l_name, &l_name_length, &PyDict_Type, &l_values_dict)) {
+    int l_area_id = -1;
+    if (!PyArg_ParseTuple(f_args, "s#O!|i:publish_event", &l_name, &l_name_length, &PyDict_Type, &l_values_dict, &l_area_id)) {
         return nullptr;
     }
     AkashiPlugin *l_plugin = activePlugin();
@@ -285,7 +355,7 @@ static PyObject *python_publish_event(PyObject *, PyObject *f_args)
     if (PyErr_Occurred()) {
         return nullptr;
     }
-    return PyBool_FromLong(akashi_publish_event(l_plugin, l_name, size_t(l_name_length), l_values.count(), l_values.keys(), l_values.values()));
+    return PyBool_FromLong(akashi_publish_event(l_plugin, l_name, size_t(l_name_length), l_values.count(), l_values.keys(), l_values.values(), l_area_id));
 }
 
 static PyObject *python_grant(PyObject *, PyObject *f_args)
@@ -916,12 +986,15 @@ static PyMethodDef s_functions[] = {
     {"fs_write", python_fs_write, METH_VARARGS, "fs_write(path, data): Writes a file in the plugin's own folder."},
     {"fs_exists", python_fs_exists, METH_VARARGS, "fs_exists(path): Tells whether a file exists in the plugin's own folder."},
     {"register_text_filter", python_register_text_filter, METH_VARARGS, "register_text_filter(id, order, always_active, handler): Adds a filter for IC messages; a lower order runs earlier. The handler returns the new text, false to drop the message, or nothing to keep it. A filter that is not always active runs only for players with the sanction of the same name."},
-    {"register_rule_action", python_register_rule_action, METH_VARARGS, "register_rule_action(name, phase, handler): Adds an action area rules can name. A \"before\" action can refuse what is about to happen by returning the reason, or false for a stock one."},
+    {"register_rule", python_register_rule, METH_VARARGS, "register_rule(name, step, handler): Adds a rule that owners can attach to areas and floors. It joins an action like register_action_hook, but only where it is attached; one for \"done\" also works for events. The handler gets the settings it was attached with as a second table."},
     {"register_console_action", python_register_console_action, METH_VARARGS, "register_console_action(title, handler): Adds a task to the server's console menu."},
     {"register_permission", python_register_permission, METH_VARARGS, "register_permission(id, display_name, category): Adds a permission the server owner can hand out."},
     {"register_outbound_interceptor", python_register_outbound_interceptor, METH_VARARGS, "register_outbound_interceptor(header, order, handler): Sees packets with this header on their way out, or every packet without one; a lower order runs earlier. The handler gets the header and the list of fields, and returns a new list, false to drop the packet, or nothing to keep it."},
-    {"subscribe_event", python_subscribe_event, METH_VARARGS, "subscribe_event(name, handler): Calls the handler with the event's values whenever the event happens."},
-    {"publish_event", python_publish_event, METH_VARARGS, "publish_event(name, values): Tells everyone who listens to this event that it happened. Values arrive as text."},
+    {"register_action_hook", python_register_action_hook, METH_VARARGS, "register_action_hook(action, step, handler, order=0): Joins a step of an action like \"play_music\", in every area; a lower order runs earlier. The handler gets a table of who does it and the values of the action. For \"change\" it returns a table of the values it wants to be different, for \"check\" the reason to refuse it, or false for a stock one. For \"done\" it has happened already."},
+    {"perform_action", python_perform_action, METH_VARARGS, "perform_action(action, area_id, values): Does something in an area, under the name of the plugin. Values that are left out keep their defaults. Returns why it was refused; empty when it was done."},
+    {"perform_action_for", python_perform_action_for, METH_VARARGS, "perform_action_for(client_identity_id, action, values): Does something as a player, who needs the permission for it and has to keep to the area rules. Returns why it was refused; empty when it was done."},
+    {"subscribe_event", python_subscribe_event, METH_VARARGS, "subscribe_event(name, handler): Calls the handler with who did it and the event's values whenever the event happens."},
+    {"publish_event", python_publish_event, METH_VARARGS, "publish_event(name, values, area_id=-1): Tells everyone who listens to this event that it happened; with an area its rules hear of it too. Values arrive as text."},
     {"grant", python_grant, METH_VARARGS, "grant(permission, audience, key): Grants a permission until the plugin stops: to a \"person\" by IPID, or to a \"role\" by its id."},
     {"revoke", python_revoke, METH_VARARGS, "revoke(permission, audience, key): Takes back exactly this grant, if this plugin gave it."},
     {"console_print", python_console_print, METH_VARARGS, "console_print(text): Prints to the operator who started the running console task."},

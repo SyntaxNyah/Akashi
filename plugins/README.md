@@ -39,7 +39,7 @@ In `plugin.json`, or for a script in the header at the top of the file:
 | `runtime` | Only for scripts: the language, when the file name does not tell |
 
 `uses` can hold `actions`, `all-databases`, `commands`, `console`, `discord`,
-`internals`, `log`, `moderation`, `network`, `packets`, `permissions`,
+`events`, `internals`, `log`, `moderation`, `network`, `packets`, `permissions`,
 `players`, `rules`, `scheduler`, `text-filters` and `world`.
 `server_plugin_context.h` and `plugin_context.h` show what belongs to each. Its own settings, files and
 database are always open to a plugin.
@@ -52,6 +52,35 @@ database to `data/backups`.
 These limits keep a plugin to what its author and the server owner agreed
 on. They do not stop a hostile native plugin, which runs in the same
 process as the server.
+
+## Settings
+
+`declareSettings()` describes the settings of a plugin, which are stored in
+`config/plugins/<id>.json`. `/config plugin/<id>` shows and changes them while
+the server runs, and so do clients with a window for settings. `SettingOptions`
+says who may do that, and how:
+
+```cpp
+f_context.declareSettings({
+    akashi::ConfigEntry("sides", 6, "How many sides the dice have.", akashi::atLeast(2),
+                        {.permission = akashi::permission::settings_plugins}),
+    akashi::ConfigEntry("url", QString(), "Where the rolls are sent.", {}, {.is_secret = true}),
+});
+```
+
+| Option | Meaning |
+| --- | --- |
+| `permission` | Who may see and change it. Without one that is only `super` |
+| `is_secret` | The value is never shown or logged, only whether there is one |
+| `only_in_file` | It can only be changed in the file |
+| `needs_restart` | A change counts after a restart, which people are told |
+| `title` | What a form calls it. Without one that is made from its key |
+| `group` | The heading it stands under in a form |
+| `icon` | The picture of that group: `gear`, `person`, `chat`, `dice`, `page`, `lock`, `shield`, `list`, `disk`, `globe`, `picture`, `scales`, `note`, `grid`, `star`, `heart` or `folder`. One setting of a group is enough |
+| `kind` | How a form edits a text: `LongText`, `Url`, `Color` or `List`. The rest follows from the default value, and `oneOf()` makes a choice |
+
+Leave `needs_restart` out only if the plugin looks at the value each time it
+needs it.
 
 ## Commands
 
@@ -78,6 +107,13 @@ line), `yesNo`, `choice` and `duration`. The server adds the types
 `person` (the ID of a player, for moderators also an IPID, a hardware ID or a
 number from `/left`) and `until`, a time like `1d12h`, `friday` or `01.01.2028 18:00`. All of it is
 in `akashi/argument.h`.
+
+Clients can offer values while somebody types. `suggesting({"1h", "1d"})` names
+some, and `from("area")` takes them from a list: `account`, `action`, `area`,
+`background`, `character`, `command`, `dice`, `floor`, `floor_file`, `person`,
+`plugin`, `position`, `role`, `rule`, `sanction`, `song`, `status` or
+`testimony`. Anything else can still be typed, which is the difference to
+`choice`.
 
 When a plugin does not start, only the plugins that need it stay off with
 it.
@@ -170,9 +206,72 @@ them with `performFor`. The checks and rules are those of the area that they go
 to, and a plugin cannot send them to another one on the way: it refuses, and
 starts a new action. Coming from somewhere else, both areas are told.
 
-Joining and leaving the server are no actions. `server_joined`, `player_left`
-and `player_disconnected` in `rules` tell of them. Scripts cannot use actions
-yet.
+`join_server` has no values. Only the server starts it, but a plugin can refuse
+it: `actor` has the IPID of whoever wants to join. The same goes for
+`present_evidence`, which is part of `say_ic` and has the `index`.
+
+Scripts join an action with `register_action_hook` and start one with
+`perform_action`. They cannot use the view step.
+
+### Events
+
+An event is something that has happened and that nobody could refuse. With
+`events` in `uses`, `addObserver` listens to one. It gets the same `ActionInfo`
+as an action: `action` is the name of the event, `actor` who it was about, and
+`area_id` where it was, or -1.
+
+| Event | Values |
+| --- | --- |
+| `entered_area` | `from_area`, -1 when they were in none. This is for everybody who is in an area now: because they joined, moved, or their area was loaded again |
+| `left_area` | `to_area`, -1 when they left the server |
+| `modcall` | `area_name`, `reason` |
+| `kick_issued` | `moderator`, `target_ipid`, `reason` |
+| `ban_issued` | `ban_id`, `moderator`, `target_ipid`, `duration`, `reason` |
+| `player_disconnected` | `was_joined`, `hwid`. They can no longer reconnect, so what was kept for them can go |
+| `config_reloaded` | |
+
+`publishEvent` tells of an event of your own, under any name.
+
+### Area rules
+
+A rule joins an action like a plugin does, but only in the areas or on the
+floors where an owner attached it, and with the settings they gave it. With
+`rules` in `uses` a plugin adds one with `addCheckRule`, `addChangeRule` or
+`addDoneRule`:
+
+```cpp
+f_context.addCheckRule("no_word", [](const QVariantMap &f_settings) {
+    const QString l_word = f_settings.value("word").toString();
+    return [l_word](const akashi::ActionInfo &f_info) -> akashi::Refusal {
+        const bool l_has_word = f_info.values["message"].toString().contains(l_word);
+        return l_has_word ? akashi::Refusal("Not that word, please.") : std::nullopt;
+    };
+});
+```
+
+Owners attach it with `/addrule say_ic no_word word=banana`, or in
+`areas.json`:
+
+```json
+"rules": {
+    "say_ic": [
+        {"rule": "no_word", "word": "banana"}
+    ],
+    "entered_area": [
+        {"rule": "send_message", "message": "Hello!"}
+    ]
+}
+```
+
+A rule of an area replaces the one of the same name on its floor. A setting
+like `"when.channel": "area"` limits a rule to actions that have this value.
+Checks and changes only count for players, not for the server and plugins.
+Rules for `done` also work for events. `/ruletypes` lists the rules, actions and
+events there are. A rule stays attached while its plugin is off, and works again
+once the plugin is back.
+
+
+### The rest
 
 With `internals` in `uses`, a native plugin also gets the server's own
 headers (`core/`, `world/`, `packets/`, `protocol/`, `shared/`). They can change with any

@@ -16,7 +16,7 @@ class PlayerDirectory;
 class TextFilterRegistry;
 
 // What somebody says in character. The names of the values are those of the
-// event ic_message_sent and of the packet.
+// action and of the packet.
 struct AKASHI_CORE_EXPORT IcLine : public ao2::IcToServer
 {
     Q_GADGET

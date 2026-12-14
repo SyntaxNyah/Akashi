@@ -9,9 +9,10 @@ class ServerSettings;
 
 namespace akashi {
 
-class AreaRules;
+class AreaOverview;
 class Broadcaster;
 class CharacterList;
+class Events;
 class PlayerDirectory;
 class World;
 
@@ -32,15 +33,25 @@ struct AKASHI_CORE_EXPORT AreaMove
     bool character_taken = false;
 };
 
-// Goes from one area to another. The rules of the new area are asked.
+// Who is where: joining, going from one area to another, and leaving.
 class AKASHI_CORE_EXPORT MovementActions
 {
   public:
     MovementActions(Actions &f_actions, const PlayerDirectory &f_players, const World &f_world, const CharacterList &f_characters,
-                    const AreaRules &f_rules, const Broadcaster &f_broadcaster, const ServerSettings &f_settings);
+                    const Events &f_events, const AreaOverview &f_overview, const Broadcaster &f_broadcaster, const ServerSettings &f_settings);
 
+    // The rules of the new area are asked.
     // Who moves is the actor, also when somebody else sends them away.
     Outcome changeArea(const Actor &f_actor, AreaMove f_move);
+
+    // Lets a connection join the server. The rules of the area where everybody
+    // starts are asked. f_welcome is called once nobody refused it, and before
+    // anybody hears of it. They are in no area yet.
+    Outcome joinServer(ClientIdentity &f_identity, const std::function<void()> &f_welcome);
+    // Puts a new player into the area that they start in.
+    void enter(ClientIdentity &f_identity) const;
+    // For somebody whose area is gone. They are shown the new one.
+    void moveFromRemovedArea(ClientIdentity &f_identity, int f_area_id) const;
 
     // Gives up the area, the character, invitations and being CM. This is no
     // action, because nobody can refuse it.
@@ -57,7 +68,8 @@ class AKASHI_CORE_EXPORT MovementActions
     const PlayerDirectory &m_players;
     const World &m_world;
     const CharacterList &m_characters;
-    const AreaRules &m_rules;
+    const Events &m_events;
+    const AreaOverview &m_overview;
     const Broadcaster &m_broadcaster;
     const ServerSettings &m_settings;
 };

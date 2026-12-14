@@ -205,9 +205,10 @@ void PermissionCommands::registerIn(CommandRegistry &f_registry)
         l_why.name = QStringLiteral("why");
         l_why.usage = QStringLiteral("/why [id] <permission|command>");
         l_why.description = QStringLiteral("Explains why you (or another player) can or cannot do something here.");
+        const Argument l_what = Argument::text("what").from("command").meaning("a permission or a command");
         l_why.variants = {
-            {.id = QStringLiteral("self"), .min_args = 1, .max_args = 1, .permissions = {akashi::permission::info_why}, .usage = QStringLiteral("/why <permission|command>"), .description = QStringLiteral("Asks about yourself."), .handler = std::bind_front(&PermissionCommands::cmdWhy, this)},
-            {.id = QStringLiteral("target"), .min_args = 2, .max_args = 2, .permissions = {akashi::permission::see_staff_presence}, .usage = QStringLiteral("/why <id> <permission|command>"), .description = QStringLiteral("Asks about another player."), .handler = std::bind_front(&PermissionCommands::cmdWhy, this)},
+            {.id = QStringLiteral("self"), .permissions = {akashi::permission::info_why}, .description = QStringLiteral("Asks about yourself."), .handler = std::bind_front(&PermissionCommands::cmdWhy, this), .arguments = {l_what}},
+            {.id = QStringLiteral("target"), .permissions = {akashi::permission::see_staff_presence}, .description = QStringLiteral("Asks about another player."), .handler = std::bind_front(&PermissionCommands::cmdWhy, this), .arguments = {Argument::text("id").from("person").meaning("the ID of a player"), l_what}},
         };
         f_registry.registerCommand(l_why, QStringLiteral("core"));
     }

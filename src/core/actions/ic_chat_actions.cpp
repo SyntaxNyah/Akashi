@@ -1,6 +1,5 @@
 #include "core/actions/ic_chat_actions.h"
 
-#include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
 #include "core/actions/evidence_actions.h"
@@ -22,19 +21,9 @@
 
 namespace akashi {
 
-static const ActionKind &sayKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("say_ic"), .rule = IcMessageEvent::id};
-    return s_kind;
-}
-
-// Part of a message. The rules for it are their own, so it is an action of its
-// own, but plugins find the evidence in say_ic.
-static const ActionKind &presentEvidenceKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("present_evidence"), .rule = EvidencePresentedEvent::id};
-    return s_kind;
-}
+static const QString SAY_IC = QStringLiteral("say_ic");
+// Part of a message.
+static const QString PRESENT_EVIDENCE = QStringLiteral("present_evidence");
 
 struct PresentedEvidence
 {
@@ -137,7 +126,8 @@ IcChatActions::IcChatActions(Actions &f_actions, const PlayerDirectory &f_player
     m_settings(f_settings),
     m_floodguard(f_floodguard)
 {
-    m_actions.add<IcLine>(sayKind(), std::bind_front(&IcChatActions::say, this));
+    m_actions.add<IcLine>(SAY_IC, std::bind_front(&IcChatActions::say, this));
+    m_actions.add(PRESENT_EVIDENCE);
 }
 
 Refusal IcChatActions::maySpeak(const ClientIdentity &f_identity, const QString &f_text) const
@@ -300,7 +290,7 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         }
         return l_list << l_message.write();
     };
-    return m_actions.run(sayKind(), l_actor, f_area_id, f_line, l_permission, l_change, l_packets);
+    return m_actions.run(SAY_IC, l_actor, f_area_id, f_line, l_permission, l_change, l_packets);
 }
 
 // Presenting hidden evidence shows it to everybody from then on.
@@ -322,7 +312,7 @@ Outcome IcChatActions::presentEvidence(const Actor &f_actor, int f_area_id, int 
         }
         return std::nullopt;
     };
-    return m_actions.run(presentEvidenceKind(), f_actor, f_area_id, l_evidence, noPermissionNeeded, l_change, nobodyIsTold);
+    return m_actions.run(PRESENT_EVIDENCE, f_actor, f_area_id, l_evidence, noPermissionNeeded, l_change, nobodyIsTold);
 }
 
 void IcChatActions::move(const Area &f_area, ClientIdentity *f_speaker, const QString &f_position, Shown &f_shown) const

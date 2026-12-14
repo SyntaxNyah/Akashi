@@ -1,11 +1,12 @@
 #include "core/actions/movement_actions.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
+#include "core/client_person.h"
+#include "core/events.h"
 #include "core/player_directory.h"
 #include "core/server_message.h"
 #include "protocol/ao2/handshake.h"
@@ -14,25 +15,28 @@
 
 namespace akashi {
 
-// A function because the names of the events are not there yet when the
-// variables of a file are set up.
-static const ActionKind &changeAreaKind()
+static const QString CHANGE_AREA = QStringLiteral("change_area");
+static const QString JOIN_SERVER = QStringLiteral("join_server");
+
+// Joining has nothing that could be changed.
+struct ServerJoin
 {
-    static const ActionKind s_kind{.name = QStringLiteral("change_area"), .rule = AreaEvents::PlayerJoined};
-    return s_kind;
-}
+    Q_GADGET
+};
 
 MovementActions::MovementActions(Actions &f_actions, const PlayerDirectory &f_players, const World &f_world, const CharacterList &f_characters,
-                                 const AreaRules &f_rules, const Broadcaster &f_broadcaster, const ServerSettings &f_settings) :
+                                 const Events &f_events, const AreaOverview &f_overview, const Broadcaster &f_broadcaster, const ServerSettings &f_settings) :
     m_actions(f_actions),
     m_players(f_players),
     m_world(f_world),
     m_characters(f_characters),
-    m_rules(f_rules),
+    m_events(f_events),
+    m_overview(f_overview),
     m_broadcaster(f_broadcaster),
     m_settings(f_settings)
 {
-    m_actions.add<AreaMove>(changeAreaKind(), [this](const Actor &f_actor, int, const AreaMove &f_move) { return changeArea(f_actor, f_move); });
+    m_actions.add<AreaMove>(CHANGE_AREA, [this](const Actor &f_actor, int, const AreaMove &f_move) { return changeArea(f_actor, f_move); });
+    m_actions.add(JOIN_SERVER);
 }
 
 Outcome MovementActions::changeArea(const Actor &f_actor, AreaMove f_move)
@@ -52,8 +56,6 @@ Outcome MovementActions::changeArea(const Actor &f_actor, AreaMove f_move)
     f_move.from_area = l_from->id();
     f_move.from_floor = l_from->floorId();
     f_move.character_taken = false;
-    ActionKind l_kind = changeAreaKind();
-    l_kind.rule_values = {{QStringLiteral("area_name"), l_area_name}, {QStringLiteral("character_id"), l_character}};
 
     const auto l_permission = [&](const ClientIdentity &f_identity) -> Refusal {
         if (f_identity.areaId() == l_area_id) {
@@ -87,10 +89,19 @@ Outcome MovementActions::changeArea(const Actor &f_actor, AreaMove f_move)
         l_area.enter(f_move.character_taken ? -1 : l_character, l_who->id());
         l_who->setAreaId(l_area.id());
         f_action.tellAlso(*l_from);
+        f_action.onceTold([this, l_id = l_who->id(), l_left = QPointer<Area>(l_from), l_entered = QPointer<Area>(&l_area), l_from_floor = f_move.from_floor] {
+            ClientIdentity *l_moved = m_players.identityById(l_id);
+            if (!l_moved) {
+                return;
+            }
+            m_overview.show(*l_moved, l_from_floor);
+            // Areas are numbered by their place, which may have moved by now.
+            const auto l_number = [](const Area *f_area) { return f_area ? f_area->id() : -1; };
+            m_events.tell(LeftAreaEvent{.to_area = l_number(l_entered)}, l_moved->actor(), l_left);
+            m_events.tell(EnteredAreaEvent{.from_area = l_number(l_left)}, l_moved->actor(), l_entered);
+        });
         return std::nullopt;
     };
-    // The rules of the event then send the one who moved what the new area
-    // looks like.
     const auto l_packets = [&](const AreaMove &, const ClientIdentity &f_receiver) -> QList<Packet> {
         const bool l_has_moved = &f_receiver == l_who;
         const Area *l_receiver_area = f_receiver.area();
@@ -107,14 +118,42 @@ Outcome MovementActions::changeArea(const Actor &f_actor, AreaMove f_move)
         }
         return l_list;
     };
-    return m_actions.run(l_kind, f_actor, l_area_id, f_move, l_permission, l_change, l_packets);
+    return m_actions.run(CHANGE_AREA, f_actor, l_area_id, f_move, l_permission, l_change, l_packets);
+}
+
+Outcome MovementActions::joinServer(ClientIdentity &f_identity, const std::function<void()> &f_welcome)
+{
+    ServerJoin l_join;
+    const auto l_change = [&](Action &f_action) -> Refusal {
+        f_identity.person().advanceStage(ClientPerson::Stage::Joined);
+        f_action.afterwards(f_welcome);
+        return std::nullopt;
+    };
+    return m_actions.run(JOIN_SERVER, f_identity.actor(), f_identity.areaId(), l_join, noPermissionNeeded, l_change, nobodyIsTold);
+}
+
+void MovementActions::enter(ClientIdentity &f_identity) const
+{
+    Area &l_area = *f_identity.area();
+    l_area.enter(m_characters.idOf(f_identity.character()), f_identity.id());
+    m_events.tell(EnteredAreaEvent{}, f_identity.actor(), &l_area);
+}
+
+void MovementActions::moveFromRemovedArea(ClientIdentity &f_identity, int f_area_id) const
+{
+    m_events.tell(LeftAreaEvent{.to_area = f_area_id}, f_identity.actor());
+    f_identity.setAreaId(f_area_id);
+    Area &l_area = *f_identity.area();
+    l_area.enter(m_characters.idOf(f_identity.character()), f_identity.id());
+    m_overview.show(f_identity);
+    m_events.tell(EnteredAreaEvent{}, f_identity.actor(), &l_area);
 }
 
 void MovementActions::leave(ClientIdentity &f_identity) const
 {
     Area &l_left = *f_identity.area();
     l_left.leave(m_characters.idOf(f_identity.character()), f_identity.id());
-    m_rules.tell(f_identity, AreaEvents::PlayerLeft);
+    m_events.tell(LeftAreaEvent{}, f_identity.actor(), &l_left);
     if (!f_identity.character().isEmpty()) {
         m_broadcaster.takenCharacters(l_left);
     }
@@ -145,3 +184,5 @@ void MovementActions::giveUpAreas(const ClientIdentity &f_identity) const
 }
 
 } // namespace akashi
+
+#include "movement_actions.moc"

@@ -268,7 +268,7 @@ void AuthenticationCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&AuthenticationCommands::cmdAddUser, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("removeuser"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Removes the user with the given name."), .arguments = {Argument::text("username")}},
+        {.name = QStringLiteral("removeuser"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Removes the user with the given name."), .arguments = {Argument::text("username").from("account")}},
         std::bind_front(&AuthenticationCommands::cmdRemoveUser, this), QStringLiteral("core"));
 
     CommandSpec l_listperms;
@@ -285,7 +285,7 @@ void AuthenticationCommands::registerIn(CommandRegistry &f_registry)
         CommandSpec l_setperms;
         l_setperms.name = QStringLiteral("setperms");
         l_setperms.permissions = {akashi::permission::modify_users};
-        l_setperms.arguments = {Argument::text("username"), Argument::text("role")};
+        l_setperms.arguments = {Argument::text("username").from("account"), Argument::text("role").from("role")};
         l_setperms.description = QStringLiteral("Sets the role of the given user.");
         l_setperms.escalates_to = akashi::permission::super;
         l_setperms.escalates_when = QStringLiteral("assigning the SUPER role");
@@ -293,7 +293,7 @@ void AuthenticationCommands::registerIn(CommandRegistry &f_registry)
     }
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("removeperms"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Removes all permissions from the given user."), .arguments = {Argument::text("username")}},
+        {.name = QStringLiteral("removeperms"), .permissions = {akashi::permission::modify_users}, .description = QStringLiteral("Removes all permissions from the given user."), .arguments = {Argument::text("username").from("account")}},
         std::bind_front(&AuthenticationCommands::cmdRemovePerms, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -310,7 +310,7 @@ void AuthenticationCommands::registerIn(CommandRegistry &f_registry)
     l_changepass.description = QStringLiteral("Changes your password, or another user's password if you have super permissions.");
     l_changepass.variants = {
         {.id = QStringLiteral("own"), .permissions = {akashi::permission::user}, .description = QStringLiteral("Changes your password."), .handler = std::bind_front(&AuthenticationCommands::cmdChangePassSelf, this), .arguments = {Argument::text("password").secret()}},
-        {.id = QStringLiteral("user"), .permissions = {akashi::permission::super}, .description = QStringLiteral("Changes another user's password."), .handler = std::bind_front(&AuthenticationCommands::cmdChangePassUser, this), .arguments = {Argument::text("password").secret(), Argument::text("username")}},
+        {.id = QStringLiteral("user"), .permissions = {akashi::permission::super}, .description = QStringLiteral("Changes another user's password."), .handler = std::bind_front(&AuthenticationCommands::cmdChangePassUser, this), .arguments = {Argument::text("password").secret(), Argument::text("username").from("account")}},
     };
     f_registry.registerCommand(l_changepass, QStringLiteral("core"));
 }

@@ -1,6 +1,5 @@
 #include "core/actions/character_actions.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/sanctions.h"
 #include "core/actions/evidence_actions.h"
 #include "core/broadcaster.h"
@@ -15,13 +14,7 @@
 
 namespace akashi {
 
-// A function because the names of the events are not there yet when the
-// variables of a file are set up.
-static const ActionKind &changeCharacterKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_character"), .rule = AreaEvents::CharacterChanged};
-    return s_kind;
-}
+static const QString CHANGE_CHARACTER = QStringLiteral("change_character");
 
 CharacterActions::CharacterActions(Actions &f_actions, const PlayerDirectory &f_players, const CharacterList &f_characters, const Broadcaster &f_broadcaster) :
     m_actions(f_actions),
@@ -29,7 +22,7 @@ CharacterActions::CharacterActions(Actions &f_actions, const PlayerDirectory &f_
     m_characters(f_characters),
     m_broadcaster(f_broadcaster)
 {
-    m_actions.add<CharacterChange>(changeCharacterKind(), std::bind_front(&CharacterActions::change, this));
+    m_actions.add<CharacterChange>(CHANGE_CHARACTER, std::bind_front(&CharacterActions::change, this));
 }
 
 Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterChange f_change)
@@ -40,12 +33,6 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
     }
     f_change.list = &m_characters;
     f_change.from_character_id = m_characters.idOf(l_who->character());
-    const bool l_gives_back = f_change.character_id < 0;
-    ActionKind l_kind = changeCharacterKind();
-    if (l_gives_back) {
-        // This claims nothing, so there is nothing for the rules to say.
-        l_kind.rule.clear();
-    }
 
     const auto l_permission = [&](const ClientIdentity &f_identity) -> Refusal {
         // Somebody with a curse may still look at the character list.
@@ -58,9 +45,6 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
         Area &l_area = f_action.area();
         if (l_who->area() != &l_area) {
             return "The player is in another area.";
-        }
-        if (l_gives_back && f_change.character_id >= 0) {
-            return "Giving a character back cannot be turned into taking one.";
         }
         // A plugin or a rule may have picked another one.
         if (const Refusal l_refusal = l_permission(*l_who)) {
@@ -106,7 +90,7 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
         }
         return l_list;
     };
-    return m_actions.run(l_kind, f_actor, f_area_id, f_change, l_permission, l_change, l_packets);
+    return m_actions.run(CHANGE_CHARACTER, f_actor, f_area_id, f_change, l_permission, l_change, l_packets);
 }
 
 void CharacterActions::changePosition(ClientIdentity &f_identity, const QString &f_position) const

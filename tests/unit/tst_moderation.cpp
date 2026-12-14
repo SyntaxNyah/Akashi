@@ -1,5 +1,4 @@
 // AI-generated: written by Claude.
-#include "akashi/event.h"
 #include "packet_rig.h"
 #include "server_packets/modcall_packets.h"
 #include "server_packets/moderation_packets.h"
@@ -14,7 +13,7 @@ using namespace akashi;
 // Anna, number 0, and Bob, number 1.
 struct Rig : PacketRig
 {
-    packets::ModcallPackets modcalls{settings, players, log, text_log, rules, &services};
+    packets::ModcallPackets modcalls{settings, players, log, text_log, events};
     packets::ModerationPackets moderation_packets{settings, players, authenticators, moderation, login};
 
     Rig()
@@ -44,12 +43,14 @@ class tst_Moderation : public QObject
 void tst_Moderation::modcallAlertsTheModerators()
 {
     Rig l_rig;
-    QVariantMap l_event;
-    l_rig.rules.registerObserver(ModcallEvent::id, 0, [&](const RuleContext &f_context) { l_event = f_context.payload; });
+    ActionInfo l_event;
+    l_rig.events.addObserver(ModcallEvent::id, 0, [&](const ActionInfo &f_info) { l_event = f_info; }, "test");
     l_rig.send("ZZ", {"Trouble!", "-1"});
     // No OOC name set, so the character speaks for the caller.
     QCOMPARE(l_rig.got(1), QStringList("ZZ|!!!MODCALL!!!\nArea: Basement\nCaller: [0]Phoenix\nReason: Trouble!"));
-    QCOMPARE(l_event.value("reason").toString(), QString("Trouble!"));
+    QCOMPARE(l_event.values["reason"].toString(), QString("Trouble!"));
+    QCOMPARE(l_event.actor.character, QString("Phoenix"));
+    QCOMPARE(l_event.area_id, 0);
     QCOMPARE(l_rig.log.recent("Basement").last().values.value("message"), QString("Trouble!"));
 
     l_rig.refused = {permission::receive_modcalls};

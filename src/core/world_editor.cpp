@@ -1,9 +1,8 @@
 #include "core/world_editor.h"
 
-#include "core/area_rules.h"
+#include "core/actions/movement_actions.h"
 #include "core/arup_broadcaster.h"
 #include "core/broadcaster.h"
-#include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
 #include "core/permission_registry.h"
@@ -23,13 +22,12 @@
 
 namespace akashi {
 
-WorldEditor::WorldEditor(World &f_world, const PlayerDirectory &f_players, const CharacterList &f_characters, const Broadcaster &f_broadcaster,
-                         const AreaRules &f_rules, ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup) :
+WorldEditor::WorldEditor(World &f_world, const PlayerDirectory &f_players, const Broadcaster &f_broadcaster,
+                         const MovementActions &f_movement_actions, ArupBroadcaster &f_area_updates, ConfigStore &f_config, PermissionRegistry &f_permissions, PermissionSetup &f_permission_setup) :
     m_world(f_world),
     m_players(f_players),
-    m_characters(f_characters),
     m_broadcaster(f_broadcaster),
-    m_rules(f_rules),
+    m_movement_actions(f_movement_actions),
     m_area_updates(f_area_updates),
     m_config(f_config),
     m_permissions(f_permissions),
@@ -119,7 +117,7 @@ std::optional<QString> WorldEditor::reload()
     m_permission_setup.applyConfigGrants();
 
     for (const Place &l_place : l_places) {
-        putInto(*l_place.identity, std::max<int>(m_world.areaNames().indexOf(l_place.area_name), 0));
+        m_movement_actions.moveFromRemovedArea(*l_place.identity, std::max<int>(m_world.areaNames().indexOf(l_place.area_name), 0));
     }
     const QVector<Area *> l_areas = m_world.areas();
     for (const Area *l_area : l_areas) {
@@ -172,7 +170,7 @@ std::optional<QString> WorldEditor::loadFloor(const QString &f_name)
                 l_area_id = l_candidate;
             }
         }
-        putInto(*l_place.identity, l_area_id);
+        m_movement_actions.moveFromRemovedArea(*l_place.identity, l_area_id);
     }
     for (const int l_area_id : l_floor->area_ids) {
         m_broadcaster.takenCharacters(*m_world.areaById(l_area_id));
@@ -190,7 +188,10 @@ void WorldEditor::updateFloor(int f_floor_id) const
     for (ClientIdentity *l_identity : l_identities) {
         if (l_identity->person().isJoined() && m_world.floorIdForArea(l_identity->areaId()) == f_floor_id) {
             l_identity->sendPacket(ao2::AreaListToClient{.names = m_world.areaNamesAround(l_identity->areaId())}.write());
-            m_area_updates.sendFullArup(l_identity->id(), f_floor_id);
+            const QList<Packet> l_updates = m_area_updates.fullArup(f_floor_id);
+            for (const Packet &l_update : l_updates) {
+                l_identity->sendPacket(l_update);
+            }
         }
     }
 }
@@ -219,14 +220,6 @@ QVector<WorldEditor::Place> WorldEditor::places(const std::function<bool(const C
         }
     }
     return l_places;
-}
-
-void WorldEditor::putInto(ClientIdentity &f_identity, int f_area_id) const
-{
-    f_identity.setAreaId(f_area_id);
-    m_world.areaById(f_area_id)->enter(m_characters.idOf(f_identity.character()), f_identity.id());
-    // The rules for somebody who enters also send what the new area looks like.
-    m_rules.tell(f_identity, AreaEvents::PlayerJoined, {{QStringLiteral("from_area"), -1}, {QStringLiteral("from_floor"), -1}});
 }
 
 } // namespace akashi

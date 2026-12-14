@@ -168,6 +168,10 @@ void tst_Protocol::everyDefinitionReadsWhatItWrites()
     QVERIFY(survives(ao2::CommandToServer{.name = "a", .command = "pm", .arguments = {"3", "", "b c"}}));
     QVERIFY(survives(ao2::CommandToServer{.name = "a", .command = "help"}));
     QVERIFY(survives(ao2::CommandListToServer{}));
+    QVERIFY(survives(ao2::SettingListToServer{}));
+    QVERIFY(survives(ao2::SettingListToServer{.page = "plugin/a#b"}));
+    QVERIFY(survives(ao2::SettingListToClient{.settings = {"{\"page\":\"area\"}"}}));
+    QVERIFY(survives(ao2::SettingListToClient{.page = "server", .settings = {"{\"value\":\"50% & #\"}", "{}"}}));
     QVERIFY(survives(ao2::CommandListToClient{.commands = {"{\"name\":\"50% & #\"}", "{}"}}));
     QVERIFY(survives(ao2::AddPlayerToServer{}));
     QVERIFY(survives(ao2::AddPlayerToClient{.player_id = 12}));

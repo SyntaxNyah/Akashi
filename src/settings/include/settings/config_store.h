@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QSettings>
 
+#include <optional>
 #include <utility>
 
 namespace akashi {
@@ -46,7 +47,17 @@ class AKASHI_LIBRARY_EXPORT ConfigStore : public QObject, public OwnedRegistry
     // The checked value of a declared setting, with the default filled in.
     QVariant value(const QString &f_name, const QString &f_key) const;
 
-    // Writes a declared setting to the file and keeps the checked value in sync.
+    // The declared settings of a file, in the order they were declared.
+    QList<ConfigEntry> entries(const QString &f_name) const;
+    // Every file that has declared settings.
+    QStringList declaredNames() const;
+
+    // Checks a value that somebody typed and writes it. Returns what is wrong
+    // with it, or nothing when all went well.
+    std::optional<QString> change(const QString &f_name, const QString &f_key, const QString &f_text);
+
+    // Writes a declared setting to the file, keeps the checked value in sync
+    // and tells everybody who listens. The value is not checked.
     void setValue(const QString &f_name, const QString &f_key, const QVariant &f_value);
 
     // Typed access to a declared setting.
@@ -91,8 +102,8 @@ class AKASHI_LIBRARY_EXPORT ConfigStore : public QObject, public OwnedRegistry
     void reload();
 
     // Returns a notifier for the given (file, key) pair, creating one if needed.
-    // The notifier is owned by the store; its changed() signal fires on reload
-    // when the value on disk differs from the previous value.
+    // The notifier is owned by the store; its changed() signal fires when the
+    // value has changed, by a reload or while the server runs.
     SettingNotifier *notifier(const QString &f_name, const QString &f_key);
 
     // Picks the config folder from --config-root, AKASHI_CONFIG_ROOT or the default config/.
@@ -100,11 +111,13 @@ class AKASHI_LIBRARY_EXPORT ConfigStore : public QObject, public OwnedRegistry
 
   Q_SIGNALS:
     void configReloaded();
-    // Emitted on reload for every declared setting whose value changed.
+    // Emitted for every declared setting whose value changed, by a reload or
+    // while the server runs.
     void valueChanged(const QString &f_name, const QString &f_key, const QVariant &f_old, const QVariant &f_new);
 
   private:
     bool loadDeclaredValues(const QString &f_name);
+    void tellChanged(const QString &f_name, const QString &f_key, const QVariant &f_old, const QVariant &f_new);
     const ConfigEntry *findEntry(const QString &f_name, const QString &f_key) const;
     QString formatExtension(const QString &f_name) const;
 

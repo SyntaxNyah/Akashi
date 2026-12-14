@@ -1,5 +1,4 @@
 // AI-generated: written by Claude.
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
 #include "core/actions/area_actions.h"
 #include "core/actions/evidence_actions.h"
@@ -9,17 +8,18 @@
 #include "core/actions/notecard_actions.h"
 #include "core/actions/testimony_actions.h"
 #include "core/actions/timer_actions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
+#include "core/arup_broadcaster.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
+#include "core/events.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "log/log.h"
-#include "plugins/service_registry.h"
 #include "protocol/ao2/evidence.h"
 #include "settings/config_store.h"
 #include "testtools/fake_connection.h"
@@ -49,18 +49,19 @@ struct Rig
     QTemporaryDir dir;
     akashi::ConfigStore config{dir.path()};
     ServerSettings settings{&config};
-    akashi::ServiceRegistry services;
     akashi::RuleRegistry rules;
     QSettings areas_ini{QStringLiteral("tst_area_changes_blank_areas.ini"), QSettings::IniFormat};
-    akashi::World world{&rules, &services, &areas_ini};
+    akashi::World world{&rules, &areas_ini};
     akashi::PlayerDirectory players;
     akashi::CharacterList characters{{}};
     akashi::Broadcaster broadcaster{world, players, characters};
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::Log log;
-    akashi::AreaRules area_rules{world, rules, &services};
-    akashi::Actions actions{world, players, area_rules, log};
+    akashi::Actions actions{world, players, log};
+    akashi::Events server_events{world};
+    akashi::ArupBroadcaster area_updates;
+    akashi::AreaOverview overview{world, players, area_updates, settings};
     akashi::EvidenceActions evidence{actions, players};
     akashi::AreaActions controls{actions, players, settings};
     akashi::JudgeActions judge{actions, players};
@@ -68,7 +69,7 @@ struct Rig
     akashi::NotecardActions notecards{actions, settings};
     akashi::TestimonyActions testimony{actions, settings};
     akashi::TimerActions timers{actions, world};
-    akashi::MovementActions movement{actions, players, world, characters, area_rules, broadcaster, settings};
+    akashi::MovementActions movement{actions, players, world, characters, server_events, overview, broadcaster, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 
@@ -121,18 +122,18 @@ struct Rig
         return {.client_session_id = f_client, .client_identity_id = f_client, .character = l_client->identity().character(), .ooc_name = l_client->identity().oocName(), .ipid = "ip"};
     }
     Area &area() { return *world.areaById(0); }
-    void addRule(const QString &f_event, const QString &f_reason)
+    void addRule(const QString &f_action, const QString &f_reason)
     {
-        world.floorById(0)->before_rules.append({f_event, "test", [f_reason](const akashi::RuleContext &) -> akashi::RuleVerdict { return {false, f_reason}; }, "test", {}});
+        const akashi::ActionCheck l_check = [f_reason](const akashi::ActionInfo &) -> akashi::Refusal { return f_reason; };
+        world.floorById(0)->rules.append({.action = f_action, .rule = "test", .settings = {}, .owner_id = "test", .function = l_check});
     }
-    // What the area rules and observers were told, with the values as text.
-    QStringList &watch(const QString &f_event, const QStringList &f_keys)
+    // What was told once an action was done, with the values as text.
+    void watch(const QString &f_action, const QStringList &f_keys)
     {
-        rules.registerObserver(f_event, 0, [this, f_keys](const akashi::RuleContext &f_context) {
+        actions.addDone(f_action, 0, [this, f_keys](const ActionInfo &f_info) {
             for (const QString &l_key : f_keys) {
-                events.append(f_context.payload.value(l_key).toString());
-            } });
-        return events;
+                events.append(f_info.values.value(l_key).toString());
+            } }, "test");
     }
     QStringList events;
 
@@ -245,19 +246,24 @@ void tst_AreaChanges::eventsSayWhoItWas()
 {
     Rig l_rig;
     const akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
-    l_rig.watch("test", {"client_session_id", "client_identity_id", "char_name", "ooc_name"});
-    l_rig.area_rules.tell(l_second, "test");
-    QCOMPARE(l_rig.events, QStringList({"0", "3", "", "Second"}));
-    // What the event itself says wins, like the character of an IC message.
-    l_rig.events.clear();
-    l_rig.area_rules.tell(l_rig.clients[0]->identity(), "test", {{"char_name", "Shown"}});
-    QCOMPARE(l_rig.events, QStringList({"0", "0", "Shown", "Anna"}));
+    QList<akashi::Actor> l_seen;
+    const auto l_watch = [&](const ActionInfo &f_info) { l_seen.append(f_info.actor); };
+    l_rig.actions.addDone("change_status", 0, l_watch, "test");
+    l_rig.server_events.addObserver("rolled", 0, l_watch, "test");
+    QVERIFY(l_rig.controls.changeStatus(l_second.actor(), 1, {"rp"}).is_done);
+    l_rig.server_events.tell("rolled", l_second.actor(), l_second.area(), {});
+    QCOMPARE(l_seen.size(), 2);
+    for (const akashi::Actor &l_actor : std::as_const(l_seen)) {
+        QCOMPARE(l_actor.client_session_id, 0);
+        QCOMPARE(l_actor.client_identity_id, 3);
+        QCOMPARE(l_actor.ooc_name, QString("Second"));
+    }
 }
 
 void tst_AreaChanges::evidenceComesAndGoes()
 {
     Rig l_rig;
-    l_rig.watch(akashi::AreaEvents::EvidenceAdded, {"name"});
+    l_rig.watch("add_evidence", {"name"});
     QVERIFY(l_rig.evidence.add(l_rig.actor(), 0, {"Knife", "sharp", "k.png"}).is_done);
     QVERIFY(l_rig.evidence.add(l_rig.actor(1), 0, {"Gun", "loud", "g.png"}).is_done);
     QCOMPARE(l_rig.events, QStringList({"Knife", "Gun"}));
@@ -306,10 +312,10 @@ void tst_AreaChanges::evidenceThatIsNotThere()
 void tst_AreaChanges::rulesGuardTheEvidence()
 {
     Rig l_rig;
-    l_rig.watch(akashi::AreaEvents::EvidenceEdited, {"access"});
+    l_rig.watch("change_evidence_access", {"access"});
     QCOMPARE(l_rig.evidence.changeAccess(l_rig.actor(), 0, {"mod"}).text, QString("Changed evidence mod."));
     QCOMPARE(l_rig.area().evidenceAccess(), Access::Mod);
-    l_rig.addRule(akashi::AreaEvents::EvidenceEdited, "Hands off.");
+    l_rig.addRule("change_evidence_access", "Hands off.");
     QCOMPARE(l_rig.evidence.changeAccess(l_rig.actor(), 0, {"ffa"}).text, QString("Hands off."));
     QCOMPARE(l_rig.events, QStringList({"mod"}));
     QVERIFY(l_rig.evidence.add(l_rig.actor(), 0, {"Knife", "", ""}).is_done);
@@ -359,7 +365,7 @@ void tst_AreaChanges::whoLeftDoesNotComeBackAsOwner()
 void tst_AreaChanges::ownersAreCheckedAgain()
 {
     Rig l_rig;
-    l_rig.watch(akashi::AreaEvents::OwnerChanged, {"owner", "added"});
+    l_rig.watch("change_owner", {"owner", "added"});
     QCOMPARE(l_rig.controls.changeOwner(l_rig.actor(), 0, {9, true}).text, QString("Unable to find client with ID 9."));
     QCOMPARE(l_rig.controls.changeOwner(l_rig.actor(), 0, {1, false}).text, QString("That user is not CMed."));
     QVERIFY(l_rig.controls.changeOwner(l_rig.actor(), 0, {1, true}).is_done);
@@ -370,7 +376,7 @@ void tst_AreaChanges::ownersAreCheckedAgain()
 void tst_AreaChanges::closingInvitesEverybodyInside()
 {
     Rig l_rig;
-    l_rig.watch(akashi::AreaEvents::LockChanged, {"state"});
+    l_rig.watch("change_lock", {"state"});
     QCOMPARE(l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Free}).text, QString("This area is not locked."));
     QVERIFY(l_rig.controls.changeLock(l_rig.actor(), 0, {Area::LockState::Locked}).is_done);
     QCOMPARE(l_rig.area().invited(), QList<int>({0, 1}));
@@ -383,8 +389,8 @@ void tst_AreaChanges::closingInvitesEverybodyInside()
 void tst_AreaChanges::statusAndDocument()
 {
     Rig l_rig;
-    l_rig.watch(akashi::AreaEvents::StatusChanged, {"status"});
-    l_rig.watch(akashi::AreaEvents::DocChanged, {"document"});
+    l_rig.watch("change_status", {"status"});
+    l_rig.watch("change_document", {"document"});
     QVERIFY(l_rig.controls.changeStatus(l_rig.actor(), 0, {"LFP"}).is_done);
     QCOMPARE(l_rig.area().status(), QString("LOOKING-FOR-PLAYERS"));
     QVERIFY(l_rig.controls.changeStatus(l_rig.actor(), 0, {"asleep"}).text.startsWith("That does not look like a valid status."));
@@ -417,10 +423,10 @@ void tst_AreaChanges::theJudgeNeedsPermission()
 void tst_AreaChanges::splashesNeedABreak()
 {
     Rig l_rig;
-    l_rig.watch(akashi::AreaEvents::WtceUsed, {"kind", "splash"});
-    l_rig.addRule(akashi::AreaEvents::WtceUsed, "Not now.");
+    l_rig.watch("show_splash", {"splash"});
+    l_rig.addRule("show_splash", "Not now.");
     QCOMPARE(l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).text, QString("Not now."));
-    l_rig.world.floorById(0)->before_rules.clear();
+    l_rig.world.floorById(0)->rules.clear();
     // What was refused does not count.
     QVERIFY(l_rig.judge.showSplash(l_rig.actor(), 0, {"judgeruling", "1"}).is_done);
     const Outcome l_second = l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"});
@@ -428,7 +434,7 @@ void tst_AreaChanges::splashesNeedABreak()
     QVERIFY(l_second.text.isEmpty());
     QVERIFY(l_rig.judge.showSplash(l_rig.actor(1), 0, {"testimony1"}).is_done);
     QCOMPARE(l_rig.received(1), QStringList({"RT:judgeruling|1", "RT:testimony1"}));
-    QCOMPARE(l_rig.events, QStringList({"wtce", "judgeruling", "wtce", "testimony1"}));
+    QCOMPARE(l_rig.events, QStringList({"judgeruling", "testimony1"}));
     QCOMPARE(l_rig.area().judgelog().size(), 2);
     QVERIFY(l_rig.area().judgelog().at(0).endsWith(": [0] Anna's character (ip) WT/CE"));
 }

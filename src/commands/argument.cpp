@@ -39,6 +39,18 @@ Argument &Argument::toTheEnd()
     return *this;
 }
 
+Argument &Argument::suggesting(const QStringList &f_values)
+{
+    choices = f_values;
+    return *this;
+}
+
+Argument &Argument::from(const QString &f_list)
+{
+    list = f_list;
+    return *this;
+}
+
 Argument &Argument::secret()
 {
     is_secret = true;

@@ -18,6 +18,7 @@ inline constexpr char HEADER_CT[] = "CT";
 // Not from AO2: a command, and the list of commands.
 inline constexpr char HEADER_CMD[] = "CMD";
 inline constexpr char HEADER_CML[] = "CML";
+inline constexpr char HEADER_STL[] = "STL";
 inline constexpr char HEADER_DE[] = "DE";
 inline constexpr char HEADER_EE[] = "EE";
 inline constexpr char HEADER_MS[] = "MS";

@@ -22,25 +22,9 @@
 
 namespace akashi {
 
-class AreaRules;
 class Log;
 class PlayerDirectory;
 class World;
-
-// What is fixed about an action.
-struct ActionKind
-{
-    // What plugins call it.
-    QString name;
-    // The event whose area rules are asked before a player does it. Afterwards
-    // the rules and observers of the same event are told, unless it only asks.
-    QString rule = {};
-    bool only_asks = false;
-    // The event carries the IPID of the player.
-    bool tells_ipid = false;
-    // What the event says besides the values.
-    QVariantMap rule_values = {};
-};
 
 // The entry of an action in the server log.
 struct ActionLog
@@ -97,6 +81,8 @@ class AKASHI_CORE_EXPORT Action
     // For what cannot be put back, like starting the jukebox. It is called
     // when the action can no longer fail, right before everybody is told.
     void afterwards(const std::function<void()> &f_function) { m_afterwards = f_function; }
+    // The same, but right after everybody was told.
+    void onceTold(const std::function<void()> &f_function) { m_once_told = f_function; }
     // Says something to the one who asked, although it was done.
     void answer(const QString &f_text) { m_answer = f_text; }
 
@@ -106,6 +92,7 @@ class AKASHI_CORE_EXPORT Action
     QPointer<Area> m_other_area;
     std::optional<ActionLog> m_log;
     std::function<void()> m_afterwards;
+    std::function<void()> m_once_told;
     QString m_answer;
 };
 
@@ -117,7 +104,7 @@ inline constexpr auto nobodyIsTold = [](const auto &, const ClientIdentity &) { 
 class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 {
   public:
-    Actions(World &f_world, const PlayerDirectory &f_players, const AreaRules &f_rules, Log &f_log);
+    Actions(World &f_world, const PlayerDirectory &f_players, Log &f_log);
 
     QString serviceId() const override;
     ServiceVersion serviceVersion() const override;
@@ -144,7 +131,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     // told after that one, so that everybody hears of them in order. If the
     // outer one fails in step 4 or 5, what it started there is taken back too.
     template <typename T>
-    Outcome run(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, T &f_values, const ActionPermission &f_permission,
+    Outcome run(const QString &f_name, const Actor &f_actor, int f_area_id, T &f_values, const ActionPermission &f_permission,
                 const std::function<Refusal(Action &f_action)> &f_change,
                 const std::type_identity_t<std::function<QList<Packet>(const T &f_seen, const ClientIdentity &f_receiver)>> &f_packets,
                 const ActionReceivers &f_receives = {})
@@ -154,7 +141,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
             ActionValues{&T::staticMetaObject, &l_seen}.write(f_seen);
             return f_packets(l_seen, f_receiver);
         };
-        return runValues(f_kind, f_actor, f_area_id, {&T::staticMetaObject, &f_values}, f_permission, f_change, l_packets, f_receives);
+        return runValues(f_name, f_actor, f_area_id, {&T::staticMetaObject, &f_values}, f_permission, f_change, l_packets, f_receives);
     }
 
     // Starts an action by its name.
@@ -162,17 +149,19 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 
     // Makes an action known by its name. T holds its values and has Q_GADGET.
     template <typename T>
-    void add(const ActionKind &f_kind, const std::function<Outcome(const Actor &, int, T)> &f_function)
+    void add(const QString &f_name, const std::function<Outcome(const Actor &, int, T)> &f_function)
     {
-        m_known.insert(f_kind.name, [name = f_kind.name, f_function](const Actor &f_actor, int f_area_id, const QVariantMap &f_values) -> Outcome {
+        m_known.insert(f_name, [f_name, f_function](const Actor &f_actor, int f_area_id, const QVariantMap &f_values) -> Outcome {
             T l_values;
             const ActionValues l_access{&T::staticMetaObject, &l_values};
             if (!l_access.write(f_values)) {
-                return {false, QStringLiteral("The action %1 takes only: %2.").arg(name, l_access.read().keys().join(QStringLiteral(", ")))};
+                return {false, QStringLiteral("The action %1 takes only: %2.").arg(f_name, l_access.read().keys().join(QStringLiteral(", ")))};
             }
             return f_function(f_actor, f_area_id, l_values);
         });
     }
+    // For one that only the server starts. Plugins and rules can still join it.
+    void add(const QString &f_name);
     QStringList names() const;
 
     // The lower order comes first. False when no action has that name.
@@ -205,7 +194,6 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     // is asked, so the area and the client may be gone afterwards.
     struct Run
     {
-        ActionKind kind;
         ActionInfo info;
         QPointer<Area> area;
         // Null when it concerns only one area.
@@ -219,6 +207,7 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
         bool only_area = true;
         std::optional<ActionLog> log;
         std::function<void()> afterwards;
+        std::function<void()> once_told;
     };
 
     struct Before
@@ -237,14 +226,16 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
     template <typename Function>
     static Refusal callEach(const Hooks<Function> &f_hooks, const QString &f_action, const std::function<Refusal(const Hook<Function> &)> &f_call, bool f_calls_all = false);
 
-    Outcome runValues(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, const ActionValues &f_values,
+    Outcome runValues(const QString &f_name, const Actor &f_actor, int f_area_id, const ActionValues &f_values,
                       const ActionPermission &f_permission, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives);
 
     // Steps 1 to 3.
     Refusal ask(Run &f_run, const ActionValues &f_values, const ActionPermission &f_permission) const;
+    // One function that a plugin or a rule has for a step.
+    static Refusal applyChange(const QString &f_who, const ActionChange &f_change, Run &f_run, const ActionValues &f_values);
     Refusal letPluginsChange(Run &f_run, const ActionValues &f_values) const;
     Refusal letPluginsCheck(const Run &f_run) const;
-    Refusal askRules(const Run &f_run) const;
+    Refusal letRulesCheck(const Run &f_run) const;
     Refusal letRulesChange(Run &f_run, const ActionValues &f_values) const;
     // Steps 4 and 5.
     Outcome change(Run &f_run, const ActionValues &f_values, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives);
@@ -261,7 +252,6 @@ class AKASHI_CORE_EXPORT Actions : public Service, public OwnedRegistry
 
     World &m_world;
     const PlayerDirectory &m_players;
-    const AreaRules &m_rules;
     Log &m_log;
 
     QHash<QString, std::function<Outcome(const Actor &, int, const QVariantMap &)>> m_known;

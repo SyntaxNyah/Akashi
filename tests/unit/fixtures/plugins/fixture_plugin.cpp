@@ -48,7 +48,7 @@ class FixturePlugin : public QObject, public akashi::ServerPlugin
         const bool l_added = f_context.addCommand(l_spec, [](akashi::CommandContext &) {});
 
         f_context.declareSettings({akashi::ConfigEntry(QStringLiteral("number"), 5, QStringLiteral("A number."),
-                                                       [](const QVariant &) { return true; })});
+                                                       {.fits = [](const QVariant &) { return true; }})});
         if (f_context.pluginId() == QStringLiteral("test.base")) {
             f_context.offerService(std::make_shared<FixtureService>());
         }

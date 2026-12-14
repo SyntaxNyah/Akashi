@@ -1,5 +1,7 @@
 #pragma once
 
+#include "akashi_core_export.h"
+
 #include <QString>
 
 namespace akashi {
@@ -15,7 +17,7 @@ class World;
 namespace akashi::commands {
 
 // Who is in an area, how it is set up and who runs it.
-class AreaCommands
+class AKASHI_CORE_EXPORT AreaCommands
 {
   public:
     AreaCommands(AreaActions &f_area_actions, BackgroundActions &f_background_actions, MovementActions &f_movement_actions, const PlayerDirectory &f_players, World &f_world);

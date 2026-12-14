@@ -51,7 +51,7 @@ class AKASHI_CORE_EXPORT TextFilterRegistry : public Service, public OwnedRegist
     std::optional<QString> apply(const ClientIdentity &f_identity, const QString &f_text, TextChannel f_channel) const;
 
     // Runs one named filter alone, ignoring channels and active sets; the
-    // apply_filter rule action reaches single filters through this. An
+    // apply_filter rule reaches single filters through this. An
     // unknown id leaves the text unchanged.
     std::optional<QString> applyFilter(const QString &f_id, const QString &f_text) const;
 

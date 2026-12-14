@@ -12,9 +12,9 @@
 
 namespace akashi {
 
-static const ActionKind CHANGE_TESTIMONY{.name = QStringLiteral("change_testimony")};
-static const ActionKind REMOVE_STATEMENT{.name = QStringLiteral("remove_statement")};
-static const ActionKind LOAD_TESTIMONY{.name = QStringLiteral("load_testimony")};
+static const QString CHANGE_TESTIMONY = QStringLiteral("change_testimony");
+static const QString REMOVE_STATEMENT = QStringLiteral("remove_statement");
+static const QString LOAD_TESTIMONY = QStringLiteral("load_testimony");
 
 static const QString TESTIMONY_FOLDER = QStringLiteral("storage/testimony");
 static const QString INVALID_NAME = QStringLiteral("Invalid testimony name. Use only letters, numbers, dashes and underscores.");

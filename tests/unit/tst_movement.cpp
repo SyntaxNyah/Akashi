@@ -1,19 +1,19 @@
 // AI-generated: written by Claude.
-#include "akashi/area_rule.h"
 #include "akashi/permissions.h"
 #include "core/actions/character_actions.h"
 #include "core/actions/movement_actions.h"
-#include "core/area_rules.h"
+#include "core/area_overview.h"
+#include "core/arup_broadcaster.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
+#include "core/events.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "log/log.h"
-#include "plugins/service_registry.h"
 #include "settings/config_store.h"
 #include "testtools/fake_connection.h"
 #include "world/area.h"
@@ -42,19 +42,20 @@ struct Rig
     QTemporaryDir dir;
     akashi::ConfigStore config{dir.path()};
     ServerSettings settings{&config};
-    akashi::ServiceRegistry services;
     akashi::RuleRegistry rules;
     QSettings areas_ini{QStringLiteral("tst_movement_blank_areas.ini"), QSettings::IniFormat};
-    akashi::World world{&rules, &services, &areas_ini};
+    akashi::World world{&rules, &areas_ini};
     akashi::PlayerDirectory players;
     akashi::CharacterList characters{{"Phoenix", "Maya", "Edgeworth"}};
     akashi::Broadcaster broadcaster{world, players, characters};
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::Log log;
-    akashi::AreaRules area_rules{world, rules, &services};
-    akashi::Actions actions{world, players, area_rules, log};
-    akashi::MovementActions movement{actions, players, world, characters, area_rules, broadcaster, settings};
+    akashi::Actions actions{world, players, log};
+    akashi::Events events{world};
+    akashi::ArupBroadcaster area_updates;
+    akashi::AreaOverview overview{world, players, area_updates, settings};
+    akashi::MovementActions movement{actions, players, world, characters, events, overview, broadcaster, settings};
     akashi::CharacterActions character{actions, players, characters, broadcaster};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
@@ -101,6 +102,13 @@ struct Rig
         connections[f_client]->written.clear();
         return l_texts;
     }
+    // The same without what AreaOverview sends.
+    QStringList moves(int f_client)
+    {
+        QStringList l_texts = received(f_client);
+        l_texts.removeIf([](const QString &f_text) { return !f_text.startsWith("CharsCheck") && !f_text.startsWith("CT") && !f_text.startsWith("DONE"); });
+        return l_texts;
+    }
     QString notice(const QString &f_text) const { return "CT:" + settings.nickname() + "|" + f_text + "|1"; }
 };
 
@@ -111,6 +119,8 @@ class tst_Movement : public QObject
   private Q_SLOTS:
     void bothAreasAreTold();
     void aTakenCharacterIsLost();
+    void areasHearWhoComesAndGoes();
+    void joiningCanBeRefused();
     void whatKeepsSomebodyOut();
     void theRulesOfTheNewAreaCount();
     void aFailureBringsThemBack();
@@ -137,37 +147,76 @@ void tst_Movement::bothAreasAreTold()
     QCOMPARE(l_rig.area(2).charactersTaken(), QList<int>({0}));
 
     // Everybody sees the list of the area they are in now.
-    QCOMPARE(l_rig.received(0), QStringList({"CharsCheck:-1|0|0", l_rig.notice("You moved to area Third")}));
-    QCOMPARE(l_rig.received(1), QStringList({"CharsCheck:0|-1|0"}));
-    QVERIFY(l_rig.received(2).isEmpty());
+    QCOMPARE(l_rig.moves(0), QStringList({"CharsCheck:-1|0|0", l_rig.notice("You moved to area Third")}));
+    QCOMPARE(l_rig.moves(1), QStringList({"CharsCheck:0|-1|0"}));
+    QVERIFY(l_rig.moves(2).isEmpty());
 
     QVERIFY(l_rig.move(1, 2).is_done);
-    QCOMPARE(l_rig.received(0), QStringList({"CharsCheck:-1|-1|0"}));
+    QCOMPARE(l_rig.moves(0), QStringList({"CharsCheck:-1|-1|0"}));
 }
 
 void tst_Movement::aTakenCharacterIsLost()
 {
     Rig l_rig;
-    QVariantMap l_event;
     QVariantMap l_told;
-    l_rig.rules.registerObserver(akashi::AreaEvents::PlayerJoined, 0, [&](const akashi::RuleContext &f_context) { l_event = f_context.payload; });
     QVERIFY(l_rig.actions.addDone("change_area", 0, [&](const ActionInfo &f_info) { l_told = f_info.values; }, "test"));
     QVERIFY(l_rig.move(0, 1).is_done);
     QVERIFY(l_rig.who(0).character().isEmpty());
     QCOMPARE(l_rig.who(0).char_id, -1);
     QCOMPARE(l_rig.area(1).charactersTaken(), QList<int>({0}));
     QVERIFY(!l_rig.area(0).charactersTaken().contains(0));
-    QCOMPARE(l_rig.received(0), QStringList({"CharsCheck:-1|0|0", "DONE:", l_rig.notice("You moved to area Second")}));
+    QCOMPARE(l_rig.moves(0), QStringList({"CharsCheck:-1|0|0", "DONE:", l_rig.notice("You moved to area Second")}));
     // Nothing is new for the one who has the character.
-    QVERIFY(l_rig.received(2).isEmpty());
+    QVERIFY(l_rig.moves(2).isEmpty());
 
-    QCOMPARE(l_event["from_area"].toInt(), 0);
-    QCOMPARE(l_event["from_floor"].toInt(), 0);
-    QCOMPARE(l_event["area_name"].toString(), QString("Second"));
-    QVERIFY(l_event["character_taken"].toBool());
-    QVERIFY(l_event["char_name"].toString().isEmpty());
     QCOMPARE(l_told["area"].toInt(), 1);
+    QCOMPARE(l_told["from_area"].toInt(), 0);
     QVERIFY(l_told["character_taken"].toBool());
+}
+
+void tst_Movement::areasHearWhoComesAndGoes()
+{
+    Rig l_rig;
+    QStringList l_seen;
+    for (const QString &l_event : {akashi::EnteredAreaEvent::id, akashi::LeftAreaEvent::id}) {
+        l_rig.events.addObserver(l_event, 0, [&](const ActionInfo &f_info) {
+            const int l_other = f_info.values.value("from_area", f_info.values.value("to_area")).toInt();
+            l_seen << QString("%1 %2 %3 %4").arg(f_info.action, f_info.actor.character).arg(f_info.area_id).arg(l_other); }, "test");
+    }
+    // They know the new area before anybody reacts to them.
+    QStringList l_before;
+    l_rig.events.addObserver("left_area", 0, [&](const ActionInfo &) { l_before = l_rig.received(0); }, "test");
+    QVERIFY(l_rig.move(0, 2).is_done);
+    QCOMPARE(l_seen, QStringList({"left_area Phoenix 0 2", "entered_area Phoenix 2 0"}));
+    QVERIFY(l_before.contains("HP:1|10"));
+    // The list of areas is for another floor.
+    QVERIFY(l_before.filter(QRegularExpression("^(FA|ARUP):")).isEmpty());
+    QCOMPARE(l_rig.received(1).last(), QString("CharsCheck:0|-1|0"));
+
+    l_seen.clear();
+    l_rig.movement.leave(l_rig.who(0));
+    QCOMPARE(l_seen, QStringList("left_area Phoenix 2 -1"));
+    // Nobody moved, so nobody hears of it.
+    l_seen.clear();
+    l_rig.is_open = false;
+    QVERIFY(!l_rig.move(1, 2).is_done);
+    QVERIFY(l_seen.isEmpty());
+}
+
+void tst_Movement::joiningCanBeRefused()
+{
+    Rig l_rig;
+    bool l_is_welcome = false;
+    const auto l_join = [&] { return l_rig.movement.joinServer(l_rig.who(0), [&] { l_is_welcome = true; }); };
+    l_rig.actions.addCheck("join_server", 0, [](const ActionInfo &f_info) -> Refusal { return "Not you, " + f_info.actor.ipid + "."; }, "test");
+    l_rig.clients[0]->person().ipid = "abcd";
+    QCOMPARE(l_join().text, QString("Not you, abcd."));
+    QVERIFY(!l_is_welcome && !l_rig.clients[0]->person().isJoined());
+    l_rig.actions.unregisterAll("test");
+    QVERIFY(l_join().is_done);
+    QVERIFY(l_is_welcome && l_rig.clients[0]->person().isJoined());
+    // Nobody can be let in by name.
+    QVERIFY(!l_rig.actions.perform(l_rig.who(1).actor(), 0, "join_server", {}).is_done);
 }
 
 void tst_Movement::whatKeepsSomebodyOut()
@@ -184,16 +233,15 @@ void tst_Movement::whatKeepsSomebodyOut()
 void tst_Movement::theRulesOfTheNewAreaCount()
 {
     Rig l_rig;
-    QVariantMap l_asked;
-    l_rig.world.floorById(0)->before_rules.append({akashi::AreaEvents::PlayerJoined, "test", [&](const akashi::RuleContext &f_context) -> akashi::RuleVerdict {
-                                                       l_asked = f_context.payload;
-                                                       return {f_context.area_id != 1, "Closed today."};
-                                                   },
-                                                   "test",
-                                                   {}});
+    ActionInfo l_asked;
+    const akashi::ActionCheck l_check = [&](const ActionInfo &f_info) -> Refusal {
+        l_asked = f_info;
+        return f_info.area_id == 1 ? Refusal("Closed today.") : std::nullopt;
+    };
+    l_rig.world.floorById(0)->rules.append({.action = "change_area", .rule = "test", .settings = {}, .owner_id = "test", .function = l_check});
     QCOMPARE(l_rig.move(0, 1).text, QString("Closed today."));
-    QCOMPARE(l_asked["character_id"].toInt(), 0);
-    QCOMPARE(l_asked["area_name"].toString(), QString("Second"));
+    QCOMPARE(l_asked.actor.character_id, 0);
+    QCOMPARE(l_asked.values["from_area"].toInt(), 0);
     QCOMPARE(l_rig.who(0).areaId(), 0);
 
     // A plugin may refuse it, but not send them elsewhere on the way.
@@ -228,10 +276,7 @@ void tst_Movement::takingACharacter()
 {
     Rig l_rig;
     QStringList l_names;
-    l_rig.rules.registerObserver(akashi::AreaEvents::CharacterChanged, 0, [&](const akashi::RuleContext &f_context) {
-        for (const QString &l_key : {"character", "char_name", "from_character_id"}) {
-            l_names.append(f_context.payload.value(l_key).toString());
-        } });
+    l_rig.actions.addDone("change_character", 0, [&](const ActionInfo &f_info) { l_names << f_info.values["character"].toString() << f_info.actor.character << f_info.values["from_character_id"].toString(); }, "test");
     l_rig.who(0).pos = "jud";
     l_rig.who(0).spectator = true;
     QVERIFY(l_rig.pick(0, {2}).is_done);
@@ -263,15 +308,11 @@ void tst_Movement::thePluginCanPickAnotherCharacter()
     QVERIFY(l_rig.actions.perform(l_rig.who(0).actor(), 0, "change_character", {{"character_id", 1}}).is_done);
     QCOMPARE(l_checked, QString("Edgeworth"));
     QCOMPARE(l_rig.who(0).character(), QString("Edgeworth"));
-    // Giving it back asks no rules, so it must not become taking one.
-    QVERIFY(!l_rig.pick(0, {-1}).is_done);
-    QCOMPARE(l_rig.who(0).character(), QString("Edgeworth"));
 }
 
 void tst_Movement::givingACharacterBack()
 {
     Rig l_rig;
-    l_rig.world.floorById(0)->before_rules.append({akashi::AreaEvents::CharacterChanged, "test", [](const akashi::RuleContext &) -> akashi::RuleVerdict { return {false, "No."}; }, "test", {}});
     QVERIFY(l_rig.pick(0, {-1, true}).is_done);
     QVERIFY(l_rig.who(0).character().isEmpty());
     QVERIFY(l_rig.who(0).spectator);
@@ -283,7 +324,10 @@ void tst_Movement::givingACharacterBack()
     QVERIFY(l_rig.pick(0, {-1, true}).is_done);
     QCOMPARE(l_rig.received(0), QStringList({"DONE:"}));
     QVERIFY(l_rig.received(1).isEmpty());
+    const akashi::ActionCheck l_check = [](const ActionInfo &) -> Refusal { return "No."; };
+    l_rig.world.floorById(0)->rules.append({.action = "change_character", .rule = "test", .settings = {}, .owner_id = "test", .function = l_check});
     QCOMPARE(l_rig.pick(0, {2}).text, QString("No."));
+    QCOMPARE(l_rig.pick(0, {-1}).text, QString("No."));
 }
 
 void tst_Movement::aCurseKeepsTheCharacter()

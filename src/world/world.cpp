@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QSettings>
 
 #include <algorithm>
@@ -19,11 +20,10 @@
 
 namespace akashi {
 
-World::World(RuleRegistry *f_rules, ServiceRegistry *f_services,
+World::World(RuleRegistry *f_rules,
              QSettings *f_areas_ini, QObject *parent) :
     QObject(parent),
     m_rules(f_rules),
-    m_services(f_services),
     m_areas_ini(f_areas_ini)
 {
 }
@@ -161,66 +161,81 @@ Area *World::buildArea(int f_area_id, const QString &f_name, int f_floor_id, QSe
     return l_area;
 }
 
+// What every floor enforces without any configuration. Most of it looks at the
+// settings of the area.
 void World::applyDefaultFloorRules(Floor &f_floor)
 {
-    // The checks every floor enforces out of the box.
-    struct RuleDefault
-    {
-        QString event;
-        QString action;
-        QVariantMap args;
-    };
-    const QVector<RuleDefault> l_check_defaults = {
-        {AreaEvents::IcMessageSent, QStringLiteral("check_blankposting"), {}},
-        {AreaEvents::IcMessageSent, QStringLiteral("check_iniswap"), {}},
-        {AreaEvents::IcMessageSent, QStringLiteral("check_showname"), {}},
-        {AreaEvents::MusicChanged, QStringLiteral("check_setting"), {{QStringLiteral("setting"), QStringLiteral("music_allowed")}, {QStringLiteral("bypass"), permission::area_cm}, {QStringLiteral("message"), QStringLiteral("Music is disabled in this area.")}}},
-        {AreaEvents::MusicChanged, QStringLiteral("check_free_play"), {{QStringLiteral("bypass"), permission::area_cm}, {QStringLiteral("message"), QStringLiteral("Free music play is disabled in this area.")}}},
-        {AreaEvents::AmbienceChanged, QStringLiteral("check_free_play"), {{QStringLiteral("bypass"), permission::area_cm}, {QStringLiteral("message"), QStringLiteral("Free ambience play is disabled in this area.")}}},
-        {AreaEvents::EvidenceAdded, QStringLiteral("check_evidence_access"), {}},
-        {AreaEvents::EvidenceRemoved, QStringLiteral("check_evidence_access"), {}},
-        {AreaEvents::EvidenceEdited, QStringLiteral("check_evidence_access"), {}},
-        {AreaEvents::BackgroundChanged, QStringLiteral("check_background"), {}},
-        // No message: the mechanism's refusal to hand out a taken character
-        // was always silent, so the mirroring default rule stays silent too.
-        {AreaEvents::CharacterChanged, QStringLiteral("check_character"), {{QStringLiteral("policy"), QStringLiteral("unique_per_area")}}},
-        {AreaEvents::WtceUsed, QStringLiteral("check_wtce"), {{QStringLiteral("message"), QStringLiteral("WTCE animations have been disabled in this area.")}}},
-    };
-    for (const RuleDefault &l_check : l_check_defaults) {
-        if (auto l_function = m_rules->buildBefore(l_check.action, *m_services, l_check.args)) {
-            f_floor.before_rules.append({l_check.event, l_check.action, *l_function, QStringLiteral("core"), l_check.args});
+    const auto l_add = [&f_floor, this](const QStringList &f_actions, const QString &f_rule, const QVariantMap &f_settings = {}) {
+        for (const QString &l_action : f_actions) {
+            attach({{.action = l_action, .rule = f_rule, .settings = f_settings, .owner_id = QStringLiteral("core"), .function = {}}}, f_floor.rules);
         }
-    }
+    };
+    const QString l_message = QStringLiteral("message");
+    const QVariantMap l_bypass{{QStringLiteral("bypass"), permission::area_cm}};
+    const auto l_with = [&l_bypass](QVariantMap f_settings) { f_settings.insert(l_bypass); return f_settings; };
 
-    // The transforms every floor runs between check and commit: the shout
-    // downgrade and the medieval flavor, both reading their area knobs.
-    const QVector<RuleDefault> l_transform_defaults = {
-        {AreaEvents::IcMessageSent, QStringLiteral("strip_shouts"), {}},
-        {AreaEvents::IcMessageSent, QStringLiteral("apply_medieval"), {}},
-    };
-    for (const RuleDefault &l_transform : l_transform_defaults) {
-        if (auto l_function = m_rules->buildTransform(l_transform.action, *m_services, l_transform.args)) {
-            f_floor.transform_rules.append({l_transform.event, l_transform.action, *l_function, QStringLiteral("core"), l_transform.args});
-        }
-    }
+    const QStringList l_say{QStringLiteral("say_ic")};
+    l_add(l_say, QStringLiteral("check_blankposting"));
+    l_add(l_say, QStringLiteral("check_iniswap"));
+    l_add(l_say, QStringLiteral("check_showname"));
+    l_add(l_say, QStringLiteral("strip_shouts"));
+    l_add(l_say, QStringLiteral("apply_medieval"));
+    const QStringList l_music{QStringLiteral("play_music"), QStringLiteral("request_song")};
+    l_add(l_music, QStringLiteral("check_setting"), l_with({{QStringLiteral("setting"), QStringLiteral("music_allowed")}, {l_message, QStringLiteral("Music is disabled in this area.")}}));
+    l_add(l_music, QStringLiteral("check_free_play"), l_with({{l_message, QStringLiteral("Free music play is disabled in this area.")}}));
+    l_add({QStringLiteral("play_ambience")}, QStringLiteral("check_free_play"), l_with({{l_message, QStringLiteral("Free ambience play is disabled in this area.")}}));
+    l_add({QStringLiteral("add_evidence"), QStringLiteral("edit_evidence"), QStringLiteral("remove_evidence"), QStringLiteral("swap_evidence"), QStringLiteral("change_evidence_access")},
+          QStringLiteral("check_evidence_access"));
+    l_add({QStringLiteral("change_background"), QStringLiteral("change_background_side")}, QStringLiteral("check_background"));
+    // Without a message, because the client just stays in its character list.
+    l_add({QStringLiteral("change_character")}, QStringLiteral("check_character"), {{QStringLiteral("policy"), QStringLiteral("unique_per_area")}});
+    l_add({QStringLiteral("show_splash")}, QStringLiteral("check_setting"), {{QStringLiteral("setting"), QStringLiteral("wtce_allowed")}, {l_message, QStringLiteral("WTCE animations have been disabled in this area.")}});
+}
 
-    // The actions that hand a joining player the area's state. The append
-    // order here is the send order clients see.
-    const QStringList l_join_defaults = {
-        QStringLiteral("send_evidence_list"),
-        QStringLiteral("send_penalties"),
-        QStringLiteral("send_background"),
-        QStringLiteral("send_timers"),
-        QStringLiteral("send_song"),
-        QStringLiteral("send_floor_areas"),
-        QStringLiteral("send_area_description"),
-        QStringLiteral("send_lock_notice"),
+void World::attach(QVector<AreaRule> f_new, QVector<AreaRule> &f_rules) const
+{
+    for (AreaRule &l_rule : f_new) {
+        l_rule.function = m_rules->build(l_rule.rule, l_rule.settings);
+        f_rules.append(l_rule);
+    }
+}
+
+void World::connectRules()
+{
+    const auto l_connect = [this](QVector<AreaRule> &f_rules) {
+        for (AreaRule &l_rule : f_rules) {
+            if (l_rule.function.index() == 0) {
+                l_rule.function = m_rules->build(l_rule.rule, l_rule.settings);
+            }
+        }
     };
-    for (const QString &l_name : l_join_defaults) {
-        if (auto l_action = m_rules->buildAfter(l_name, *m_services, {})) {
-            f_floor.after_rules.append({AreaEvents::PlayerJoined, l_name, *l_action, QStringLiteral("core")});
+    for (Floor &l_floor : m_floors) {
+        l_connect(l_floor.rules);
+    }
+    for (Area *l_area : std::as_const(m_areas)) {
+        l_connect(l_area->rules());
+    }
+}
+
+QVector<AreaRule> World::rulesFor(const Area &f_area, const ActionInfo &f_info) const
+{
+    QVector<AreaRule> l_result;
+    QSet<QString> l_replaced;
+    for (const AreaRule &l_rule : f_area.rules()) {
+        if (l_rule.action == f_info.action) {
+            l_replaced.insert(l_rule.rule);
+            l_result.append(l_rule);
         }
     }
+    if (const Floor *l_floor = floorById(f_area.floorId())) {
+        for (const AreaRule &l_rule : l_floor->rules) {
+            if (l_rule.action == f_info.action && !l_replaced.contains(l_rule.rule)) {
+                l_result.append(l_rule);
+            }
+        }
+    }
+    l_result.removeIf([&f_info](const AreaRule &f_rule) { return !f_rule.appliesTo(f_info.values); });
+    return l_result;
 }
 
 void World::buildFromConfig(const QString &f_rules_path)
@@ -268,50 +283,15 @@ void World::buildFromConfig(const QString &f_rules_path)
 
 void World::applyConfigRules(const QString &f_path)
 {
-    // Config rules are replaced wholesale. Core defaults and rules added at
-    // runtime by plugins or commands stay untouched.
-    auto l_sweep = [](auto &f_rules) {
-        for (int i = f_rules.size() - 1; i >= 0; --i) {
-            if (f_rules.at(i).owner_id == QStringLiteral("config"))
-                f_rules.removeAt(i);
-        }
-    };
+    const auto l_is_from_file = [](const AreaRule &f_rule) { return f_rule.owner_id == QStringLiteral("config"); };
     for (Floor &l_floor : m_floors) {
-        l_sweep(l_floor.before_rules);
-        l_sweep(l_floor.after_rules);
-        l_sweep(l_floor.transform_rules);
+        l_floor.rules.removeIf(l_is_from_file);
     }
     for (Area *l_area : std::as_const(m_areas)) {
-        l_sweep(l_area->beforeRules());
-        l_sweep(l_area->afterRules());
-        l_sweep(l_area->transformRules());
+        l_area->rules().removeIf(l_is_from_file);
     }
 
     const config::AreaRulesConfig l_config = config::loadAreaRules(f_path);
-
-    auto l_apply = [this](const config::RuleDeclaration &f_declaration,
-                          QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
-                          QVector<TransformRuleEntry> &f_transforms) {
-        if (f_declaration.phase == RulePhase::Before) {
-            if (auto l_function = m_rules->buildBefore(f_declaration.action, *m_services, f_declaration.args)) {
-                f_before.append({f_declaration.event, f_declaration.action, *l_function, QStringLiteral("config"), f_declaration.args});
-                return;
-            }
-        }
-        else if (f_declaration.phase == RulePhase::Transform) {
-            if (auto l_function = m_rules->buildTransform(f_declaration.action, *m_services, f_declaration.args)) {
-                f_transforms.append({f_declaration.event, f_declaration.action, *l_function, QStringLiteral("config"), f_declaration.args});
-                return;
-            }
-        }
-        else if (auto l_function = m_rules->buildAfter(f_declaration.action, *m_services, f_declaration.args)) {
-            f_after.append({f_declaration.event, f_declaration.action, *l_function, QStringLiteral("config"), f_declaration.args});
-            return;
-        }
-        qCWarning(akashiConfig) << "Skipping rule for event" << f_declaration.event << "-" << f_declaration.action
-                                << "is not a registered action of that phase.";
-    };
-
     for (auto it = l_config.floor_rules.constBegin(); it != l_config.floor_rules.constEnd(); ++it) {
         Floor *l_floor = nullptr;
         for (Floor &l_candidate : m_floors) {
@@ -322,8 +302,7 @@ void World::applyConfigRules(const QString &f_path)
             qCWarning(akashiConfig) << "areas.json declares rules for unknown floor" << it.key();
             continue;
         }
-        for (const config::RuleDeclaration &l_declaration : it.value())
-            l_apply(l_declaration, l_floor->before_rules, l_floor->after_rules, l_floor->transform_rules);
+        attach(it.value(), l_floor->rules);
     }
 
     for (auto it = l_config.area_rules.constBegin(); it != l_config.area_rules.constEnd(); ++it) {
@@ -332,45 +311,26 @@ void World::applyConfigRules(const QString &f_path)
             qCWarning(akashiConfig) << "areas.json declares rules for unknown area" << it.key();
             continue;
         }
-        for (const config::RuleDeclaration &l_declaration : it.value())
-            l_apply(l_declaration, l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+        attach(it.value(), l_area->rules());
     }
+    Q_EMIT rulesRead();
 }
 
 // --- Saving ---
 
-// The rules an area or floor carries that belong in the config file: the
-// ones config put there and the ones added by command.
-static QJsonObject rulesToJson(const QVector<BeforeRuleEntry> &f_before, const QVector<AfterRuleEntry> &f_after,
-                               const QVector<TransformRuleEntry> &f_transforms)
+// Only the rules that came from a file or from a command.
+static QJsonObject rulesToJson(const QVector<AreaRule> &f_rules)
 {
     QJsonObject l_result;
-    const auto l_add = [&l_result](const QString &f_event, const QString &f_bucket, const QString &f_action, const QVariantMap &f_args) {
-        QJsonObject l_event = l_result[f_event].toObject();
-        QJsonArray l_bucket_rules = l_event[f_bucket].toArray();
-        QJsonObject l_entry;
-        l_entry[QStringLiteral("action")] = f_action;
-        for (auto it = f_args.constBegin(); it != f_args.constEnd(); ++it) {
-            l_entry[it.key()] = QJsonValue::fromVariant(it.value());
+    for (const AreaRule &l_rule : f_rules) {
+        if (l_rule.owner_id != QStringLiteral("config") && l_rule.owner_id != QStringLiteral("command")) {
+            continue;
         }
-        l_bucket_rules.append(l_entry);
-        l_event[f_bucket] = l_bucket_rules;
-        l_result[f_event] = l_event;
-    };
-    const auto l_saved = [](const QString &f_owner) {
-        return f_owner == QStringLiteral("config") || f_owner == QStringLiteral("command");
-    };
-    for (const BeforeRuleEntry &l_entry : f_before) {
-        if (l_saved(l_entry.owner_id))
-            l_add(l_entry.event, QStringLiteral("before"), l_entry.action, l_entry.args);
-    }
-    for (const TransformRuleEntry &l_entry : f_transforms) {
-        if (l_saved(l_entry.owner_id))
-            l_add(l_entry.event, QStringLiteral("transform"), l_entry.action, l_entry.args);
-    }
-    for (const AfterRuleEntry &l_entry : f_after) {
-        if (l_saved(l_entry.owner_id))
-            l_add(l_entry.event, QStringLiteral("after"), l_entry.action, l_entry.args);
+        QJsonObject l_entry = QJsonObject::fromVariantMap(l_rule.settings);
+        l_entry[QStringLiteral("rule")] = l_rule.rule;
+        QJsonArray l_list = l_result[l_rule.action].toArray();
+        l_list.append(l_entry);
+        l_result[l_rule.action] = l_list;
     }
     return l_result;
 }
@@ -413,7 +373,7 @@ static QJsonObject areaToJson(Area *f_area, const QString &f_floor_name, QJsonOb
         l_entry[QStringLiteral("area_message")] = f_area->areaMessage();
         l_entry[QStringLiteral("send_area_message_on_join")] = l_bool(f_area->sendAreaMessageOnJoin());
     }
-    putRules(l_entry, rulesToJson(f_area->beforeRules(), f_area->afterRules(), f_area->transformRules()));
+    putRules(l_entry, rulesToJson(f_area->rules()));
     return l_entry;
 }
 
@@ -478,7 +438,7 @@ std::optional<QString> World::save(const QString &f_path)
     QJsonObject l_floors;
     for (const Floor &l_floor : std::as_const(m_floors)) {
         QJsonObject l_entry = l_files.floor(l_floor, m_areas);
-        putRules(l_entry, rulesToJson(l_floor.before_rules, l_floor.after_rules, l_floor.transform_rules));
+        putRules(l_entry, rulesToJson(l_floor.rules));
         if (!l_entry.isEmpty()) {
             l_floors[l_floor.name] = l_entry;
         }
@@ -526,7 +486,7 @@ std::optional<QString> World::saveFloor(int f_floor_id, const QString &f_path)
     QJsonObject l_root;
     QJsonObject l_floors;
     QJsonObject l_floor_entry = l_files.floor(*l_floor, m_areas);
-    putRules(l_floor_entry, rulesToJson(l_floor->before_rules, l_floor->after_rules, l_floor->transform_rules));
+    putRules(l_floor_entry, rulesToJson(l_floor->rules));
     l_floors[l_floor->name] = l_floor_entry;
     l_root[QStringLiteral("floors")] = l_floors;
 
@@ -703,9 +663,7 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
 
     if (f_floor_id >= 0) {
         f_mapping = compactAreas(m_floors[f_floor_id].area_ids);
-        m_floors[f_floor_id].before_rules.clear();
-        m_floors[f_floor_id].after_rules.clear();
-        m_floors[f_floor_id].transform_rules.clear();
+        m_floors[f_floor_id].rules.clear();
         applyDefaultFloorRules(m_floors[f_floor_id]);
     }
     else {
@@ -718,34 +676,10 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
         f_mapping.clear();
     }
 
-    // The file's floor rules layer on the defaults, owner "config".
-    const auto l_apply_rules = [this](const QVector<config::RuleDeclaration> &f_declarations,
-                                      QVector<BeforeRuleEntry> &f_before, QVector<AfterRuleEntry> &f_after,
-                                      QVector<TransformRuleEntry> &f_transforms) {
-        for (const config::RuleDeclaration &l_declaration : f_declarations) {
-            if (l_declaration.phase == RulePhase::Before) {
-                if (auto l_function = m_rules->buildBefore(l_declaration.action, *m_services, l_declaration.args)) {
-                    f_before.append({l_declaration.event, l_declaration.action, *l_function, QStringLiteral("config"), l_declaration.args});
-                    continue;
-                }
-            }
-            else if (l_declaration.phase == RulePhase::Transform) {
-                if (auto l_function = m_rules->buildTransform(l_declaration.action, *m_services, l_declaration.args)) {
-                    f_transforms.append({l_declaration.event, l_declaration.action, *l_function, QStringLiteral("config"), l_declaration.args});
-                    continue;
-                }
-            }
-            else if (auto l_function = m_rules->buildAfter(l_declaration.action, *m_services, l_declaration.args)) {
-                f_after.append({l_declaration.event, l_declaration.action, *l_function, QStringLiteral("config"), l_declaration.args});
-                continue;
-            }
-            qCWarning(akashiConfig) << "Skipping floor-file rule for event" << l_declaration.event << "-" << l_declaration.action
-                                    << "is not a registered action of that phase.";
-        }
-    };
+    // Those of the file come after the usual ones.
     m_floors[f_floor_id].config_name = config::floorNameIn(f_path).value_or(f_name);
     for (auto it = l_rule_config.floor_rules.constBegin(); it != l_rule_config.floor_rules.constEnd(); ++it) {
-        l_apply_rules(it.value(), m_floors[f_floor_id].before_rules, m_floors[f_floor_id].after_rules, m_floors[f_floor_id].transform_rules);
+        attach(it.value(), m_floors[f_floor_id].rules);
     }
 
     for (const QString &l_raw : l_raw_names) {
@@ -754,8 +688,9 @@ std::optional<QString> World::loadFloorFile(const QString &f_name, const QString
         m_area_names.append(l_section.name);
         Area *l_area = buildArea(l_area_id, l_section.name, f_floor_id, &l_file_settings, l_raw);
         l_area->setConfigPlace({f_path, l_raw});
-        l_apply_rules(l_rule_config.area_rules.value(l_raw), l_area->beforeRules(), l_area->afterRules(), l_area->transformRules());
+        attach(l_rule_config.area_rules.value(l_raw), l_area->rules());
     }
+    Q_EMIT rulesRead();
     return std::nullopt;
 }
 

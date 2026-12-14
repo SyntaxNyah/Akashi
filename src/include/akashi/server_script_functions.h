@@ -18,10 +18,11 @@ extern "C" {
  * sanction of the same name. Needs "text-filters". */
 AKASHI_CORE_EXPORT int akashi_register_text_filter(AkashiPlugin *f_plugin, const char *f_id, size_t f_id_length, int f_order, int f_always_active, AkashiFilterHandler f_handler, void *f_handler_data);
 
-/* Adds an action area rules can name. A "before" action can refuse what is
- * about to happen by returning the reason, or false for a stock one. Needs
- * "rules". */
-AKASHI_CORE_EXPORT int akashi_register_rule_action(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length, const char *f_phase, size_t f_phase_length, AkashiRuleHandler f_handler, void *f_handler_data);
+/* Adds a rule that owners can attach to areas and floors. It joins an
+ * action like register_action_hook, but only where it is attached; one for
+ * "done" also works for events. The handler gets the settings it was
+ * attached with as a second table. Needs "rules". */
+AKASHI_CORE_EXPORT int akashi_register_rule(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length, const char *f_step, size_t f_step_length, AkashiActionHandler f_handler, void *f_handler_data);
 
 /* Adds a task to the server's console menu. Needs "console". */
 AKASHI_CORE_EXPORT int akashi_register_console_action(AkashiPlugin *f_plugin, const char *f_title, size_t f_title_length, AkashiTaskHandler f_handler, void *f_handler_data);
@@ -35,15 +36,34 @@ AKASHI_CORE_EXPORT int akashi_register_permission(AkashiPlugin *f_plugin, const 
  * nothing to keep it. Needs "packets". */
 AKASHI_CORE_EXPORT int akashi_register_outbound_interceptor(AkashiPlugin *f_plugin, const char *f_header, size_t f_header_length, int f_order, AkashiPacketHandler f_handler, void *f_handler_data);
 
+/* --- Actions --- */
+
+/* Joins a step of an action like "play_music", in every area; a lower
+ * order runs earlier. The handler gets a table of who does it and the
+ * values of the action. For "change" it returns a table of the values it
+ * wants to be different, for "check" the reason to refuse it, or false for
+ * a stock one. For "done" it has happened already. Needs "actions". */
+AKASHI_CORE_EXPORT int akashi_register_action_hook(AkashiPlugin *f_plugin, const char *f_action, size_t f_action_length, const char *f_step, size_t f_step_length, AkashiActionHandler f_handler, void *f_handler_data, int f_order);
+
+/* Does something in an area, under the name of the plugin. Values that are
+ * left out keep their defaults. Returns why it was refused; empty when it
+ * was done. Needs "actions". */
+AKASHI_CORE_EXPORT const char *akashi_perform_action(AkashiPlugin *f_plugin, const char *f_action, size_t f_action_length, int f_area_id, int f_values_count, const char *const *f_values_keys, const char *const *f_values_values, size_t *f_out_length);
+
+/* Does something as a player, who needs the permission for it and has to
+ * keep to the area rules. Returns why it was refused; empty when it was
+ * done. Needs "actions". */
+AKASHI_CORE_EXPORT const char *akashi_perform_action_for(AkashiPlugin *f_plugin, int f_client_identity_id, const char *f_action, size_t f_action_length, int f_values_count, const char *const *f_values_keys, const char *const *f_values_values, size_t *f_out_length);
+
 /* --- Events --- */
 
-/* Calls the handler with the event's values whenever the event happens.
- * Needs "rules". */
+/* Calls the handler with who did it and the event's values whenever the
+ * event happens. Needs "events". */
 AKASHI_CORE_EXPORT int akashi_subscribe_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length, AkashiEventHandler f_handler, void *f_handler_data);
 
-/* Tells everyone who listens to this event that it happened. Values arrive
- * as text. Needs "rules". */
-AKASHI_CORE_EXPORT int akashi_publish_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length, int f_values_count, const char *const *f_values_keys, const char *const *f_values_values);
+/* Tells everyone who listens to this event that it happened; with an area
+ * its rules hear of it too. Values arrive as text. Needs "events". */
+AKASHI_CORE_EXPORT int akashi_publish_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length, int f_values_count, const char *const *f_values_keys, const char *const *f_values_values, int f_area_id);
 
 /* --- Permissions --- */
 

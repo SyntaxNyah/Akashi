@@ -2,7 +2,7 @@
 {
     "id": "akashi.showcase-lua",
     "version": "1.0.0",
-    "uses": ["commands", "console", "permissions", "rules", "text-filters"],
+    "uses": ["actions", "commands", "console", "events", "permissions", "rules", "text-filters"],
     "about": "The Lua showcase, by the akashi dev team."
 }
 --]]
@@ -33,27 +33,29 @@ akashi.register_text_filter("lua.courtesy", 900, true, function(text)
     end
 end)
 
--- A rule action for the area rule system: owners attach it to floors and
--- areas with /addrule or areas.json, passing key=value arguments. A before
--- action returning a string blocks the event with that reason.
-akashi.register_rule_action("lua.no_word", "before", function(info)
-    local banned = info.args.word or "banana"
-    if string.find(info.payload.message or "", banned, 1, true) then
+-- A rule that owners attach to floors and areas with /addrule or areas.json,
+-- with settings like word=banana. A "check" that returns a text refuses what
+-- somebody is about to do, with that reason.
+akashi.register_rule("lua.no_word", "check", function(values, settings)
+    local banned = settings.word or "banana"
+    if string.find(values.message or "", banned, 1, true) then
         return "The word '" .. banned .. "' is banned in this area."
     end
 end)
 
--- Core server events, delivered as key/value payloads after they happen.
--- The payload is what the area rules see, plus the injected context ids
--- client_identity_id/client_session_id/area_id/floor_id.
+-- An event is something that has happened and that nobody could refuse. The
+-- table has who it was (client_identity_id, char_name, ...), the area_id, and
+-- the values of the event.
 local last_join = "nobody yet"
-akashi.subscribe_event("player_joined", function(payload)
-    last_join = "player " .. payload.client_identity_id .. " of client " .. payload.client_session_id .. " (area " .. payload.area_id .. ")"
+akashi.subscribe_event("entered_area", function(values)
+    last_join = "player " .. values.client_identity_id .. " of client " .. values.client_session_id .. " (area " .. values.area_id .. ")"
 end)
 
+-- An action is something that people do. A hook joins one of its steps:
+-- "change" returns new values, "check" can refuse, and "done" comes afterwards.
 local last_track = "silence"
-akashi.subscribe_event("music_changed", function(payload)
-    last_track = payload.song
+akashi.register_action_hook("play_music", "done", function(values)
+    last_track = values.song
 end)
 
 -- A command that needs a permission using the target verbs: resolve the argument,

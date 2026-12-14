@@ -33,12 +33,12 @@ class ModbotPlugin : public QObject, public akashi::ServerPlugin
     // every message before anyone else hears it.
     std::optional<QString> screenMessage(const QString &f_text, const akashi::TextFilterContext &f_context);
 
-    void observeChatMessage(akashi::modbot::Event::Kind f_kind, const akashi::RuleContext &f_context);
-    void observeModcall(const akashi::RuleContext &f_context);
-    void observeModeration(akashi::modbot::Event::Kind f_kind, const akashi::RuleContext &f_context);
+    void observeChatMessage(akashi::modbot::Event::Kind f_kind, const akashi::ActionInfo &f_info);
+    void observeModcall(const akashi::ActionInfo &f_info);
+    void observeModeration(akashi::modbot::Event::Kind f_kind, const akashi::ActionInfo &f_info);
 
     // True for people the bot leaves alone: logged-in moderators.
-    bool isExempt(int f_client_session_id) const;
+    bool isExempt(int f_client_identity_id) const;
     void enqueue(akashi::modbot::Event f_event);
     void notifyModerators(const QString &f_text);
     void warnPlayer(const akashi::modbot::Verdict &f_verdict, const QString &f_text);

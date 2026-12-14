@@ -13,6 +13,7 @@ set(UNIT_TESTS
     packetregistry
     handshake
     chat
+    setting_pages
     clientsession
     outbox
     area_changes
@@ -39,7 +40,7 @@ set(UNIT_TESTS
     command_registry
     permission_registry
     console_menu
-    event_registry
+    events
     scheduler
     text_filter
     auth_throttle

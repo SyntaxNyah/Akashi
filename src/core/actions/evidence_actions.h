@@ -88,7 +88,7 @@ class AKASHI_CORE_EXPORT EvidenceActions
   private:
     // Does the change and sends everybody in the area their new list.
     template <typename T>
-    Outcome run(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, T &f_values, const std::function<Refusal(Action &)> &f_change);
+    Outcome run(const QString &f_name, const Actor &f_actor, int f_area_id, T &f_values, const std::function<Refusal(Action &)> &f_change);
     // The place in the whole list, or -1.
     int indexOf(const Actor &f_actor, const Area &f_area, int f_number) const;
 

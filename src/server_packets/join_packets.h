@@ -6,7 +6,7 @@ class PlayerList;
 class ServerSettings;
 
 namespace akashi {
-class AreaRules;
+class AreaOverview;
 class ArupBroadcaster;
 class Broadcaster;
 class CharacterActions;
@@ -25,7 +25,7 @@ namespace akashi::packets {
 class AKASHI_CORE_EXPORT JoinPackets
 {
   public:
-    JoinPackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, PlayerDirectory &f_players, const AreaRules &f_area_rules, const Broadcaster &f_broadcaster, ArupBroadcaster &f_area_updates, PlayerList &f_player_list, const MovementActions &f_movement_actions, CharacterActions &f_character_actions);
+    JoinPackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, PlayerDirectory &f_players, const AreaOverview &f_overview, const Broadcaster &f_broadcaster, ArupBroadcaster &f_area_updates, PlayerList &f_player_list, MovementActions &f_movement_actions, CharacterActions &f_character_actions);
 
     // It has to live as long as the packets are handled.
     void registerIn(PacketRegistry &f_registry);
@@ -44,11 +44,11 @@ class AKASHI_CORE_EXPORT JoinPackets
     const CharacterList &m_characters;
     const World &m_world;
     PlayerDirectory &m_players;
-    const AreaRules &m_area_rules;
+    const AreaOverview &m_overview;
     const Broadcaster &m_broadcaster;
     ArupBroadcaster &m_area_updates;
     PlayerList &m_player_list;
-    const MovementActions &m_movement_actions;
+    MovementActions &m_movement_actions;
     CharacterActions &m_character_actions;
 };
 

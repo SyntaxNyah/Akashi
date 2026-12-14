@@ -2,7 +2,7 @@
 {
     "id": "akashi.hello-lua",
     "version": "1.1.0",
-    "uses": ["commands", "permissions", "rules", "text-filters"]
+    "uses": ["commands", "events", "permissions", "text-filters"]
 }
 --]]
 

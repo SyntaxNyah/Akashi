@@ -1,8 +1,6 @@
 // AI-generated: written by Claude.
-#include "akashi/event.h"
 #include "akashi/permissions.h"
 #include "core/actions/ooc_chat_actions.h"
-#include "core/area_rules.h"
 #include "core/authenticator_registry.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
@@ -12,7 +10,6 @@
 #include "core/server_settings.h"
 #include "core/text_filter_registry.h"
 #include "log/log.h"
-#include "plugins/service_registry.h"
 #include "settings/config_store.h"
 #include "testtools/fake_connection.h"
 #include "world/area.h"
@@ -38,18 +35,16 @@ struct Rig
     QTemporaryDir dir;
     akashi::ConfigStore config{dir.path()};
     ServerSettings settings{&config};
-    akashi::ServiceRegistry services;
     akashi::RuleRegistry rules;
     QSettings areas_ini{QStringLiteral("tst_ooc_chat_blank_areas.ini"), QSettings::IniFormat};
-    akashi::World world{&rules, &services, &areas_ini};
+    akashi::World world{&rules, &areas_ini};
     akashi::PlayerDirectory players;
     akashi::CharacterList characters{{"Phoenix"}};
     akashi::PermissionRegistry permissions;
     akashi::AuthenticatorRegistry authenticators;
     akashi::TextFilterRegistry filters;
     akashi::Log log;
-    akashi::AreaRules area_rules{world, rules, &services};
-    akashi::Actions actions{world, players, area_rules, log};
+    akashi::Actions actions{world, players, log};
     akashi::OocChatActions chat{actions, world, players, filters, settings};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
@@ -122,7 +117,7 @@ void tst_OocChat::theAreaHearsPlainChat()
 {
     Rig l_rig;
     QStringList l_events;
-    l_rig.rules.registerObserver(akashi::OocMessageEvent::id, 0, [&](const akashi::RuleContext &f_context) { l_events.append(f_context.payload["message"].toString()); });
+    l_rig.actions.addDone("say_ooc", 0, [&](const ActionInfo &f_info) { l_events.append(f_info.values["message"].toString()); }, "test");
     QVERIFY(l_rig.say(0, {.message = "hello"}).is_done);
     QCOMPARE(l_rig.heard(0), QStringList("Anna|hello|0"));
     QCOMPARE(l_rig.heard(1), QStringList("Anna|hello|0"));
@@ -169,10 +164,11 @@ void tst_OocChat::filtersAndRulesComeFirst()
     QVERIFY(!l_dropped.is_done);
     QVERIFY(l_dropped.text.isEmpty());
 
-    l_rig.world.floorById(0)->before_rules.append({akashi::AreaEvents::OocMessageSent, "test", [](const akashi::RuleContext &) -> akashi::RuleVerdict { return {false, "The gallery is silent."}; }, "test", {}});
+    const akashi::ActionCheck l_check = [](const ActionInfo &) -> Refusal { return "The gallery is silent."; };
+    l_rig.world.floorById(0)->rules.append({.action = "say_ooc", .rule = "test", .settings = {{"when.channel", "area"}}, .owner_id = "test", .function = l_check});
     QCOMPARE(l_rig.say(0, {.message = "hello"}).text, QString("The gallery is silent."));
     QVERIFY(l_rig.heard(1).isEmpty());
-    // The rule is about the area.
+    // The rule is only for the chat of the area.
     QVERIFY(l_rig.say(0, {.message = "hello", .channel = Channel::Global}).is_done);
 }
 
@@ -215,7 +211,7 @@ void tst_OocChat::privateMessagesReachOnePlayer()
 {
     Rig l_rig;
     QStringList l_events;
-    l_rig.rules.registerObserver(akashi::GlobalMessageEvent::id, 0, [&](const akashi::RuleContext &f_context) { l_events << f_context.payload["channel"].toString() << f_context.payload["ipid"].toString(); });
+    l_rig.actions.addDone("say_ooc", 0, [&](const ActionInfo &f_info) { l_events << f_info.values["channel"].toString() << f_info.actor.ipid; }, "watcher");
     QCOMPARE(l_rig.say(0, {.message = "psst", .channel = Channel::Pm, .to = 2}).text, QString("PM sent to 2. Message: psst"));
     QCOMPARE(l_rig.heard(2), QStringList("Judge|Message from Anna (0): psst|1"));
     QVERIFY(l_rig.heard(0).isEmpty());
@@ -236,7 +232,7 @@ void tst_OocChat::casemakersTalkToTheirAreas()
 {
     Rig l_rig;
     int l_events = 0;
-    l_rig.rules.registerObserver(akashi::GlobalMessageEvent::id, 0, [&](const akashi::RuleContext &) { ++l_events; });
+    l_rig.actions.addDone("say_ooc", 0, [&](const ActionInfo &) { ++l_events; }, "test");
     QCOMPARE(l_rig.say(0, {.message = "start", .channel = Channel::Cm}, 1).text, QString("You are not CM in that area."));
     l_rig.world.areaById(1)->addOwner(0);
     QVERIFY(l_rig.say(0, {.message = "start", .channel = Channel::Cm}, 1).is_done);

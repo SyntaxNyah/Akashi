@@ -22,6 +22,23 @@ struct ArgumentReading
     QVariant value;
     QString error;
 };
+// A value worth offering for an argument, and what it stands for where the
+// value does not say it, like the name of an area for its number.
+struct ArgumentValue
+{
+    QString value;
+    QString meaning = {};
+};
+
+// Where a command belongs when a program shows them all. The icon is the name
+// of a picture, like "dice", and the section is the heading above some groups.
+struct CommandGroup
+{
+    QString title;
+    QString icon = {};
+    QString section = {};
+};
+
 using ArgumentReader = std::function<ArgumentReading(const QString &f_text, CommandCall &f_call)>;
 
 // The commands of a program. Checks what was typed against what a command
@@ -34,6 +51,9 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     // Adds a type for Argument::of(). f_description goes into the help, like
     // "the ID of a player".
     bool addArgumentType(const QString &f_type, const QString &f_description, ArgumentReader f_reader, const QString &f_owner_id = {});
+
+    // Adds a list for Argument::from(). f_values is asked each time.
+    bool addArgumentList(const QString &f_list, std::function<QList<ArgumentValue>()> f_values, const QString &f_owner_id = {});
 
     enum class Problem
     {
@@ -65,9 +85,10 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     QString help(const QString &f_command_name) const;
 
     // What a program needs to help somebody type a command: name, aliases,
-    // description and forms. A form has a usage, a description and arguments.
+    // description, group and forms. A form has a usage, a description and arguments.
     // An argument has a name, type and description, and where they apply
-    // optional, rest, secret, default, choices, min and max. The type is
+    // optional, rest, secret, default, min, max, choices with their meanings,
+    // and the name of the list. The type is
     // text, number, yes_no, choice, duration or one from addArgumentType().
     // Only has the forms that f_can_perform allows, and is empty without any.
     QJsonObject describe(const QString &f_command_name, const std::function<bool(const QString &)> &f_can_perform) const;
@@ -86,11 +107,16 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     bool registerVariant(const QString &f_command_name, const CommandVariant &f_variant,
                          const QString &f_owner_id = {});
 
+    // Puts every command that is in no group yet into this one.
+    void groupNewCommands(const CommandGroup &f_group);
+
     void unregisterAll(const QString &f_owner_id) override;
 
     std::optional<CommandSpec> spec(const QString &f_command_name) const;
     CommandHandler handler(const QString &f_command_name) const;
     QStringList commandNames() const;
+    // By group, in the order the groups came, and by name in each of them.
+    QStringList namesByGroup() const;
     bool contains(const QString &f_command_name) const;
 
     // True when any form of the command is open to a caller whose
@@ -110,6 +136,13 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     {
         CommandSpec spec;
         CommandHandler handler;
+        QString owner_id;
+        int group = -1; // in m_groups
+    };
+
+    struct ArgumentList
+    {
+        std::function<QList<ArgumentValue>()> values;
         QString owner_id;
     };
 
@@ -131,8 +164,10 @@ class AKASHI_LIBRARY_EXPORT CommandRegistry : public OwnedRegistry
     QString resolve(const QString &f_name) const;
 
     QHash<QString, Entry> m_entries;
+    QList<CommandGroup> m_groups;
     QHash<QString, QString> m_aliases;
     QHash<QString, ArgumentType> m_argument_types;
+    QHash<QString, ArgumentList> m_argument_lists;
     QThread *m_owner_thread;
 };
 

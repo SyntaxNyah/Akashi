@@ -1,11 +1,10 @@
 #include "core/actions.h"
 
-#include "akashi/area_rule.h"
 #include "akashi/log_event.h"
 #include "akashi/logging_categories.h"
-#include "core/area_rules.h"
 #include "core/client_identity.h"
 #include "core/player_directory.h"
+#include "core/plugin_call.h"
 #include "log/log.h"
 #include "world/area.h"
 #include "world/world.h"
@@ -77,10 +76,9 @@ bool ActionValues::write(const QVariantMap &f_values) const
 
 Refusal noPermissionNeeded(const ClientIdentity &) { return std::nullopt; }
 
-Actions::Actions(World &f_world, const PlayerDirectory &f_players, const AreaRules &f_rules, Log &f_log) :
+Actions::Actions(World &f_world, const PlayerDirectory &f_players, Log &f_log) :
     m_world(f_world),
     m_players(f_players),
-    m_rules(f_rules),
     m_log(f_log)
 {}
 
@@ -93,6 +91,11 @@ void Actions::unregisterAll(const QString &f_owner_id)
     removeOwnedFromLists(m_checks, f_owner_id);
     removeOwnedFromLists(m_views, f_owner_id);
     removeOwnedFromLists(m_dones, f_owner_id);
+}
+
+void Actions::add(const QString &f_name)
+{
+    m_known.insert(f_name, [](const Actor &, int, const QVariantMap &) { return Outcome{false, QStringLiteral("Only the server starts this.")}; });
 }
 
 QStringList Actions::names() const
@@ -132,25 +135,6 @@ bool Actions::addDone(const QString &f_action, int f_order, ActionDone f_functio
     return addHook(m_dones, f_action, f_order, std::move(f_function), f_owner);
 }
 
-static Refusal reportFailure(const QString &f_plugin, const QString &f_action, const QString &f_error)
-{
-    qCCritical(akashiPlugins).noquote() << "The plugin" << f_plugin << "failed in" << f_action + ":" << f_error;
-    return QStringLiteral("The plugin %1 failed, so this was not done.").arg(f_plugin);
-}
-
-// The one place that expects exceptions: a plugin can be built from anything.
-static Refusal callPlugin(const QString &f_plugin, const QString &f_action, const std::function<Refusal()> &f_call)
-{
-    QString l_error = QStringLiteral("unknown error");
-    try {
-        return f_call();
-    } catch (const std::exception &l_exception) {
-        l_error = QString::fromUtf8(l_exception.what());
-    } catch (...) {
-    }
-    return reportFailure(f_plugin, f_action, l_error);
-}
-
 // A plugin can add and remove functions while it is called, or be stopped. So
 // this walks a copy, and leaves out what is not registered anymore.
 template <typename Function>
@@ -162,7 +146,7 @@ Refusal Actions::callEach(const Hooks<Function> &f_hooks, const QString &f_actio
         if (std::none_of(l_registered.begin(), l_registered.end(), [&](const Hook<Function> &f_other) { return f_other.id == l_hook.id; })) {
             continue;
         }
-        const Refusal l_refusal = callPlugin(l_hook.owner_id, f_action, [&] { return f_call(l_hook); });
+        const Refusal l_refusal = callPlugin(pluginName(l_hook.owner_id), f_action, [&] { return f_call(l_hook); });
         if (l_refusal && !f_calls_all) {
             return l_refusal;
         }
@@ -176,16 +160,15 @@ Outcome Actions::perform(const Actor &f_actor, int f_area_id, const QString &f_a
     return l_function ? l_function(f_actor, f_area_id, f_values) : Outcome{false, QStringLiteral("There is no action called %1.").arg(f_action)};
 }
 
-Outcome Actions::runValues(const ActionKind &f_kind, const Actor &f_actor, int f_area_id, const ActionValues &f_values,
+Outcome Actions::runValues(const QString &f_name, const Actor &f_actor, int f_area_id, const ActionValues &f_values,
                            const ActionPermission &f_permission, const std::function<Refusal(Action &)> &f_change, const PacketMaker &f_packets, const ActionReceivers &f_receives)
 {
-    Run l_run{.kind = f_kind,
-              .info = {f_kind.name, f_actor, f_area_id, f_values.read(), f_values.read()},
+    Run l_run{.info = {f_name, f_actor, f_area_id, f_values.read(), f_values.read()},
               .area = m_world.areaById(f_area_id),
               .identity = m_players.identityById(f_actor.client_identity_id),
               .depth = m_running + m_told_depth};
     if (l_run.depth >= MAX_DEPTH) {
-        qCWarning(akashiServer) << "Refused" << f_kind.name << "because too many actions in a row set each other off.";
+        qCWarning(akashiServer) << "Refused" << f_name << "because too many actions in a row set each other off.";
         return {false, QStringLiteral("Too many things set each other off.")};
     }
 
@@ -210,7 +193,7 @@ Refusal Actions::ask(Run &f_run, const ActionValues &f_values, const ActionPermi
         },
         [&] { return letPluginsChange(f_run, f_values); },
         [&] { return letPluginsCheck(f_run); },
-        [&] { return askRules(f_run); },
+        [&] { return letRulesCheck(f_run); },
         [&] { return letRulesChange(f_run, f_values); },
     };
     for (const auto &l_step : l_steps) {
@@ -245,6 +228,7 @@ Outcome Actions::change(Run &f_run, const ActionValues &f_values, const std::fun
     if (!l_refusal) {
         f_run.log = l_action.m_log;
         f_run.afterwards = l_action.m_afterwards;
+        f_run.once_told = l_action.m_once_told;
         m_waiting[l_waiting] = f_run;
         return {true, l_action.m_answer};
     }
@@ -297,17 +281,20 @@ bool Actions::isInvolved(const Run &f_run, const ClientIdentity &f_identity) con
     return isIn(f_identity, *f_run.area) || (isThere(f_run.other_area) && isIn(f_identity, *f_run.other_area));
 }
 
+Refusal Actions::applyChange(const QString &f_who, const ActionChange &f_change, Run &f_run, const ActionValues &f_values)
+{
+    QVariantMap l_values = f_run.info.values;
+    f_change(f_run.info, l_values);
+    if (!f_values.write(l_values)) {
+        return reportFailure(f_who, f_run.info.action, QStringLiteral("it gave values that this cannot have"));
+    }
+    f_run.info.values = f_values.read();
+    return std::nullopt;
+}
+
 Refusal Actions::letPluginsChange(Run &f_run, const ActionValues &f_values) const
 {
-    return callEach<ActionChange>(m_changes, f_run.info.action, [&](const Hook<ActionChange> &f_change) -> Refusal {
-        QVariantMap l_values = f_run.info.values;
-        f_change.function(f_run.info, l_values);
-        if (!f_values.write(l_values)) {
-            return reportFailure(f_change.owner_id, f_run.info.action, QStringLiteral("it gave values that this cannot have"));
-        }
-        f_run.info.values = f_values.read();
-        return std::nullopt;
-    });
+    return callEach<ActionChange>(m_changes, f_run.info.action, [&](const Hook<ActionChange> &f_change) { return applyChange(pluginName(f_change.owner_id), f_change.function, f_run, f_values); });
 }
 
 Refusal Actions::letPluginsCheck(const Run &f_run) const
@@ -315,54 +302,31 @@ Refusal Actions::letPluginsCheck(const Run &f_run) const
     return callEach<ActionCheck>(m_checks, f_run.info.action, [&](const Hook<ActionCheck> &f_check) { return f_check.function(f_run.info); });
 }
 
-// What the old rules and observers get to see.
-// Before something is said, char_name is the character that it names. Afterwards
-// it is always the one the player has.
-static void addAction(RuleContext &f_context, const ActionKind &f_kind, const ActionInfo &f_info, bool f_has_happened)
+// The rules only limit players. The server and plugins do what they want.
+Refusal Actions::letRulesCheck(const Run &f_run) const
 {
-    f_context.client_session_id = f_info.actor.client_session_id;
-    f_context.client_identity_id = f_info.actor.client_identity_id;
-    f_context.payload = f_kind.rule_values;
-    f_context.payload.insert(f_info.values);
-    if (f_info.actor.isPlayer()) {
-        f_context.payload.insert(QStringLiteral("client_session_id"), f_info.actor.client_session_id);
-        f_context.payload.insert(QStringLiteral("client_identity_id"), f_info.actor.client_identity_id);
-        if (f_has_happened || !f_context.payload.contains(QStringLiteral("char_name"))) {
-            f_context.payload.insert(QStringLiteral("char_name"), f_info.actor.character);
-        }
-        f_context.payload.insert(QStringLiteral("ooc_name"), f_info.actor.ooc_name);
-        if (f_kind.tells_ipid) {
-            f_context.payload.insert(QStringLiteral("ipid"), f_info.actor.ipid);
+    const QVector<AreaRule> l_rules = f_run.identity ? m_world.rulesFor(*f_run.area, f_run.info) : QVector<AreaRule>();
+    for (const AreaRule &l_rule : l_rules) {
+        const auto *l_check = std::get_if<ActionCheck>(&l_rule.function);
+        const Refusal l_refusal = l_check ? callPlugin(ruleName(l_rule.rule), f_run.info.action, [&] { return (*l_check)(f_run.info); }) : std::nullopt;
+        if (l_refusal) {
+            return l_refusal;
         }
     }
-}
-
-Refusal Actions::askRules(const Run &f_run) const
-{
-    if (!f_run.identity || f_run.kind.rule.isEmpty()) {
-        return std::nullopt;
-    }
-    RuleContext l_context = m_rules.context(*f_run.area);
-    addAction(l_context, f_run.kind, f_run.info, false);
-    return m_rules.check(*f_run.area, f_run.kind.rule, l_context);
+    return std::nullopt;
 }
 
 Refusal Actions::letRulesChange(Run &f_run, const ActionValues &f_values) const
 {
-    if (!f_run.identity || f_run.kind.rule.isEmpty()) {
-        return std::nullopt;
+    const QVector<AreaRule> l_rules = f_run.identity ? m_world.rulesFor(*f_run.area, f_run.info) : QVector<AreaRule>();
+    for (const AreaRule &l_rule : l_rules) {
+        const auto *l_change = std::get_if<ActionChange>(&l_rule.function);
+        const QString l_who = ruleName(l_rule.rule);
+        const Refusal l_refusal = l_change ? callPlugin(l_who, f_run.info.action, [&] { return applyChange(l_who, *l_change, f_run, f_values); }) : std::nullopt;
+        if (l_refusal) {
+            return l_refusal;
+        }
     }
-    RuleContext l_context = m_rules.context(*f_run.area);
-    addAction(l_context, f_run.kind, f_run.info, false);
-    const QVariantMap l_changed = m_rules.change(*f_run.area, f_run.kind.rule, l_context);
-    QVariantMap l_values = f_run.info.values;
-    for (auto it = l_values.begin(); it != l_values.end(); ++it) {
-        it.value() = l_changed.value(it.key());
-    }
-    if (!f_values.write(l_values)) {
-        return QStringLiteral("A rule of this area gave values that this cannot have.");
-    }
-    f_run.info.values = f_values.read();
     return std::nullopt;
 }
 
@@ -382,7 +346,7 @@ Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const Pac
         bool l_is_hidden = false;
         const Refusal l_failure = callEach<ActionView>(m_views, f_run.info.action, [&](const Hook<ActionView> &f_view) -> Refusal {
             l_is_hidden = l_is_hidden || !f_view.function(f_run.info, l_identity->id(), l_seen);
-            return f_values.accepts(l_seen) ? std::nullopt : reportFailure(f_view.owner_id, f_run.info.action, QStringLiteral("it gave values that this cannot have"));
+            return f_values.accepts(l_seen) ? std::nullopt : reportFailure(pluginName(f_view.owner_id), f_run.info.action, QStringLiteral("it gave values that this cannot have"));
         });
         if (l_failure) {
             return l_failure;
@@ -425,6 +389,9 @@ void Actions::tell(Run f_run) const
             }
         }
         writeLog(f_run);
+        if (f_run.once_told) {
+            f_run.once_told();
+        }
         tellRules(f_run);
     }
     // It has happened, so one plugin that fails does not keep it from the others.
@@ -452,12 +419,18 @@ void Actions::writeLog(const Run &f_run) const
 
 void Actions::tellRules(const Run &f_run) const
 {
-    if (f_run.kind.rule.isEmpty() || f_run.kind.only_asks) {
+    if (!isThere(f_run.area)) {
         return;
     }
-    RuleContext l_context = m_rules.context(*f_run.area);
-    addAction(l_context, f_run.kind, f_run.info, true);
-    m_rules.tell(*f_run.area, f_run.kind.rule, l_context);
+    const QVector<AreaRule> l_rules = m_world.rulesFor(*f_run.area, f_run.info);
+    for (const AreaRule &l_rule : l_rules) {
+        if (const auto *l_done = std::get_if<ActionDone>(&l_rule.function)) {
+            callPlugin(ruleName(l_rule.rule), f_run.info.action, [&]() -> Refusal {
+                (*l_done)(f_run.info);
+                return std::nullopt;
+            });
+        }
+    }
 }
 
 } // namespace akashi

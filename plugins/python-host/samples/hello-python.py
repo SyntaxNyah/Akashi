@@ -2,7 +2,7 @@
 {
     "id": "akashi.hello-python",
     "version": "1.1.0",
-    "uses": ["commands", "rules"]
+    "uses": ["commands", "events"]
 }
 """
 

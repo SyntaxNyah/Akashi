@@ -1785,7 +1785,7 @@ class ModbotDance : public QObject
             say("OK: the screened line never echoed");
             // Spam through global chat, not area OOC: /g dispatches as a
             // command and never fires the ooc event, so this only trips the
-            // bot if the global_message_sent signal reaches its analysis.
+            // bot if the say_ooc action reaches its analysis.
             setPhase(Phase::RepeatWarn, "the bot to warn the global-chat spammer");
             for (int i = 0; i < 4; i++) {
                 m_target->sendOoc("/g buy my wares");
@@ -2205,13 +2205,13 @@ class ScriptingDance : public QObject
         {Step::Command, "/uwu <id>", "disengaged"},
         {Step::Ic, "hello little world again", "hello little world again"},
 
-        // Script rule actions attached to the live area: the Lua before
-        // rule blocks by content, the Python after rule tallies what
+        // Script rules attached to the live area: the Lua check blocks by
+        // content, the Python one is told afterwards and tallies what
         // actually happened - a blocked message never reaches it. Rules
         // bind everyone, moderators included; the logout just keeps the
         // check under test on the plainest possible client.
-        {Step::Command, "/addrule ic_message_sent lua.no_word word=banana", "Added lua.no_word"},
-        {Step::Command, "/addrule ic_message_sent py.tally", "Added py.tally"},
+        {Step::Command, "/addrule say_ic lua.no_word word=banana", "Added lua.no_word"},
+        {Step::Command, "/addrule say_ic py.tally", "Added py.tally"},
         {Step::Command, "/logout", "Logged out."},
         {Step::IcBlocked, "banana bread for everyone", "banned in this area"},
         {Step::Ic, "apple bread for everyone", "apple bread"},

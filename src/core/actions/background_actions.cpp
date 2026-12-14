@@ -1,6 +1,5 @@
 #include "core/actions/background_actions.h"
 
-#include "akashi/area_rule.h"
 #include "core/actions/music_actions.h"
 #include "core/client_identity.h"
 #include "core/server_message.h"
@@ -11,18 +10,8 @@
 
 namespace akashi {
 
-// These are functions because the names of the events are not there yet when
-// the variables of a file are set up.
-static const ActionKind &changeBackgroundKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_background"), .rule = AreaEvents::BackgroundChanged};
-    return s_kind;
-}
-static const ActionKind &changeSideKind()
-{
-    static const ActionKind s_kind{.name = QStringLiteral("change_background_side"), .rule = AreaEvents::BackgroundChanged};
-    return s_kind;
-}
+static const QString CHANGE_BACKGROUND = QStringLiteral("change_background");
+static const QString CHANGE_BACKGROUND_SIDE = QStringLiteral("change_background_side");
 
 static Refusal mayChangeBackground(const ClientIdentity &f_identity)
 {
@@ -35,8 +24,8 @@ BackgroundActions::BackgroundActions(Actions &f_actions, MusicActions &f_music, 
     m_config(f_config),
     m_settings(f_settings)
 {
-    m_actions.add<Background>(changeBackgroundKind(), std::bind_front(&BackgroundActions::change, this));
-    m_actions.add<BackgroundSide>(changeSideKind(), std::bind_front(&BackgroundActions::changeSide, this));
+    m_actions.add<Background>(CHANGE_BACKGROUND, std::bind_front(&BackgroundActions::change, this));
+    m_actions.add<BackgroundSide>(CHANGE_BACKGROUND_SIDE, std::bind_front(&BackgroundActions::changeSide, this));
 }
 
 Outcome BackgroundActions::change(const Actor &f_actor, int f_area_id, Background f_new)
@@ -60,7 +49,7 @@ Outcome BackgroundActions::change(const Actor &f_actor, int f_area_id, Backgroun
         return {ao2::BackgroundToClient{.background = f_seen.background, .position = l_side}.write(),
                 serverMessage(m_settings, f_actor.characterOrName() + " changed the background to " + f_seen.background)};
     };
-    return m_actions.run(changeBackgroundKind(), f_actor, f_area_id, f_new, mayChangeBackground, l_change, l_packets);
+    return m_actions.run(CHANGE_BACKGROUND, f_actor, f_area_id, f_new, mayChangeBackground, l_change, l_packets);
 }
 
 Outcome BackgroundActions::changeSide(const Actor &f_actor, int f_area_id, BackgroundSide f_new)
@@ -76,7 +65,7 @@ Outcome BackgroundActions::changeSide(const Actor &f_actor, int f_area_id, Backg
         return {ao2::BackgroundToClient{.background = l_background, .position = f_seen.side}.write(), serverMessage(m_settings, f_actor.characterOrName() + l_what)};
     };
     // Only CMs get the command for it.
-    return m_actions.run(changeSideKind(), f_actor, f_area_id, f_new, noPermissionNeeded, l_change, l_packets);
+    return m_actions.run(CHANGE_BACKGROUND_SIDE, f_actor, f_area_id, f_new, noPermissionNeeded, l_change, l_packets);
 }
 
 } // namespace akashi

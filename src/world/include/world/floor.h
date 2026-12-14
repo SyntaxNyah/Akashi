@@ -40,10 +40,9 @@ class Floor
     // CDN domains approved for URL-based custom songs.
     QStringList approved_cdns;
 
-    // Rules applied to every area on this floor (unless the area overrides).
-    QVector<BeforeRuleEntry> before_rules;
-    QVector<AfterRuleEntry> after_rules;
-    QVector<TransformRuleEntry> transform_rules;
+    // They count in every area of this floor, unless an area has the same rule
+    // itself.
+    QVector<AreaRule> rules;
 
     // Standing permission offers live in the permission registry, filed
     // under the permission they grant and carrying the floor id they

@@ -1,10 +1,10 @@
 // AI-generated: written by Claude.
-#include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/sanctions.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
+#include "core/events.h"
 #include "core/ipid.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
@@ -13,7 +13,9 @@
 #include "log/log.h"
 #include "testtools/fake_connection.h"
 #include "world/rule_registry.h"
+#include "world/world.h"
 
+#include <QSettings>
 #include <QTest>
 
 #include <memory>
@@ -26,10 +28,10 @@ struct Rig
 {
     Rig()
     {
-        service = std::make_unique<akashi::CoreModerationService>(db, players, characters, scheduler, log, rules, nullptr);
+        service = std::make_unique<akashi::CoreModerationService>(db, players, characters, scheduler, log, server_events);
         players.setCapacity(5);
         for (const QString &l_event : {QString(akashi::KickIssuedEvent::id), QString(akashi::BanIssuedEvent::id)}) {
-            rules.registerObserver(l_event, 0, [this, l_event](const akashi::RuleContext &) { events.append(l_event); });
+            server_events.addObserver(l_event, 0, [this](const akashi::ActionInfo &f_info) { events.append(f_info.action); }, "test");
         }
     }
     ~Rig() { qDeleteAll(clients); }
@@ -56,6 +58,9 @@ struct Rig
     akashi::Scheduler scheduler;
     akashi::Log log;
     akashi::RuleRegistry rules;
+    QSettings areas_ini{QStringLiteral("tst_moderation_service_blank_areas.ini"), QSettings::IniFormat};
+    akashi::World world{&rules, &areas_ini};
+    akashi::Events server_events{world};
     std::unique_ptr<akashi::CoreModerationService> service;
     QList<akashi::FakeConnection *> connections;
     QStringList events;

@@ -37,6 +37,10 @@ inline const QString send_notice = QStringLiteral("send_notice");
 inline const QString music_jukebox = QStringLiteral("music.jukebox");
 inline const QString modify_rules = QStringLiteral("modify_rules");
 inline const QString modify_floors = QStringLiteral("modify_floors");
+// Everyday settings in config.json, and the settings that plugins leave to it.
+// Everything that could lock people out or open the server up takes super.
+inline const QString settings_server = QStringLiteral("settings.server");
+inline const QString settings_plugins = QStringLiteral("settings.plugins");
 inline const QString super = QStringLiteral("super");
 inline const QString user = QStringLiteral("user");
 // The per-sanction administration permissions, one per verb - the old
@@ -114,7 +118,7 @@ inline const QString info_motd = QStringLiteral("info.motd");
 inline const QString info_mods = QStringLiteral("info.mods");
 inline const QString info_about = QStringLiteral("info.about");
 inline const QString info_rules = QStringLiteral("info.rules");
-inline const QString info_ruleactions = QStringLiteral("info.ruleactions");
+inline const QString info_ruletypes = QStringLiteral("info.ruletypes");
 
 // The case-manager powers: each CM command is its own cm.<verb>
 // permission, so the whole set forms a configurable role. area.cm stays
@@ -228,6 +232,8 @@ inline const QList<CatalogEntry> &catalog()
             {music_jukebox, QStringLiteral("Jukebox"), QStringLiteral("area"), false, false},
             {modify_rules, QStringLiteral("Modify Rules"), QStringLiteral("area"), true, false},
             {modify_floors, QStringLiteral("Modify Floors"), QStringLiteral("administration"), true, false},
+            {settings_server, QStringLiteral("Change Server Settings"), QStringLiteral("administration"), true, false},
+            {settings_plugins, QStringLiteral("Change Plugin Settings"), QStringLiteral("administration"), true, false},
             {super, QStringLiteral("Super"), QStringLiteral("administration"), true, false},
             {user, QStringLiteral("User"), QStringLiteral("lifecycle"), false, false},
             {see_ipids, QStringLiteral("See IPIDs"), QStringLiteral("moderation"), true, false},
@@ -282,7 +288,7 @@ inline const QList<CatalogEntry> &catalog()
             {info_mods, QStringLiteral("List Moderators"), QStringLiteral("info"), false, true},
             {info_about, QStringLiteral("About"), QStringLiteral("info"), false, true},
             {info_rules, QStringLiteral("View Rules"), QStringLiteral("info"), false, true},
-            {info_ruleactions, QStringLiteral("List Rule Actions"), QStringLiteral("info"), false, true},
+            {info_ruletypes, QStringLiteral("List Rule Types"), QStringLiteral("info"), false, true},
         };
         // The case-manager powers all share one shape, so they are grown
         // from the bundle instead of typed out again. music.jukebox rides

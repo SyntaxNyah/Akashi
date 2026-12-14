@@ -2,9 +2,9 @@
 #include "akashi/server_plugin.h"
 #include "core/actions.h"
 #include "core/actions/music_actions.h"
-#include "core/area_rules.h"
 #include "core/command_service.h"
 #include "core/config_service.h"
+#include "core/events.h"
 #include "core/log_service.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
@@ -136,8 +136,10 @@ void tst_PluginContext::nothingWorksWithoutUses()
     QVERIFY(!l_rig.commands->contains(QStringLiteral("dice")));
     l_expect_refusal("text-filters");
     QVERIFY(!l_context->addTextFilter(QStringLiteral("loud"), 1, TextFilterFn([](const QString &f_text) { return f_text; }), true));
+    l_expect_refusal("events");
+    QVERIFY(!l_context->addObserver(QStringLiteral("ban_issued"), 0, [](const ActionInfo &) {}));
     l_expect_refusal("rules");
-    QVERIFY(!l_context->addObserver(QStringLiteral("ban_issued"), 0, [](const RuleContext &) {}));
+    QVERIFY(!l_context->addCheckRule(QStringLiteral("no"), [](const QVariantMap &) { return ActionCheck(); }));
     l_expect_refusal("permissions");
     QVERIFY(!l_context->addPermission({QStringLiteral("dice.roll"), QStringLiteral("Roll"), QStringLiteral("fun")}));
     l_expect_refusal("scheduler");
@@ -167,21 +169,25 @@ void tst_PluginContext::usesOpensExactlyItsGroup()
 
 void tst_PluginContext::everythingLeavesWithThePlugin()
 {
-    ContextRig l_rig({QStringLiteral("commands"), QStringLiteral("rules"), QStringLiteral("scheduler"), QStringLiteral("text-filters")});
+    ContextRig l_rig({QStringLiteral("commands"), QStringLiteral("events"), QStringLiteral("rules"), QStringLiteral("scheduler"), QStringLiteral("text-filters")});
     const auto l_context = l_rig.context();
+    QSettings l_areas_ini(m_dir.filePath("blank_areas.ini"), QSettings::IniFormat);
+    const World l_world(l_rig.rules.get(), &l_areas_ini);
+    l_rig.services.registerService(std::make_shared<Events>(l_world));
     int l_events = 0;
     QVERIFY(l_context->addCommand(makeCommand(), [](CommandContext &) {}));
     QVERIFY(l_context->addTextFilter(QStringLiteral("loud"), 1, TextFilterFn([](const QString &f_text) { return f_text.toUpper(); }), true));
-    QVERIFY(l_context->addObserver(QStringLiteral("rolled"), 0, [&l_events](const RuleContext &) { l_events++; }));
+    QVERIFY(l_context->addObserver(QStringLiteral("rolled"), 0, [&l_events](const ActionInfo &) { l_events++; }));
     QVERIFY(l_context->addJob(QStringLiteral("nightly"), Schedule::daily(QTime(3, 0)), [] {}));
-    QVERIFY(l_context->addAfterAction(QStringLiteral("cheer"), [](ServiceRegistry &, const QVariantMap &) { return AfterRuleFunction([](const RuleContext &) {}); }));
+    QVERIFY(l_context->addDoneRule(QStringLiteral("cheer"), [](const QVariantMap &) { return ActionDone([](const ActionInfo &) {}); }));
+    QVERIFY(l_rig.rules->knows(QStringLiteral("cheer")));
     QVERIFY(l_context->publishEvent(QStringLiteral("rolled"), {}));
     QCOMPARE(l_events, 1);
 
     l_rig.services.unregisterEverythingOf(QStringLiteral("test.plugin"));
     QVERIFY(!l_rig.commands->contains(QStringLiteral("dice")));
     QVERIFY(!l_rig.filters->hasFilter(QStringLiteral("loud")));
-    QVERIFY(!l_rig.rules->hasAction(QStringLiteral("cheer")));
+    QVERIFY(!l_rig.rules->knows(QStringLiteral("cheer")));
     QVERIFY(!l_context->nextRunAt(QStringLiteral("nightly")));
     QVERIFY(l_context->publishEvent(QStringLiteral("rolled"), {}));
     QCOMPARE(l_events, 1);
@@ -274,10 +280,9 @@ void tst_PluginContext::actionsCanBeJoinedAndStarted()
     QSettings l_areas_ini(m_dir.filePath("blank_areas.ini"), QSettings::IniFormat);
     const PlayerDirectory l_players;
     ContextRig l_rig({QStringLiteral("actions")});
-    World l_world(l_rig.rules.get(), &l_rig.services, &l_areas_ini);
+    World l_world(l_rig.rules.get(), &l_areas_ini);
     l_world.createFloor(QStringLiteral("Floor"));
-    const AreaRules l_rules(l_world, *l_rig.rules, &l_rig.services);
-    const auto l_actions = std::make_shared<Actions>(l_world, l_players, l_rules, *l_rig.log);
+    const auto l_actions = std::make_shared<Actions>(l_world, l_players, *l_rig.log);
     const MusicActions l_songs(*l_actions, l_world);
     l_rig.services.registerService(l_actions);
 

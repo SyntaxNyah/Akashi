@@ -31,6 +31,7 @@ class tst_ConfigStore : public QObject
     void notifierFiresOnReload();
     void notifierSilentWhenUnchanged();
     void settingNotifierIntegration();
+    void changingAValueChecksAndTells();
     void customFormatPlugin();
     void unknownFormatFallsBackToJson();
     void twoPluginsDifferentFormats();
@@ -260,6 +261,36 @@ static QSettings::Format testCustomFormat()
     static const QSettings::Format fmt =
         QSettings::registerFormat("custom", readIniLike, writeIniLike);
     return fmt;
+}
+
+void tst_ConfigStore::changingAValueChecksAndTells()
+{
+    QTemporaryDir l_dir;
+    ConfigStore l_store(l_dir.path());
+    QVERIFY(l_store.declare("config", {{"port", 27016, "The port.", inRange(1, 65535)},
+                                       {"advertise", false, "Advertise."},
+                                       {"day", QString("daily"), "The day.", oneOf({"daily", "monday"})}}));
+    QSignalSpy l_spy(&l_store, &ConfigStore::valueChanged);
+    QSignalSpy l_port_spy(l_store.notifier("config", "port"), &SettingNotifier::changed);
+
+    QCOMPARE(l_store.change("config", "port", "70000"), QString("port has to be a number from 1 to 65535."));
+    QCOMPARE(l_store.change("config", "port", "abc"), QString("port has to be a number from 1 to 65535."));
+    QCOMPARE(l_store.change("config", "advertise", "maybe"), QString("advertise has to be yes or no."));
+    QCOMPARE(l_store.change("config", "day", "never"), QString("day has to be one of these: daily, monday."));
+    QVERIFY(l_store.change("config", "nonsense", "1").has_value());
+    QCOMPARE(l_spy.size(), 0);
+
+    QVERIFY(!l_store.change("config", "port", "5000"));
+    QVERIFY(!l_store.change("config", "advertise", "yes"));
+    QVERIFY(!l_store.change("config", "port", "5000"));
+    QCOMPARE(l_spy.size(), 2);
+    QCOMPARE(l_port_spy.size(), 1);
+
+    // Another server reads the same file.
+    ConfigStore l_second_store(l_dir.path());
+    QVERIFY(l_second_store.declare("config", {{"port", 27016, "The port."}, {"advertise", false, "Advertise."}}));
+    QCOMPARE(l_second_store.get<int>("config", "port"), 5000);
+    QCOMPARE(l_second_store.get<bool>("config", "advertise"), true);
 }
 
 void tst_ConfigStore::customFormatPlugin()

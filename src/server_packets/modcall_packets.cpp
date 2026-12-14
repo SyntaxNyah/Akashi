@@ -1,10 +1,10 @@
 #include "server_packets/modcall_packets.h"
 
-#include "akashi/event.h"
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
+#include "core/events.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "log/log.h"
@@ -13,19 +13,17 @@
 #include "protocol/ao2/moderation.h"
 #include "protocol/ao2/names.h"
 #include "world/area.h"
-#include "world/rule_registry.h"
 
 #include <functional>
 
 namespace akashi::packets {
 
-ModcallPackets::ModcallPackets(const ServerSettings &f_settings, const PlayerDirectory &f_players, Log &f_log, TextLogWriter &f_text_log, RuleRegistry &f_rules, ServiceRegistry *f_services) :
+ModcallPackets::ModcallPackets(const ServerSettings &f_settings, const PlayerDirectory &f_players, Log &f_log, TextLogWriter &f_text_log, const Events &f_events) :
     m_settings(f_settings),
     m_players(f_players),
     m_log(f_log),
     m_text_log(f_text_log),
-    m_rules(f_rules),
-    m_services(f_services)
+    m_events(f_events)
 {}
 
 void ModcallPackets::registerIn(PacketRegistry &f_registry)
@@ -78,16 +76,7 @@ void ModcallPackets::record(const QString &f_reason, const ClientIdentity &f_ide
         m_text_log.writeReport(QStringLiteral("modcall"), l_area_name, m_log.recent(l_area_name));
     }
 
-    const ModcallEvent l_event{
-        .client_session_id = l_session_id,
-        .client_identity_id = f_identity.id(),
-        .area_id = f_identity.areaId(),
-        .area_name = l_area_name,
-        .char_name = f_identity.character(),
-        .ooc_name = f_identity.oocName(),
-        .ipid = f_identity.person().ipid,
-        .reason = f_reason};
-    m_rules.publish(ModcallEvent::id, eventToMap(l_event), m_services, f_identity.id(), l_session_id);
+    m_events.tell(ModcallEvent{.area_name = l_area_name, .reason = f_reason}, f_identity.actor(), f_identity.area());
 }
 
 } // namespace akashi::packets

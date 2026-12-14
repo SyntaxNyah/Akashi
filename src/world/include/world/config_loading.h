@@ -41,21 +41,12 @@ struct MusicCatalog
     QStringList ordered;
 };
 
-// One rule as declared in areas.json; the action is looked up in the
-// RuleRegistry when the declaration is applied, not when it is parsed.
-struct RuleDeclaration
-{
-    QString event;
-    RulePhase phase = RulePhase::Before;
-    QString action;
-    QVariantMap args;
-};
-
+// The rules in areas.json. They have no function yet.
 struct AreaRulesConfig
 {
-    QHash<QString, QVector<RuleDeclaration>> floor_rules;
+    QHash<QString, QVector<AreaRule>> floor_rules;
     // By section, as in "2:Courtroom".
-    QHash<QString, QVector<RuleDeclaration>> area_rules;
+    QHash<QString, QVector<AreaRule>> area_rules;
 };
 
 // One standing offer as declared in a "grants" object: the key names a

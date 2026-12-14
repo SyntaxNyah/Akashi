@@ -469,7 +469,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&AreaCommands::cmdGetAreas, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("area"), .permissions = {akashi::permission::area_area}, .description = QStringLiteral("Moves you to the area with the given ID."), .arguments = {Argument::number("id").atLeast(0)}},
+        {.name = QStringLiteral("area"), .permissions = {akashi::permission::area_area}, .description = QStringLiteral("Moves you to the area with the given ID."), .arguments = {Argument::number("id").atLeast(0).from("area")}},
         std::bind_front(&AreaCommands::cmdArea, this), QStringLiteral("core"));
 
     {
@@ -478,7 +478,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         CommandSpec l_cm;
         l_cm.name = QStringLiteral("cm");
         l_cm.permissions = {akashi::permission::user};
-        l_cm.usage = QStringLiteral("/cm [id]");
+        l_cm.arguments = {Argument::text("id").from("person").meaning("the ID of a player").orNothing()};
         l_cm.description = QStringLiteral("Claims CM or adds another client as CM.");
         l_cm.escalates_to = akashi::permission::area_cm;
         l_cm.escalates_when = QStringLiteral("claiming an empty area");
@@ -491,7 +491,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
     l_uncm.description = QStringLiteral("Removes CM status from yourself or another client.");
     l_uncm.variants = {
         {QStringLiteral("own"), 0, 0, {akashi::permission::area_cm}, QStringLiteral("/uncm"), QStringLiteral("Removes your own CM status."), std::bind_front(&AreaCommands::cmdUncmOwn, this)},
-        {QStringLiteral("other"), 1, -1, {akashi::permission::area_uncm}, QStringLiteral("/uncm <id|all>"), QStringLiteral("Removes another client's CM status, or every CM's except yours."), std::bind_front(&AreaCommands::cmdUncmOther, this)},
+        {.id = QStringLiteral("other"), .permissions = {akashi::permission::area_uncm}, .description = QStringLiteral("Removes another client's CM status, or every CM's except yours."), .handler = std::bind_front(&AreaCommands::cmdUncmOther, this), .arguments = {Argument::text("id").from("person").suggesting({"all"}).meaning("the ID of a player, or all")}},
     };
     f_registry.registerCommand(l_uncm, QStringLiteral("core"));
 
@@ -530,19 +530,20 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         l_area_kick.usage = QStringLiteral("/area_kick <id|all> [area]");
         l_area_kick.description = QStringLiteral("Kicks a client or all non-CMs from the area.");
         l_area_kick.target_immune_if = akashi::permission::area_cm;
+        const Argument l_who = Argument::text("id").from("person").suggesting({"all"}).meaning("the ID of a player, or all");
         l_area_kick.variants = {
-            {.id = QStringLiteral("own_area"), .min_args = 1, .max_args = 1, .permissions = {akashi::permission::cm_kick}, .usage = QStringLiteral("/area_kick <id|all>"), .description = QStringLiteral("Kicks to the first area."), .handler = std::bind_front(&AreaCommands::cmdAreaKick, this)},
-            {.id = QStringLiteral("cross_area"), .min_args = 2, .max_args = -1, .permissions = akashi::RequiredPermissions::allOf({akashi::permission::area_cm, akashi::permission::kick}), .usage = QStringLiteral("/area_kick <id|all> <area>"), .description = QStringLiteral("Kicks to a specific area."), .handler = std::bind_front(&AreaCommands::cmdAreaKick, this)},
+            {.id = QStringLiteral("own_area"), .permissions = {akashi::permission::cm_kick}, .description = QStringLiteral("Kicks to the first area."), .handler = std::bind_front(&AreaCommands::cmdAreaKick, this), .arguments = {l_who}},
+            {.id = QStringLiteral("cross_area"), .permissions = akashi::RequiredPermissions::allOf({akashi::permission::area_cm, akashi::permission::kick}), .description = QStringLiteral("Kicks to a specific area."), .handler = std::bind_front(&AreaCommands::cmdAreaKick, this), .arguments = {l_who, Argument::number("area").atLeast(0).from("area")}},
         };
         f_registry.registerCommand(l_area_kick, QStringLiteral("core"));
     }
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("background"), .aliases = {QStringLiteral("bg")}, .permissions = {akashi::permission::area_background}, .description = QStringLiteral("Changes the background of the area."), .arguments = {Argument::rest("name")}},
+        {.name = QStringLiteral("background"), .aliases = {QStringLiteral("bg")}, .permissions = {akashi::permission::area_background}, .description = QStringLiteral("Changes the background of the area."), .arguments = {Argument::rest("name").from("background")}},
         std::bind_front(&AreaCommands::cmdBackground, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("side"), .permissions = {akashi::permission::cm_side}, .description = QStringLiteral("Locks or unlocks the background side."), .arguments = {Argument::rest("name").orNothing()}},
+        {.name = QStringLiteral("side"), .permissions = {akashi::permission::cm_side}, .description = QStringLiteral("Locks or unlocks the background side."), .arguments = {Argument::rest("name").from("position").orNothing()}},
         std::bind_front(&AreaCommands::cmdSide, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -554,7 +555,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&AreaCommands::cmdUnlockBackground, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("status"), .permissions = {akashi::permission::area_status}, .description = QStringLiteral("Changes the status of the area."), .arguments = {Argument::text("status")}},
+        {.name = QStringLiteral("status"), .permissions = {akashi::permission::area_status}, .description = QStringLiteral("Changes the status of the area."), .arguments = {Argument::text("status").from("status")}},
         std::bind_front(&AreaCommands::cmdStatus, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -562,7 +563,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         cmdJudgeLog, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("ignore_bglist"), .aliases = {QStringLiteral("ignorebglist")}, .permissions = {akashi::permission::ignore_background_list}, .description = QStringLiteral("Toggles whether the background list is enforced.")},
+        {.name = QStringLiteral("ignore_bglist"), .aliases = {QStringLiteral("ignorebglist")}, .permissions = {akashi::permission::ignore_background_list}, .description = QStringLiteral("Toggles whether the background list is enforced."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdIgnoreBgList, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -570,7 +571,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&AreaCommands::cmdAreaMessage, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("togglemessage"), .permissions = {akashi::permission::cm_togglemessage}, .description = QStringLiteral("Toggles sending the area message on join.")},
+        {.name = QStringLiteral("togglemessage"), .permissions = {akashi::permission::cm_togglemessage}, .description = QStringLiteral("Toggles sending the area message on join."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdToggleMessage, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -578,27 +579,27 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&AreaCommands::cmdClearMessage, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("toggle_wtce"), .aliases = {QStringLiteral("togglewtce")}, .permissions = {akashi::permission::cm_toggle_wtce}, .description = QStringLiteral("Toggles testimony animations in the area.")},
+        {.name = QStringLiteral("toggle_wtce"), .aliases = {QStringLiteral("togglewtce")}, .permissions = {akashi::permission::cm_toggle_wtce}, .description = QStringLiteral("Toggles testimony animations in the area."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdToggleWtce, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("toggle_shouts"), .aliases = {QStringLiteral("toggleshouts")}, .permissions = {akashi::permission::cm_toggle_shouts}, .description = QStringLiteral("Toggles shouts in the area.")},
+        {.name = QStringLiteral("toggle_shouts"), .aliases = {QStringLiteral("toggleshouts")}, .permissions = {akashi::permission::cm_toggle_shouts}, .description = QStringLiteral("Toggles shouts in the area."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdToggleShouts, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("allow_blankposting"), .aliases = {QStringLiteral("allowblankposting")}, .permissions = {akashi::permission::chat_moderator}, .description = QStringLiteral("Toggles blankposting in the area.")},
+        {.name = QStringLiteral("allow_blankposting"), .aliases = {QStringLiteral("allowblankposting")}, .permissions = {akashi::permission::chat_moderator}, .description = QStringLiteral("Toggles blankposting in the area."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdAllowBlankposting, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("force_noint_pres"), .aliases = {QStringLiteral("forceimmediate")}, .permissions = {akashi::permission::cm_force_noint_pres}, .description = QStringLiteral("Toggles forced immediate text processing.")},
+        {.name = QStringLiteral("force_noint_pres"), .aliases = {QStringLiteral("forceimmediate")}, .permissions = {akashi::permission::cm_force_noint_pres}, .description = QStringLiteral("Toggles forced immediate text processing."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdForceNointPres, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("allow_iniswap"), .aliases = {QStringLiteral("allowiniswap")}, .permissions = {akashi::permission::cm_allow_iniswap}, .description = QStringLiteral("Toggles iniswap permission in the area.")},
+        {.name = QStringLiteral("allow_iniswap"), .aliases = {QStringLiteral("allowiniswap")}, .permissions = {akashi::permission::cm_allow_iniswap}, .description = QStringLiteral("Toggles iniswap permission in the area."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdAllowIniswap, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("medievalmode"), .aliases = {"medieval_mode"}, .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Toggles medieval mode in the area.")},
+        {.name = QStringLiteral("medievalmode"), .aliases = {"medieval_mode"}, .permissions = {permission::sanction_medieval}, .description = QStringLiteral("Toggles medieval mode in the area."), .arguments = {onOrOff()}},
         std::bind_front(&AreaCommands::cmdMedievalMode, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -606,7 +607,7 @@ void AreaCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&AreaCommands::cmdFloors, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("floor"), .permissions = {akashi::permission::area_floor}, .description = QStringLiteral("Moves you to the first area on the given floor."), .arguments = {Argument::text("floor").meaning("the name or ID of a floor")}},
+        {.name = QStringLiteral("floor"), .permissions = {akashi::permission::area_floor}, .description = QStringLiteral("Moves you to the first area on the given floor."), .arguments = {Argument::text("floor").from("floor").meaning("the name or ID of a floor")}},
         std::bind_front(&AreaCommands::cmdFloor, this), QStringLiteral("core"));
 
     f_registry.registerCommand(

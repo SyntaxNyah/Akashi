@@ -347,12 +347,8 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     // --- Rules applied to this area ---
 
-    QVector<BeforeRuleEntry> &beforeRules() { return m_before_rules; }
-    QVector<AfterRuleEntry> &afterRules() { return m_after_rules; }
-    QVector<TransformRuleEntry> &transformRules() { return m_transform_rules; }
-    const QVector<BeforeRuleEntry> &beforeRules() const { return m_before_rules; }
-    const QVector<AfterRuleEntry> &afterRules() const { return m_after_rules; }
-    const QVector<TransformRuleEntry> &transformRules() const { return m_transform_rules; }
+    QVector<AreaRule> &rules() { return m_rules; }
+    const QVector<AreaRule> &rules() const { return m_rules; }
 
     // Standing permission offers live in the permission registry, filed
     // under the permission they grant and carrying the area id they
@@ -382,9 +378,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     Floodguard m_floodguard;
 
-    QVector<BeforeRuleEntry> m_before_rules;
-    QVector<AfterRuleEntry> m_after_rules;
-    QVector<TransformRuleEntry> m_transform_rules;
+    QVector<AreaRule> m_rules;
 };
 
 } // namespace akashi

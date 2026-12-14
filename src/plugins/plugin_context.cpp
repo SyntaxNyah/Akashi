@@ -164,13 +164,25 @@ std::shared_ptr<Service> PluginContext::findService(const QString &f_service_id)
     return m_services->resolve<Service>(f_service_id);
 }
 
+// A plugin's commands are a group of their own: "Modbot" for akashi.modbot.
+static void groupCommands(CommandRegistry &f_commands, const PluginInfo &f_info)
+{
+    QString l_title = f_info.id.section(QLatin1Char('.'), -1).replace(QLatin1Char('-'), QLatin1Char(' '));
+    l_title.replace(0, 1, l_title.first(1).toUpper());
+    f_commands.groupNewCommands({.title = l_title, .icon = QStringLiteral("grid"), .section = QStringLiteral("Plugins")});
+}
+
 bool PluginContext::addCommand(const CommandSpec &f_spec, CommandHandler f_handler)
 {
     if (!allows(QStringLiteral("commands"), QStringLiteral("add the command /") + f_spec.name)) {
         return false;
     }
     const auto l_commands = m_services->resolve<CommandRegistry>(QStringLiteral("akashi.commands"));
-    return l_commands && l_commands->registerCommand(f_spec, std::move(f_handler), m_info.id);
+    if (!l_commands || !l_commands->registerCommand(f_spec, std::move(f_handler), m_info.id)) {
+        return false;
+    }
+    groupCommands(*l_commands, m_info);
+    return true;
 }
 
 bool PluginContext::addCommand(const CommandSpec &f_spec)
@@ -179,7 +191,11 @@ bool PluginContext::addCommand(const CommandSpec &f_spec)
         return false;
     }
     const auto l_commands = m_services->resolve<CommandRegistry>(QStringLiteral("akashi.commands"));
-    return l_commands && l_commands->registerCommand(f_spec, m_info.id);
+    if (!l_commands || !l_commands->registerCommand(f_spec, m_info.id)) {
+        return false;
+    }
+    groupCommands(*l_commands, m_info);
+    return true;
 }
 
 bool PluginContext::addCommandVariant(const QString &f_command, const CommandVariant &f_variant)

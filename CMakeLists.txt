@@ -117,14 +117,20 @@ set(AKASHI_SOURCES
   src/core/player_list.h
   src/core/server_publisher.cpp
   src/core/server_publisher.h
-  src/core/rule_actions.cpp
-  src/core/rule_actions.h
-  src/core/area_rules.cpp
-  src/core/include/core/area_rules.h
+  src/core/core_rules.cpp
+  src/core/core_rules.h
+  src/core/area_overview.cpp
+  src/core/area_overview.h
+  src/core/events.cpp
+  src/core/plugin_call.cpp
+  src/core/plugin_call.h
+  src/core/include/core/events.h
   src/core/arup_broadcaster.cpp
   src/core/arup_broadcaster.h
-  src/core/command_list_sender.cpp
-  src/core/command_list_sender.h
+  src/core/list_sender.cpp
+  src/core/list_sender.h
+  src/core/setting_pages.cpp
+  src/core/setting_pages.h
   src/core/database_service.cpp
   src/core/exit_code.h
   src/core/network_service.cpp
@@ -205,6 +211,8 @@ set(AKASHI_SOURCES
   src/server_commands/chat_commands.h
   src/server_commands/command_helpers.cpp
   src/server_commands/command_helpers.h
+  src/server_commands/config_commands.cpp
+  src/server_commands/config_commands.h
   src/server_commands/help_commands.cpp
   src/server_commands/help_commands.h
   src/server_commands/music_commands.cpp
@@ -223,6 +231,8 @@ set(AKASHI_SOURCES
   src/server_commands/server_commands.h
   src/server_commands/world_commands.cpp
   src/server_commands/world_commands.h
+  src/server_commands/argument_lists.cpp
+  src/server_commands/argument_lists.h
   src/server_commands/argument_types.cpp
   src/server_commands/argument_types.h
   src/server_packets/casing_packets.cpp

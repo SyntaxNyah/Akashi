@@ -10,7 +10,7 @@
 
 namespace akashi {
 
-static const ActionKind CHANGE_TIMER{.name = QStringLiteral("change_timer")};
+static const QString CHANGE_TIMER = QStringLiteral("change_timer");
 
 TimerActions::TimerActions(Actions &f_actions, World &f_world) :
     m_actions(f_actions),

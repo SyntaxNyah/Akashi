@@ -8,7 +8,7 @@
   Anna: ID#0#akashi#kumquat (2.0)#%
 > Anna ID#AO2#2.10.0#%
   Anna: PN#0#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Anna: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Anna: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Anna: ASS#http://attorneyoffline.de/base/#%
 > Anna askchaa#%
   Anna: SI#3#0#5#%
@@ -50,7 +50,7 @@
   Ben: ID#1#akashi#kumquat (2.0)#%
 > Ben ID#AO2#2.10.0#%
   Ben: PN#1#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Ben: ASS#http://attorneyoffline.de/base/#%
 > Ben askchaa#%
   Ben: SI#3#0#5#%
@@ -97,7 +97,7 @@
   Cara: ID#2#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1150,7 +1150,6 @@
   Anna: ARUP#0#3#0#%
   Ben: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
   Ben: LE#%
-  Ben: LE#%
   Ben: HP#1#10#%
   Ben: HP#2#10#%
   Ben: BN#birthday##%
@@ -1171,8 +1170,6 @@
   Ben: CT#An Unnamed Server#The floors and areas were reloaded from areas.json.#1#%
   Ben: ARUP#0#3#0#%
   Cara: FM#Trial#[AA] Trial.opus#[AJ] Trial.opus#%
-  Cara: LE#%
-  Cara: LE#%
   Cara: LE#%
   Cara: HP#1#10#%
   Cara: HP#2#10#%
@@ -1197,14 +1194,14 @@
 
 # Rules.
 > Anna CT#Anna#/rules#%
-  Anna: CT#An Unnamed Server#=== Rules in Basement ===\nic_message_sent [before] check_blankposting (floor, core)\nic_message_sent [before] check_iniswap (floor, core)\nic_message_sent [before] check_showname (floor, core)\nmusic_changed [before] check_setting (floor, core)\nmusic_changed [before] check_free_play (floor, core)\nambience_changed [before] check_free_play (floor, core)\nevidence_added [before] check_evidence_access (floor, core)\nevidence_removed [before] check_evidence_access (floor, core)\nevidence_edited [before] check_evidence_access (floor, core)\nbackground_changed [before] check_background (floor, core)\ncharacter_changed [before] check_character (floor, core)\nwtce_used [before] check_wtce (floor, core)\nplayer_joined [after] send_evidence_list (floor, core)\nplayer_joined [after] send_penalties (floor, core)\nplayer_joined [after] send_background (floor, core)\nplayer_joined [after] send_timers (floor, core)\nplayer_joined [after] send_song (floor, core)\nplayer_joined [after] send_floor_areas (floor, core)\nplayer_joined [after] send_area_description (floor, core)\nplayer_joined [after] send_lock_notice (floor, core)\nserver_joined [after] send_message (floor, config)\nic_message_sent [transform] strip_shouts (floor, core)\nic_message_sent [transform] apply_medieval (floor, core)#1#%
-> Anna CT#Anna#/addrule ic_message_sent block message="Quiet now"#%
-  Anna: CT#An Unnamed Server#Added block to ic_message_sent in this area.#1#%
+  Anna: CT#An Unnamed Server#=== Rules in Basement ===\nsay_ic [check] check_blankposting (floor, core)\nsay_ic [check] check_iniswap (floor, core)\nsay_ic [check] check_showname (floor, core)\nsay_ic [change] strip_shouts (floor, core)\nsay_ic [change] apply_medieval (floor, core)\nplay_music [check] check_setting (floor, core)\nrequest_song [check] check_setting (floor, core)\nplay_music [check] check_free_play (floor, core)\nrequest_song [check] check_free_play (floor, core)\nplay_ambience [check] check_free_play (floor, core)\nadd_evidence [check] check_evidence_access (floor, core)\nedit_evidence [check] check_evidence_access (floor, core)\nremove_evidence [check] check_evidence_access (floor, core)\nswap_evidence [check] check_evidence_access (floor, core)\nchange_evidence_access [check] check_evidence_access (floor, core)\nchange_background [check] check_background (floor, core)\nchange_background_side [check] check_background (floor, core)\nchange_character [check] check_character (floor, core)\nshow_splash [check] check_setting (floor, core)\njoin_server [done] send_message (floor, config)#1#%
+> Anna CT#Anna#/addrule say_ic block message="Quiet now"#%
+  Anna: CT#An Unnamed Server#Added block to say_ic in this area.#1#%
 > Anna CT#Anna#/rules#%
-  Anna: CT#An Unnamed Server#=== Rules in Basement ===\nic_message_sent [before] block (area, command)\nic_message_sent [before] check_blankposting (floor, core)\nic_message_sent [before] check_iniswap (floor, core)\nic_message_sent [before] check_showname (floor, core)\nmusic_changed [before] check_setting (floor, core)\nmusic_changed [before] check_free_play (floor, core)\nambience_changed [before] check_free_play (floor, core)\nevidence_added [before] check_evidence_access (floor, core)\nevidence_removed [before] check_evidence_access (floor, core)\nevidence_edited [before] check_evidence_access (floor, core)\nbackground_changed [before] check_background (floor, core)\ncharacter_changed [before] check_character (floor, core)\nwtce_used [before] check_wtce (floor, core)\nplayer_joined [after] send_evidence_list (floor, core)\nplayer_joined [after] send_penalties (floor, core)\nplayer_joined [after] send_background (floor, core)\nplayer_joined [after] send_timers (floor, core)\nplayer_joined [after] send_song (floor, core)\nplayer_joined [after] send_floor_areas (floor, core)\nplayer_joined [after] send_area_description (floor, core)\nplayer_joined [after] send_lock_notice (floor, core)\nserver_joined [after] send_message (floor, config)\nic_message_sent [transform] strip_shouts (floor, core)\nic_message_sent [transform] apply_medieval (floor, core)#1#%
+  Anna: CT#An Unnamed Server#=== Rules in Basement ===\nsay_ic [check] block (area, command)\nsay_ic [check] check_blankposting (floor, core)\nsay_ic [check] check_iniswap (floor, core)\nsay_ic [check] check_showname (floor, core)\nsay_ic [change] strip_shouts (floor, core)\nsay_ic [change] apply_medieval (floor, core)\nplay_music [check] check_setting (floor, core)\nrequest_song [check] check_setting (floor, core)\nplay_music [check] check_free_play (floor, core)\nrequest_song [check] check_free_play (floor, core)\nplay_ambience [check] check_free_play (floor, core)\nadd_evidence [check] check_evidence_access (floor, core)\nedit_evidence [check] check_evidence_access (floor, core)\nremove_evidence [check] check_evidence_access (floor, core)\nswap_evidence [check] check_evidence_access (floor, core)\nchange_evidence_access [check] check_evidence_access (floor, core)\nchange_background [check] check_background (floor, core)\nchange_background_side [check] check_background (floor, core)\nchange_character [check] check_character (floor, core)\nshow_splash [check] check_setting (floor, core)\njoin_server [done] send_message (floor, config)#1#%
 > Ben MS#chat#-#Edgeworth#normal#May I?#pro#1#0#2#0#0#0#0#0#0##-1#0#0#%
   Ben: CT#An Unnamed Server#"Quiet now"#1#%
-> Anna CT#Anna#/removerule ic_message_sent block#%
+> Anna CT#Anna#/removerule say_ic block#%
   Anna: CT#An Unnamed Server#Removed 1 rule(s) from this area.#1#%
 > Anna CT#Anna#/reloadrules#%
   Anna: CT#An Unnamed Server#Reapplied the rule and grant declarations from areas.json.#1#%
@@ -1365,7 +1362,7 @@
   Cara: ID#4#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1440,7 +1437,7 @@
   Cara: ID#5#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1510,7 +1507,7 @@
   Cara: ID#6#akashi#kumquat (2.0)#%
 > Cara ID#AO2#2.10.0#%
   Cara: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Cara: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Cara: ASS#http://attorneyoffline.de/base/#%
 > Cara askchaa#%
   Cara: SI#3#0#5#%
@@ -1589,7 +1586,7 @@
   Ben: ID#7#akashi#kumquat (2.0)#%
 > Ben ID#AO2#2.10.0#%
   Ben: PN#2#100#This is a placeholder server description. Tell the world of AO who you are here!#%
-  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#auth_password#%
+  Ben: FL#noencryption#yellowtext#prezoom#flipping#customobjections#fastloading#deskmod#evidence#cccc_ic_support#arup#casing_alerts#modcall_reason#looping_sfx#additive#effects#y_offset#expanded_desk_mods#auth_packet#custom_blips#command_packets#several_players#settings_list#auth_password#%
   Ben: ASS#http://attorneyoffline.de/base/#%
 > Ben askchaa#%
   Ben: SI#3#0#5#%

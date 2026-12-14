@@ -49,6 +49,7 @@ class tst_CommandRegistry : public QObject
     void canUseChecksEveryVariantForm();
     void describesCommandsForClients();
 
+    void describesTheValuesOfLists();
     void variantMatchPicksByArgCount();
     void registerCommandValidatesVariants();
     void registerVariantAppendsRestrictedForm();
@@ -56,6 +57,7 @@ class tst_CommandRegistry : public QObject
     void registerVariantRejectsMalformedForms();
     void unregisterAllSweepsAddedVariants();
     void applyExtensionsOverridesVariantPermissions();
+    void commandsHaveGroups();
 };
 
 // A two-form command like /listperms: a free self form and a restricted
@@ -526,6 +528,36 @@ void tst_CommandRegistry::describesCommandsForClients()
     QVERIFY(l_registry.describe("nosuch", l_nobody).isEmpty());
 }
 
+void tst_CommandRegistry::describesTheValuesOfLists()
+{
+    akashi::CommandService l_registry;
+    QList<akashi::ArgumentValue> l_areas{{"0", "Lobby"}};
+    QVERIFY(l_registry.addArgumentList("area", [&l_areas] { return l_areas; }, "plugin"));
+    QVERIFY(!l_registry.addArgumentList("area", [] { return QList<akashi::ArgumentValue>(); }, "plugin"));
+    const akashi::CommandSpec l_kick{
+        .name = "area_kick",
+        .arguments = {akashi::Argument::text("who").from("person").suggesting({"all"}), akashi::Argument::number("area").from("area")}};
+    QVERIFY(l_registry.registerCommand(l_kick, [](akashi::CommandContext &) {}));
+
+    const auto l_argument = [&l_registry](int f_index) {
+        return l_registry.describe("area_kick", [](const QString &) { return false; }).value("forms")[0]["arguments"][f_index].toObject();
+    };
+    const auto l_strings = [](const QJsonValue &f_value) { return f_value.toVariant().toStringList(); };
+    // Nobody added this one, so clients have to know it.
+    QCOMPARE(l_argument(0)["list"].toString(), QString("person"));
+    QCOMPARE(l_strings(l_argument(0)["choices"]), QStringList("all"));
+    QVERIFY(!l_argument(0).contains("meanings"));
+    QCOMPARE(l_argument(1)["type"].toString(), QString("number"));
+
+    // Asked each time.
+    l_areas.append(akashi::ArgumentValue{"1", "Courtroom"});
+    QCOMPARE(l_strings(l_argument(1)["choices"]), QStringList({"0", "1"}));
+    QCOMPARE(l_strings(l_argument(1)["meanings"]), QStringList({"Lobby", "Courtroom"}));
+
+    l_registry.unregisterAll("plugin");
+    QVERIFY(!l_argument(1).contains("choices"));
+}
+
 void tst_CommandRegistry::variantMatchPicksByArgCount()
 {
     const akashi::CommandSpec l_spec = makeVariantSpec(QStringLiteral("listperms"));
@@ -652,6 +684,26 @@ void tst_CommandRegistry::unregisterAllSweepsAddedVariants()
     QVERIFY(l_stored.has_value());
     QCOMPARE(l_stored->variants.size(), 1);
     QCOMPARE(l_stored->variants.first().id, QStringLiteral("own"));
+}
+
+void tst_CommandRegistry::commandsHaveGroups()
+{
+    akashi::CommandRegistry l_registry;
+    const auto l_nothing = [](akashi::CommandCall &) {};
+    QVERIFY(l_registry.registerCommand({.name = "roll"}, l_nothing));
+    QVERIFY(l_registry.registerCommand({.name = "coin"}, l_nothing));
+    l_registry.groupNewCommands({.title = "Dice", .icon = "dice", .section = "Courtroom"});
+    QVERIFY(l_registry.registerCommand({.name = "ban"}, l_nothing));
+    l_registry.groupNewCommands({.title = "Bans"});
+    QVERIFY(l_registry.registerCommand({.name = "add"}, l_nothing));
+    QCOMPARE(l_registry.namesByGroup(), QStringList({"coin", "roll", "ban", "add"}));
+
+    const auto l_nobody = [](const QString &) { return false; };
+    const QJsonObject l_roll = l_registry.describe("roll", l_nobody);
+    QCOMPARE(l_roll.value("group").toString(), QString("Dice"));
+    QCOMPARE(l_roll.value("icon").toString(), QString("dice"));
+    QCOMPARE(l_roll.value("section").toString(), QString("Courtroom"));
+    QVERIFY(!l_registry.describe("add", l_nobody).contains("group"));
 }
 
 void tst_CommandRegistry::applyExtensionsOverridesVariantPermissions()

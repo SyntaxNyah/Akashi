@@ -272,7 +272,7 @@ void BanCommands::cmdKickOther(CommandContext &f_context)
 void BanCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("ban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Bans a person with all of their clients, also when they have left."), .arguments = {Argument::of("person", "person"), Argument::text("duration").meaning("a time span like 1d12h, or perma"), Argument::rest("reason")}},
+        {.name = QStringLiteral("ban"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Bans a person with all of their clients, also when they have left."), .arguments = {Argument::of("person", "person"), Argument::text("duration").suggesting({"1h", "1d", "7d", "30d", "perma"}).meaning("a time span like 1d12h, or perma"), Argument::rest("reason")}},
         std::bind_front(&BanCommands::cmdBan, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -292,7 +292,7 @@ void BanCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&BanCommands::cmdBans, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("baninfo"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Looks up a ban by its number, or the bans of a person."), .arguments = {Argument::text("id"), Argument::choice("type", {"auto", "banid", "player", "ipid", "hdid"}).defaultsTo("auto")}},
+        {.name = QStringLiteral("baninfo"), .permissions = {akashi::permission::ban}, .description = QStringLiteral("Looks up a ban by its number, or the bans of a person."), .arguments = {Argument::text("id").from("person").meaning("the number of a ban, or a person"), Argument::choice("type", {"auto", "banid", "player", "ipid", "hdid"}).defaultsTo("auto")}},
         std::bind_front(&BanCommands::cmdBanInfo, this), QStringLiteral("core"));
 
     f_registry.registerCommand(

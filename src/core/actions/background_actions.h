@@ -1,5 +1,6 @@
 #pragma once
 
+#include "akashi_core_export.h"
 #include "core/actions.h"
 
 #include <QObject>
@@ -31,13 +32,14 @@ struct BackgroundSide
 };
 
 // Changes what an area looks like.
-class BackgroundActions
+class AKASHI_CORE_EXPORT BackgroundActions
 {
   public:
     BackgroundActions(Actions &f_actions, MusicActions &f_music, ConfigStore &f_config, const ServerSettings &f_settings);
 
     // The backgrounds an area can have, unless it ignores the list.
     void setNames(const QStringList &f_names) { m_names = f_names; }
+    const QStringList &names() const { return m_names; }
 
     Outcome change(const Actor &f_actor, int f_area_id, Background f_new);
     Outcome changeSide(const Actor &f_actor, int f_area_id, BackgroundSide f_new);

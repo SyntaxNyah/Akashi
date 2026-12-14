@@ -2,14 +2,12 @@
     "floors": {
         "Default": {
             "rules": {
-                "server_joined": {
-                    "after": [
-                        {
-                            "action": "send_message",
-                            "message": "Welcome to the test server."
-                        }
-                    ]
-                }
+                "join_server": [
+                    {
+                        "rule": "send_message",
+                        "message": "Welcome to the test server."
+                    }
+                ]
             }
         }
     },
@@ -34,14 +32,12 @@
             "area.cm": "everyone"
         },
         "rules": {
-            "ic_message_sent": {
-                "before": [
-                    {
-                        "action": "block",
-                        "message": "The gallery is silent."
-                    }
-                ]
-            }
+            "say_ic": [
+                {
+                    "rule": "block",
+                    "message": "The gallery is silent."
+                }
+            ]
         }
     }
 }

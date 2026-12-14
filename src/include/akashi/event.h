@@ -3,133 +3,59 @@
 #include "akashi_core_export.h"
 
 #include <QMetaProperty>
-#include <QMetaType>
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
 
 namespace akashi {
 
-// Events are plain value types. Each struct is a Q_GADGET so the same
-// definition serves typed C++ access and, via eventToMap, the key/value
-// payload rules and scripts see. The id names the event; where the
-// concept maps to a rule catalog event the strings match. Gating lives
-// in the rule system's before phase; an event struct is a committed fact.
+// An event is something that has happened and that nobody could refuse. What
+// can be refused is an action, see action.h. Area rules and plugins hear of an
+// event by its id. They get the values below by their names, and who did it
+// and where like with an action.
 struct Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
 };
 
-// Placed events dispatch as QVariantMap payloads through the rule-phase
-// wrappers, never as typed structs; the markers below survive as the id
-// constants, with each event's real observer payload documented. Every
-// player-driven placed payload additionally carries the stamped actor
-// keys - client_session_id (the session), client_identity_id (which of
-// their characters), char_name (the character folder), ooc_name - unless the
-// firing site provided the key itself. Events fired before a character
-// exists (like server_joined) stamp empty names.
-
-// Observer payload: from_area, from_floor, character_taken + actor keys.
-// The before phase instead carries lock_status, is_invited, bypass_locks,
-// area_name, character_id + actor keys.
-struct PlayerJoinedAreaEvent
-{
-    static inline const QString id = QStringLiteral("player_joined");
-};
-
-// Observer payload: the actor keys only.
-struct PlayerLeftAreaEvent
-{
-    static inline const QString id = QStringLiteral("player_left");
-};
-
-// Reserved id: nothing fires this event today.
-struct AreaChangedEvent
-{
-    static inline const QString id = QStringLiteral("area_changed");
-};
-
-// Observer payload: the values of the action say_ic + actor keys. While the
-// rules are asked, and can change it, char_name is the character that the
-// message names. Afterwards it is the one that the player has.
-struct IcMessageEvent
-{
-    static inline const QString id = QStringLiteral("ic_message_sent");
-};
-
-// Observer payload: message + actor keys.
-struct OocMessageEvent
-{
-    static inline const QString id = QStringLiteral("ooc_message_sent");
-};
-
-// Observer payload: song, source + actor keys. The jukebox fires it with
-// no actor keys and both context ids -1.
-struct MusicChangedEvent
-{
-    static inline const QString id = QStringLiteral("music_changed");
-};
-
-// Observer payload: index + actor keys.
-struct EvidencePresentedEvent
-{
-    static inline const QString id = QStringLiteral("evidence_presented");
-};
-
-// A chat message that leaves the sender's area without passing through the
-// placed ic/ooc events: global chat (/g), adverts (/need), private messages
-// (/pm) and the CM area-broadcasts (/a, /s). Observe-only and placeless, so
-// the automated moderator can count these toward the same per-actor flood
-// and repeat windows as ordinary area chat. Observer payload: channel,
-// message, ipid + actor keys.
-struct GlobalMessageEvent : Event
+// Somebody is in an area now: they joined, came from another area, or their
+// area was loaded again.
+struct EnteredAreaEvent : Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
-    Q_PROPERTY(int client_session_id MEMBER client_session_id)
-    Q_PROPERTY(int client_identity_id MEMBER client_identity_id)
-    Q_PROPERTY(QString ipid MEMBER ipid)
-    Q_PROPERTY(QString char_name MEMBER char_name)
-    Q_PROPERTY(QString ooc_name MEMBER ooc_name)
-    Q_PROPERTY(QString channel MEMBER channel)
-    Q_PROPERTY(QString message MEMBER message)
+    Q_PROPERTY(int from_area MEMBER from_area)
 
   public:
-    static inline const QString id = QStringLiteral("global_message_sent");
+    static inline const QString id = QStringLiteral("entered_area");
 
-    int client_session_id = -1;
-    // Which of their characters spoke, or -1.
-    int client_identity_id = -1;
-    QString ipid;
-    QString char_name;
-    QString ooc_name;
-    // Which command channel carried it: global, advert, pm, cm or ownedAreas.
-    QString channel;
-    QString message;
+    // -1 when they were in none.
+    int from_area = -1;
+};
+
+// Somebody is not in an area anymore. When the area itself is gone, the event
+// has no area.
+struct LeftAreaEvent : Event
+{
+    Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
+    Q_PROPERTY(int to_area MEMBER to_area)
+
+  public:
+    static inline const QString id = QStringLiteral("left_area");
+
+    // -1 when they left the server.
+    int to_area = -1;
 };
 
 struct ModcallEvent : Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
-    Q_PROPERTY(int client_session_id MEMBER client_session_id)
-    Q_PROPERTY(int client_identity_id MEMBER client_identity_id)
-    Q_PROPERTY(int area_id MEMBER area_id)
     Q_PROPERTY(QString area_name MEMBER area_name)
-    Q_PROPERTY(QString char_name MEMBER char_name)
-    Q_PROPERTY(QString ooc_name MEMBER ooc_name)
-    Q_PROPERTY(QString ipid MEMBER ipid)
     Q_PROPERTY(QString reason MEMBER reason)
 
   public:
     static inline const QString id = QStringLiteral("modcall");
 
-    int client_session_id = -1;
-    // Which of their characters called.
-    int client_identity_id = -1;
-    int area_id = -1;
     QString area_name;
-    QString char_name;
-    QString ooc_name;
-    QString ipid;
     QString reason;
 };
 
@@ -167,30 +93,19 @@ struct KickIssuedEvent : Event
     QString reason;
 };
 
-// Fires when a client is finally removed - after any reconnect grace, so
-// plugins can safely clean up whatever they keyed on the player.
+// Somebody is gone for good, after the time they had to reconnect. Whatever
+// was kept for them can be thrown away now. The actor is their first character.
 struct PlayerDisconnectedEvent : Event
 {
     Q_GADGET_EXPORT(AKASHI_CORE_EXPORT)
-    Q_PROPERTY(int client_session_id MEMBER client_session_id)
-    Q_PROPERTY(int client_identity_id MEMBER client_identity_id)
     Q_PROPERTY(bool was_joined MEMBER was_joined)
-    Q_PROPERTY(QString ipid MEMBER ipid)
     Q_PROPERTY(QString hwid MEMBER hwid)
-    Q_PROPERTY(QString char_name MEMBER char_name)
-    Q_PROPERTY(QString ooc_name MEMBER ooc_name)
 
   public:
     static inline const QString id = QStringLiteral("player_disconnected");
 
-    int client_session_id = -1;
-    // Their first character.
-    int client_identity_id = -1;
     bool was_joined = false;
-    QString ipid;
     QString hwid;
-    QString char_name;
-    QString ooc_name;
 };
 
 struct ConfigReloadedEvent : Event
@@ -201,8 +116,7 @@ struct ConfigReloadedEvent : Event
     static inline const QString id = QStringLiteral("config_reloaded");
 };
 
-// The bridge between typed events and the rules' map world: every
-// declared property lands in the map under its own name.
+// The values of an event by their names.
 template <typename T>
 QVariantMap eventToMap(const T &f_event)
 {
@@ -216,9 +130,3 @@ QVariantMap eventToMap(const T &f_event)
 }
 
 } // namespace akashi
-
-Q_DECLARE_METATYPE(akashi::GlobalMessageEvent)
-Q_DECLARE_METATYPE(akashi::ModcallEvent)
-Q_DECLARE_METATYPE(akashi::BanIssuedEvent)
-Q_DECLARE_METATYPE(akashi::KickIssuedEvent)
-Q_DECLARE_METATYPE(akashi::ConfigReloadedEvent)

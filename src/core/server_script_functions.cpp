@@ -13,6 +13,8 @@
 
 #include <QHash>
 
+#include <functional>
+#include <optional>
 #include <utility>
 
 // The C functions of server_script_functions.h. Each one only translates between C
@@ -23,9 +25,10 @@ struct AkashiFilterResult
     std::optional<QString> text;
 };
 
-struct AkashiRuleResult
+struct AkashiActionResult
 {
     std::optional<QString> reason;
+    QVariantMap values;
 };
 
 struct AkashiPacketResult
@@ -59,6 +62,15 @@ static QStringList valuesAsText(const QVariantMap &f_map)
     return l_values;
 }
 
+static QVariantMap toMap(int f_count, const char *const *f_keys, const char *const *f_values)
+{
+    QVariantMap l_map;
+    for (int i = 0; i < f_count; i++) {
+        l_map.insert(QString::fromUtf8(f_keys[i]), QString::fromUtf8(f_values[i]));
+    }
+    return l_map;
+}
+
 void akashi_filter_set_text(AkashiFilterResult *f_result, const char *f_text, size_t f_text_length)
 {
     if (f_result) {
@@ -66,10 +78,17 @@ void akashi_filter_set_text(AkashiFilterResult *f_result, const char *f_text, si
     }
 }
 
-void akashi_rule_refuse(AkashiRuleResult *f_result, const char *f_reason, size_t f_reason_length)
+void akashi_action_refuse(AkashiActionResult *f_result, const char *f_reason, size_t f_reason_length)
 {
     if (f_result) {
         f_result->reason = toString(f_reason, f_reason_length);
+    }
+}
+
+void akashi_action_set_values(AkashiActionResult *f_result, int f_count, const char *const *f_keys, const char *const *f_values)
+{
+    if (f_result) {
+        f_result->values = toMap(f_count, f_keys, f_values);
     }
 }
 
@@ -105,47 +124,84 @@ int akashi_register_text_filter(AkashiPlugin *f_plugin, const char *f_id, size_t
     return pluginOf(f_plugin)->addTextFilter(toString(f_id, f_id_length), f_order, akashi::TextFilterFn(l_filter), f_always_active != 0);
 }
 
-static void runRule(AkashiRuleHandler f_handler, void *f_data, const akashi::RuleContext &f_context,
-                    const QVariantMap &f_arguments, AkashiRuleResult *f_result)
+// One map of who does it, where, and the values. A value wins over what the
+// player has under the same name.
+static QVariantMap valuesOf(const akashi::ActionInfo &f_info)
 {
-    const CTexts l_value_keys(f_context.payload.keys());
-    const CTexts l_values(valuesAsText(f_context.payload));
-    const CTexts l_argument_keys(f_arguments.keys());
-    const CTexts l_arguments(valuesAsText(f_arguments));
-    f_handler(f_data, f_context.client_identity_id, f_context.area_id, f_context.floor_id,
-              l_values.count(), l_value_keys.texts(), l_values.texts(),
-              l_arguments.count(), l_argument_keys.texts(), l_arguments.texts(), f_result);
+    const akashi::Actor &l_actor = f_info.actor;
+    QVariantMap l_values{
+        {QStringLiteral("area_id"), f_info.area_id},
+        {QStringLiteral("client_identity_id"), l_actor.client_identity_id},
+        {QStringLiteral("client_session_id"), l_actor.client_session_id},
+        {QStringLiteral("character_id"), l_actor.character_id},
+        {QStringLiteral("char_name"), l_actor.character},
+        {QStringLiteral("showname"), l_actor.showname},
+        {QStringLiteral("ooc_name"), l_actor.ooc_name},
+        {QStringLiteral("ipid"), l_actor.ipid},
+    };
+    l_values.insert(f_info.values);
+    return l_values;
 }
 
-int akashi_register_rule_action(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length,
-                                const char *f_phase, size_t f_phase_length,
-                                AkashiRuleHandler f_handler, void *f_handler_data)
+// The function of a script for one step of an action.
+struct ScriptStep
+{
+    AkashiActionHandler handler;
+    void *data;
+    // Only an area rule has them.
+    std::optional<QVariantMap> settings;
+
+    void call(const akashi::ActionInfo &f_info, AkashiActionResult *f_result) const
+    {
+        const QVariantMap l_values = valuesOf(f_info);
+        const QVariantMap l_settings = settings.value_or(QVariantMap());
+        const CTexts l_value_keys(l_values.keys());
+        const CTexts l_value_texts(valuesAsText(l_values));
+        const CTexts l_settings_keys(l_settings.keys());
+        const CTexts l_settings_texts(valuesAsText(l_settings));
+        // An empty list has no address, but a rule without settings is one too.
+        static const char *const s_none[] = {nullptr};
+        const char *const *l_keys = l_settings.isEmpty() ? s_none : l_settings_keys.texts();
+        handler(data, l_value_keys.count(), l_value_keys.texts(), l_value_texts.texts(),
+                l_settings_keys.count(), settings ? l_keys : nullptr, l_settings_texts.texts(), f_result);
+    }
+
+    void change(const akashi::ActionInfo &f_info, QVariantMap &f_values) const
+    {
+        AkashiActionResult l_result;
+        call(f_info, &l_result);
+        f_values.insert(l_result.values);
+    }
+    akashi::Refusal check(const akashi::ActionInfo &f_info) const
+    {
+        AkashiActionResult l_result;
+        call(f_info, &l_result);
+        return l_result.reason && l_result.reason->isEmpty() ? QStringLiteral("This is not allowed here.") : l_result.reason;
+    }
+    void done(const akashi::ActionInfo &f_info) const { call(f_info, nullptr); }
+};
+
+int akashi_register_rule(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length,
+                         const char *f_step, size_t f_step_length,
+                         AkashiActionHandler f_handler, void *f_handler_data)
 {
     const QString l_name = toString(f_name, f_name_length);
-    const QString l_phase = toString(f_phase, f_phase_length);
+    const QString l_step = toString(f_step, f_step_length);
+    akashi::ServerPluginContext *l_plugin = pluginOf(f_plugin);
+    const auto l_with = [f_handler, f_handler_data](const QVariantMap &f_settings) { return ScriptStep{f_handler, f_handler_data, f_settings}; };
     if (!f_handler) {
         return 0;
     }
-    if (l_phase == QStringLiteral("after")) {
-        return pluginOf(f_plugin)->addAfterAction(l_name, [f_handler, f_handler_data](akashi::ServiceRegistry &, const QVariantMap &f_arguments) -> akashi::AfterRuleFunction {
-            return [f_handler, f_handler_data, f_arguments](const akashi::RuleContext &f_context) {
-                runRule(f_handler, f_handler_data, f_context, f_arguments, nullptr);
-            };
-        });
+    if (l_step == QStringLiteral("change")) {
+        return l_plugin->addChangeRule(l_name, [l_with](const QVariantMap &f_settings) { return std::bind_front(&ScriptStep::change, l_with(f_settings)); });
     }
-    if (l_phase != QStringLiteral("before")) {
-        return 0;
+    if (l_step == QStringLiteral("check")) {
+        return l_plugin->addCheckRule(l_name, [l_with](const QVariantMap &f_settings) { return std::bind_front(&ScriptStep::check, l_with(f_settings)); });
     }
-    return pluginOf(f_plugin)->addBeforeAction(l_name, [f_handler, f_handler_data](akashi::ServiceRegistry &, const QVariantMap &f_arguments) -> akashi::BeforeRuleFunction {
-        return [f_handler, f_handler_data, f_arguments](const akashi::RuleContext &f_context) -> akashi::RuleVerdict {
-            AkashiRuleResult l_result;
-            runRule(f_handler, f_handler_data, f_context, f_arguments, &l_result);
-            if (!l_result.reason) {
-                return {true, {}};
-            }
-            return {false, l_result.reason->isEmpty() ? QStringLiteral("This is not allowed here.") : *l_result.reason};
-        };
-    });
+    if (l_step == QStringLiteral("done")) {
+        return l_plugin->addDoneRule(l_name, [l_with](const QVariantMap &f_settings) { return std::bind_front(&ScriptStep::done, l_with(f_settings)); });
+    }
+    return 0;
 }
 
 int akashi_register_console_action(AkashiPlugin *f_plugin, const char *f_title, size_t f_title_length,
@@ -189,6 +245,50 @@ int akashi_register_outbound_interceptor(AkashiPlugin *f_plugin, const char *f_h
     });
 }
 
+// --- Actions ---
+
+int akashi_register_action_hook(AkashiPlugin *f_plugin, const char *f_action, size_t f_action_length,
+                                const char *f_step, size_t f_step_length,
+                                AkashiActionHandler f_handler, void *f_handler_data, int f_order)
+{
+    const QString l_action = toString(f_action, f_action_length);
+    const QString l_step = toString(f_step, f_step_length);
+    akashi::ServerPluginContext *l_plugin = pluginOf(f_plugin);
+    const ScriptStep l_function{f_handler, f_handler_data, std::nullopt};
+    if (!f_handler) {
+        return 0;
+    }
+    if (l_step == QStringLiteral("change")) {
+        return l_plugin->addActionChange(l_action, f_order, std::bind_front(&ScriptStep::change, l_function));
+    }
+    if (l_step == QStringLiteral("check")) {
+        return l_plugin->addActionCheck(l_action, f_order, std::bind_front(&ScriptStep::check, l_function));
+    }
+    if (l_step == QStringLiteral("done")) {
+        return l_plugin->addActionDone(l_action, f_order, std::bind_front(&ScriptStep::done, l_function));
+    }
+    return 0;
+}
+
+// A refusal without words still has to look like one.
+static const char *reasonOf(const akashi::Refusal &f_refusal, size_t *f_length)
+{
+    const bool l_is_silent = f_refusal && f_refusal->isEmpty();
+    return giveText(l_is_silent ? QStringLiteral("This is not allowed here.") : f_refusal.value_or(QString()), f_length);
+}
+
+const char *akashi_perform_action(AkashiPlugin *f_plugin, const char *f_action, size_t f_action_length, int f_area_id,
+                                  int f_values_count, const char *const *f_values_keys, const char *const *f_values_values, size_t *f_length)
+{
+    return reasonOf(pluginOf(f_plugin)->perform(toString(f_action, f_action_length), f_area_id, toMap(f_values_count, f_values_keys, f_values_values)), f_length);
+}
+
+const char *akashi_perform_action_for(AkashiPlugin *f_plugin, int f_client_identity_id, const char *f_action, size_t f_action_length,
+                                      int f_values_count, const char *const *f_values_keys, const char *const *f_values_values, size_t *f_length)
+{
+    return reasonOf(pluginOf(f_plugin)->performFor(f_client_identity_id, toString(f_action, f_action_length), toMap(f_values_count, f_values_keys, f_values_values)), f_length);
+}
+
 // --- Events ---
 
 int akashi_subscribe_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length,
@@ -197,16 +297,8 @@ int akashi_subscribe_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_
     if (!f_handler) {
         return 0;
     }
-    return pluginOf(f_plugin)->addObserver(toString(f_name, f_name_length), 0, [f_handler, f_handler_data](const akashi::RuleContext &f_context) {
-        // One flat map: the event's values and where it happened. The
-        // event's own values win.
-        QVariantMap l_values{
-            {QStringLiteral("client_identity_id"), f_context.client_identity_id},
-            {QStringLiteral("client_session_id"), f_context.client_session_id},
-            {QStringLiteral("area_id"), f_context.area_id},
-            {QStringLiteral("floor_id"), f_context.floor_id},
-        };
-        l_values.insert(f_context.payload);
+    return pluginOf(f_plugin)->addObserver(toString(f_name, f_name_length), 0, [f_handler, f_handler_data](const akashi::ActionInfo &f_info) {
+        const QVariantMap l_values = valuesOf(f_info);
         const CTexts l_keys(l_values.keys());
         const CTexts l_texts(valuesAsText(l_values));
         f_handler(f_handler_data, l_keys.count(), l_keys.texts(), l_texts.texts());
@@ -214,13 +306,9 @@ int akashi_subscribe_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_
 }
 
 int akashi_publish_event(AkashiPlugin *f_plugin, const char *f_name, size_t f_name_length,
-                         int f_values_count, const char *const *f_values_keys, const char *const *f_values_values)
+                         int f_values_count, const char *const *f_values_keys, const char *const *f_values_values, int f_area_id)
 {
-    QVariantMap l_values;
-    for (int i = 0; i < f_values_count; i++) {
-        l_values.insert(QString::fromUtf8(f_values_keys[i]), QString::fromUtf8(f_values_values[i]));
-    }
-    return pluginOf(f_plugin)->publishEvent(toString(f_name, f_name_length), l_values);
+    return pluginOf(f_plugin)->publishEvent(toString(f_name, f_name_length), toMap(f_values_count, f_values_keys, f_values_values), f_area_id);
 }
 
 // --- Permissions ---

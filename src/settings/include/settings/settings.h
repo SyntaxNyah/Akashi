@@ -29,11 +29,11 @@ template <typename T>
 class Setting
 {
   public:
-    Setting(Settings *f_owner, const QString &f_key, const T &f_default, const QString &f_description, ConfigEntry::Check f_check = {}) :
+    Setting(Settings *f_owner, const QString &f_key, const T &f_default, const QString &f_description, const ConfigEntry::Check &f_check = {}, const SettingOptions &f_options = {}) :
         m_owner(f_owner),
         m_key(f_key)
     {
-        f_owner->registerEntry(ConfigEntry(f_key, QVariant::fromValue(f_default), f_description, f_check));
+        f_owner->registerEntry(ConfigEntry(f_key, QVariant::fromValue(f_default), f_description, f_check, f_options));
     }
 
     // The checked value from the config file.

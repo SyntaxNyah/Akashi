@@ -13,8 +13,8 @@ class DiscordPlugin : public QObject, public akashi::ServerPlugin
     bool start(akashi::ServerPluginContext &f_context) override;
 
   private:
-    void postModcall(const akashi::RuleContext &f_event);
-    void postBan(const akashi::RuleContext &f_event);
+    void postModcall(const akashi::ActionInfo &f_event);
+    void postBan(const akashi::ActionInfo &f_event);
 
     akashi::ServerPluginContext *m_context = nullptr;
 };

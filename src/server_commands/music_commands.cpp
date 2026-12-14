@@ -129,11 +129,11 @@ static void cmdJukeboxSkip(CommandContext &f_context)
 void MusicCommands::registerIn(CommandRegistry &f_registry)
 {
     f_registry.registerCommand(
-        {.name = QStringLiteral("play"), .permissions = {akashi::permission::music_play}, .description = QStringLiteral("Plays a song in the area."), .arguments = {Argument::rest("song")}},
+        {.name = QStringLiteral("play"), .permissions = {akashi::permission::music_play}, .description = QStringLiteral("Plays a song in the area."), .arguments = {Argument::rest("song").from("song")}},
         std::bind_front(&MusicCommands::cmdPlay, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("play_ambience"), .aliases = {QStringLiteral("playambience"), QStringLiteral("playa")}, .permissions = {akashi::permission::music_play_ambience}, .description = QStringLiteral("Plays ambient music in the area."), .arguments = {Argument::rest("song")}},
+        {.name = QStringLiteral("play_ambience"), .aliases = {QStringLiteral("playambience"), QStringLiteral("playa")}, .permissions = {akashi::permission::music_play_ambience}, .description = QStringLiteral("Plays ambient music in the area."), .arguments = {Argument::rest("song").from("song")}},
         std::bind_front(&MusicCommands::cmdPlayAmbience, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -141,11 +141,11 @@ void MusicCommands::registerIn(CommandRegistry &f_registry)
         cmdCurrentMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("togglemusic"), .permissions = {akashi::permission::cm_togglemusic}, .description = QStringLiteral("Toggles music playing in the area.")},
+        {.name = QStringLiteral("togglemusic"), .permissions = {akashi::permission::cm_togglemusic}, .description = QStringLiteral("Toggles music playing in the area."), .arguments = {onOrOff()}},
         std::bind_front(&MusicCommands::cmdToggleMusic, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("togglejukebox"), .permissions = {akashi::permission::music_jukebox}, .description = QStringLiteral("Toggles the jukebox in the area.")},
+        {.name = QStringLiteral("togglejukebox"), .permissions = {akashi::permission::music_jukebox}, .description = QStringLiteral("Toggles the jukebox in the area."), .arguments = {onOrOff()}},
         std::bind_front(&MusicCommands::cmdToggleJukebox, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -157,7 +157,7 @@ void MusicCommands::registerIn(CommandRegistry &f_registry)
         cmdAddMusicCategory, QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("removecustommusic"), .permissions = {akashi::permission::cm_removecustommusic}, .description = QStringLiteral("Removes a song or category from the custom list."), .arguments = {Argument::rest("name")}},
+        {.name = QStringLiteral("removecustommusic"), .permissions = {akashi::permission::cm_removecustommusic}, .description = QStringLiteral("Removes a song or category from the custom list."), .arguments = {Argument::rest("name").from("song")}},
         cmdRemoveCustomMusic, QStringLiteral("core"));
 
     f_registry.registerCommand(

@@ -160,11 +160,11 @@ void WorldCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&WorldCommands::cmdRenameFloor, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("removearea"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Removes an empty area; later area IDs shift down."), .arguments = {Argument::rest("area").meaning("the name or ID of an area")}},
+        {.name = QStringLiteral("removearea"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Removes an empty area; later area IDs shift down."), .arguments = {Argument::rest("area").from("area").meaning("the name or ID of an area")}},
         std::bind_front(&WorldCommands::cmdRemoveArea, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("removefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Removes a floor whose areas are all empty."), .arguments = {Argument::rest("floor").meaning("the name or ID of a floor")}},
+        {.name = QStringLiteral("removefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Removes a floor whose areas are all empty."), .arguments = {Argument::rest("floor").from("floor").meaning("the name or ID of a floor")}},
         std::bind_front(&WorldCommands::cmdRemoveFloor, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
@@ -176,11 +176,11 @@ void WorldCommands::registerIn(CommandRegistry &f_registry)
         std::bind_front(&WorldCommands::cmdLoadWorld, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("savefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Saves one floor to its own file under config/floors."), .arguments = {Argument::rest("floor").orNothing().meaning("the name or ID of a floor")}},
+        {.name = QStringLiteral("savefloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Saves one floor to its own file under config/floors."), .arguments = {Argument::rest("floor").from("floor").orNothing().meaning("the name or ID of a floor")}},
         std::bind_front(&WorldCommands::cmdSaveFloor, this), QStringLiteral("core"));
 
     f_registry.registerCommand(
-        {.name = QStringLiteral("loadfloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Loads a floor file, replacing a same-named floor or adding a new one."), .arguments = {Argument::rest("name")}},
+        {.name = QStringLiteral("loadfloor"), .permissions = {akashi::permission::modify_floors}, .description = QStringLiteral("Loads a floor file, replacing a same-named floor or adding a new one."), .arguments = {Argument::rest("name").from("floor_file")}},
         std::bind_front(&WorldCommands::cmdLoadFloor, this), QStringLiteral("core"));
 }
 

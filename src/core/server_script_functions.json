@@ -3,7 +3,7 @@
     "header": "../include/akashi/server_script_functions.h",
     "include": "akashi/server_script_types.h",
     "export": "AKASHI_CORE_EXPORT",
-    "handlers": {"filter_handler": ["AkashiFilterHandler", "handleFilter"], "rule_handler": ["AkashiRuleHandler", "handleRule"], "task_handler": ["AkashiTaskHandler", "handleTask"], "event_handler": ["AkashiEventHandler", "handleEvent"], "packet_handler": ["AkashiPacketHandler", "handlePacket"], "row_handler": ["AkashiRowHandler", "handleRow"], "migration_handler": ["AkashiMigrationHandler", "handleMigration"]},
+    "handlers": {"filter_handler": ["AkashiFilterHandler", "handleFilter"], "action_handler": ["AkashiActionHandler", "handleAction"], "task_handler": ["AkashiTaskHandler", "handleTask"], "event_handler": ["AkashiEventHandler", "handleEvent"], "packet_handler": ["AkashiPacketHandler", "handlePacket"], "row_handler": ["AkashiRowHandler", "handleRow"], "migration_handler": ["AkashiMigrationHandler", "handleMigration"]},
     "short_handlers": ["row_handler", "migration_handler"],
     "lua": "../../plugins/lua-host/lua_functions.inc",
     "python": "../../plugins/python-host/python_functions.inc",
@@ -24,13 +24,13 @@
                     ]
                 },
                 {
-                    "name": "register_rule_action", "uses": "rules", "returns": "bool",
-                    "fails": "the name is taken or invalid, or the phase is neither \"before\" nor \"after\"",
-                    "about": "Adds an action area rules can name. A \"before\" action can refuse what is about to happen by returning the reason, or false for a stock one.",
+                    "name": "register_rule", "uses": "rules", "returns": "bool",
+                    "fails": "the name is taken or invalid, or the step is none of \"change\", \"check\" and \"done\"",
+                    "about": "Adds a rule that owners can attach to areas and floors. It joins an action like register_action_hook, but only where it is attached; one for \"done\" also works for events. The handler gets the settings it was attached with as a second table.",
                     "params": [
                         {"name": "name", "type": "text"},
-                        {"name": "phase", "type": "text"},
-                        {"name": "handler", "type": "rule_handler"}
+                        {"name": "step", "type": "text"},
+                        {"name": "handler", "type": "action_handler"}
                     ]
                 },
                 {
@@ -62,22 +62,57 @@
             ]
         },
         {
+            "title": "Actions",
+            "functions": [
+                {
+                    "name": "register_action_hook", "uses": "actions", "returns": "bool",
+                    "fails": "there is no such action, or the step is none of \"change\", \"check\" and \"done\"",
+                    "about": "Joins a step of an action like \"play_music\", in every area; a lower order runs earlier. The handler gets a table of who does it and the values of the action. For \"change\" it returns a table of the values it wants to be different, for \"check\" the reason to refuse it, or false for a stock one. For \"done\" it has happened already.",
+                    "params": [
+                        {"name": "action", "type": "text"},
+                        {"name": "step", "type": "text"},
+                        {"name": "handler", "type": "action_handler"},
+                        {"name": "order", "type": "int", "default": 0}
+                    ]
+                },
+                {
+                    "name": "perform_action", "uses": "actions", "returns": "text",
+                    "about": "Does something in an area, under the name of the plugin. Values that are left out keep their defaults. Returns why it was refused; empty when it was done.",
+                    "params": [
+                        {"name": "action", "type": "text"},
+                        {"name": "area_id", "type": "int"},
+                        {"name": "values", "type": "fields"}
+                    ]
+                },
+                {
+                    "name": "perform_action_for", "uses": "actions", "returns": "text",
+                    "about": "Does something as a player, who needs the permission for it and has to keep to the area rules. Returns why it was refused; empty when it was done.",
+                    "params": [
+                        {"name": "client_identity_id", "type": "int"},
+                        {"name": "action", "type": "text"},
+                        {"name": "values", "type": "fields"}
+                    ]
+                }
+            ]
+        },
+        {
             "title": "Events",
             "functions": [
                 {
-                    "name": "subscribe_event", "uses": "rules", "returns": "bool",
-                    "about": "Calls the handler with the event's values whenever the event happens.",
+                    "name": "subscribe_event", "uses": "events", "returns": "bool",
+                    "about": "Calls the handler with who did it and the event's values whenever the event happens.",
                     "params": [
                         {"name": "name", "type": "text"},
                         {"name": "handler", "type": "event_handler"}
                     ]
                 },
                 {
-                    "name": "publish_event", "uses": "rules", "returns": "bool",
-                    "about": "Tells everyone who listens to this event that it happened. Values arrive as text.",
+                    "name": "publish_event", "uses": "events", "returns": "bool",
+                    "about": "Tells everyone who listens to this event that it happened; with an area its rules hear of it too. Values arrive as text.",
                     "params": [
                         {"name": "name", "type": "text"},
-                        {"name": "values", "type": "fields"}
+                        {"name": "values", "type": "fields"},
+                        {"name": "area_id", "type": "int", "default": -1}
                     ]
                 }
             ]

@@ -1,15 +1,12 @@
 // AI-generated: written by Claude.
-#include "akashi/area_rule.h"
 #include "akashi/log_event.h"
 #include "core/actions.h"
 #include "core/actions/music_actions.h"
-#include "core/area_rules.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/player_directory.h"
 #include "log/log.h"
-#include "plugins/service_registry.h"
 #include "testtools/fake_connection.h"
 #include "world/area.h"
 #include "world/rule_registry.h"
@@ -39,19 +36,17 @@ struct Write
     int times = 1;
 };
 
-static const akashi::ActionKind WRITE{.name = "write", .rule = "written"};
+static const QString WRITE = "write";
 
 struct Rig
 {
-    akashi::ServiceRegistry services;
     akashi::RuleRegistry rules;
     QSettings areas_ini{QStringLiteral("tst_actions_blank_areas.ini"), QSettings::IniFormat};
-    akashi::World world{&rules, &services, &areas_ini};
+    akashi::World world{&rules, &areas_ini};
     akashi::PlayerDirectory players;
     akashi::CharacterList characters;
     akashi::Log log;
-    akashi::AreaRules area_rules{world, rules, &services};
-    akashi::Actions actions{world, players, area_rules, log};
+    akashi::Actions actions{world, players, log};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
     Actor server = Actor::server("Server");
@@ -129,7 +124,7 @@ class tst_Actions : public QObject
     void pluginsChangeTheValues();
     void impossibleChangesAreRefused();
     void oneClientCanSeeSomethingElse();
-    void oldRulesAndObserversStillWork();
+    void areaRulesJoinWhatPlayersDo();
     void announcementsStayInOrder();
     void endlessChainsEnd();
     void actionsRunByName();
@@ -250,30 +245,35 @@ void tst_Actions::oneClientCanSeeSomethingElse()
     QCOMPARE(l_rig.document(), QString("again"));
 }
 
-void tst_Actions::oldRulesAndObserversStillWork()
+void tst_Actions::areaRulesJoinWhatPlayersDo()
 {
     Rig l_rig;
-    akashi::Floor *l_floor = l_rig.world.floorById(l_rig.world.areaById(0)->floorId());
-    l_floor->before_rules.append({"written", "test", [](const akashi::RuleContext &f_context) -> akashi::RuleVerdict {
-                                      return {f_context.payload.value("text") != "no" || f_context.client_session_id != 0, "The rule says no."};
-                                  },
-                                  "test",
-                                  {}});
-    QList<akashi::RuleContext> l_seen;
-    l_rig.rules.registerObserver("written", 0, [&](const akashi::RuleContext &f_context) { l_seen.append(f_context); });
+    QStringList l_seen;
+    const auto l_add = [](QVector<akashi::AreaRule> &f_rules, const QString &f_name, const akashi::RuleFunction &f_function, const QVariantMap &f_settings = {}) {
+        f_rules.append({.action = "write", .rule = f_name, .settings = f_settings, .owner_id = "test", .function = f_function});
+    };
+    QVector<akashi::AreaRule> &l_floor = l_rig.world.floorById(0)->rules;
+    QVector<akashi::AreaRule> &l_area = l_rig.world.areaById(0)->rules();
+    l_add(l_floor, "no", akashi::ActionCheck([](const ActionInfo &f_info) { return f_info.values["text"] == "no" ? Refusal("The floor says no.") : std::nullopt; }));
+    l_add(l_floor, "twice", akashi::ActionChange([](const ActionInfo &, QVariantMap &f_values) { f_values["times"] = 2; }), {{"when.text", "again"}});
+    l_add(l_floor, "seen", akashi::RuleFunction(std::in_place_type<akashi::ActionDone>, [&](const ActionInfo &f_info) { l_seen << f_info.actor.character + ":" + f_info.values["text"].toString(); }));
+    // One of a plugin that is not there.
+    l_add(l_floor, "missing", {});
 
-    const Actor l_player{.client_session_id = 0, .client_identity_id = 1, .character = "Phoenix"};
-    QCOMPARE(l_rig.write(l_player, 0, Write{"no"}), Refusal("The rule says no."));
+    const Actor l_player{.client_session_id = 0, .client_identity_id = 0, .character = "Phoenix"};
+    QCOMPARE(l_rig.write(l_player, 0, Write{"no"}), Refusal("The floor says no."));
     QVERIFY(l_seen.isEmpty());
     QCOMPARE(l_rig.write(l_player, 0, Write{"yes"}), Refusal());
-    QCOMPARE(l_seen.size(), 1);
-    QCOMPARE(l_seen[0].client_session_id, 0);
-    QCOMPARE(l_seen[0].client_identity_id, 1);
-    QCOMPARE(l_seen[0].payload.value("char_name").toString(), QString("Phoenix"));
-    // The rules are about players; the server only tells them.
+    QCOMPARE(l_rig.document(), QString("yes"));
+    // "when.text" picks what it is for.
+    QCOMPARE(l_rig.write(l_player, 0, Write{"again"}), Refusal());
+    QCOMPARE(l_rig.document(), QString("againagain"));
+    // The rules are about players. The server only tells them.
     QCOMPARE(l_rig.write(l_rig.server, 0, Write{"no"}), Refusal());
-    QCOMPARE(l_seen[1].client_session_id, -1);
-    QVERIFY(!l_seen[1].payload.contains("char_name"));
+    QCOMPARE(l_seen, QStringList({"Phoenix:yes", "Phoenix:again", ":no"}));
+    // The area has its own rule of that name.
+    l_add(l_area, "no", akashi::ActionCheck([](const ActionInfo &) { return Refusal(); }));
+    QCOMPARE(l_rig.write(l_player, 0, Write{"no"}), Refusal());
 }
 
 void tst_Actions::announcementsStayInOrder()

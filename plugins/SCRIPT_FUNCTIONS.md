@@ -43,17 +43,25 @@ Python from 0, and `fs_read` gives a string in Lua and `bytes` in Python.
 | Function | Returns | Needs | |
 | --- | --- | --- | --- |
 | `register_text_filter(id, order, always_active, handler)` | bool | text-filters | Adds a filter for IC messages; a lower order runs earlier. The handler returns the new text, false to drop the message, or nothing to keep it. A filter that is not always active runs only for players with the sanction of the same name. An error when the id is taken or invalid. |
-| `register_rule_action(name, phase, handler)` | bool | rules | Adds an action area rules can name. A "before" action can refuse what is about to happen by returning the reason, or false for a stock one. An error when the name is taken or invalid, or the phase is neither "before" nor "after". |
+| `register_rule(name, step, handler)` | bool | rules | Adds a rule that owners can attach to areas and floors. It joins an action like register_action_hook, but only where it is attached; one for "done" also works for events. The handler gets the settings it was attached with as a second table. An error when the name is taken or invalid, or the step is none of "change", "check" and "done". |
 | `register_console_action(title, handler)` | bool | console | Adds a task to the server's console menu. |
 | `register_permission(id, display_name, category)` | bool | permissions | Adds a permission the server owner can hand out. |
 | `register_outbound_interceptor(header, order, handler)` | bool | packets | Sees packets with this header on their way out, or every packet without one; a lower order runs earlier. The handler gets the header and the list of fields, and returns a new list, false to drop the packet, or nothing to keep it. |
+
+## Actions
+
+| Function | Returns | Needs | |
+| --- | --- | --- | --- |
+| `register_action_hook(action, step, handler, [order])` | bool | actions | Joins a step of an action like "play_music", in every area; a lower order runs earlier. The handler gets a table of who does it and the values of the action. For "change" it returns a table of the values it wants to be different, for "check" the reason to refuse it, or false for a stock one. For "done" it has happened already. An error when there is no such action, or the step is none of "change", "check" and "done". |
+| `perform_action(action, area_id, values)` | text | actions | Does something in an area, under the name of the plugin. Values that are left out keep their defaults. Returns why it was refused; empty when it was done. |
+| `perform_action_for(client_identity_id, action, values)` | text | actions | Does something as a player, who needs the permission for it and has to keep to the area rules. Returns why it was refused; empty when it was done. |
 
 ## Events
 
 | Function | Returns | Needs | |
 | --- | --- | --- | --- |
-| `subscribe_event(name, handler)` | bool | rules | Calls the handler with the event's values whenever the event happens. |
-| `publish_event(name, values)` | bool | rules | Tells everyone who listens to this event that it happened. Values arrive as text. |
+| `subscribe_event(name, handler)` | bool | events | Calls the handler with who did it and the event's values whenever the event happens. |
+| `publish_event(name, values, [area_id])` | bool | events | Tells everyone who listens to this event that it happened; with an area its rules hear of it too. Values arrive as text. |
 
 ## Permissions
 
