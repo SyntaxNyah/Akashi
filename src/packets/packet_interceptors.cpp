@@ -21,7 +21,7 @@ void PacketInterceptors::unregisterAll(const QString &f_owner_id)
     removeOwnedBy(m_entries, f_owner_id);
 }
 
-bool PacketInterceptors::intercept(Packet &f_packet, PacketContext &f_context) const
+bool PacketInterceptors::intercept(Packet &f_packet, int f_session_id) const
 {
     // Iterate a snapshot so an interceptor may unregister its own owner
     // mid-flight; a removal takes effect from the next packet on.
@@ -30,7 +30,7 @@ bool PacketInterceptors::intercept(Packet &f_packet, PacketContext &f_context) c
         if (!l_entry.header.isEmpty() && l_entry.header != f_packet.header()) {
             continue;
         }
-        if (l_entry.fn(f_packet, f_context) == Verdict::Drop) {
+        if (l_entry.fn(f_packet, f_session_id) == Verdict::Drop) {
             return false;
         }
     }

@@ -20,7 +20,7 @@
 namespace akashi {
 
 class Area;
-class ClientSession;
+class ClientPerson;
 struct Resolution;
 struct ServerParts;
 
@@ -30,17 +30,17 @@ struct ServerParts;
 // AP; AO2 clients do not know that packet and always have one.
 //
 // What belongs to the person behind it, like the login, mutes and the address,
-// is in ClientSession and counts for all of their identities.
+// is in ClientPerson and counts for all of their identities.
 class AKASHI_CORE_EXPORT ClientIdentity : public QObject
 {
     Q_OBJECT
 
   public:
-    ClientIdentity(int f_id, ClientSession *f_session, const ServerParts &f_parts);
+    ClientIdentity(int f_id, ClientPerson &f_person, const ServerParts &f_parts);
 
     // The number that players see and type. Areas, CMs and invitations use it.
     int id() const { return m_id; }
-    ClientSession *session() const { return m_session; }
+    ClientPerson &person() const { return m_person; }
     // The parts of the server that it works with.
     const ServerParts &parts() const { return m_parts; }
     // Who this is, for an action.
@@ -119,12 +119,6 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     bool isSplashReady() const;
     void startSplashCooldown();
 
-    // --- What the person behind it set or was given ---
-
-    bool isAuthenticated() const;
-    bool isGlobalEnabled() const;
-    bool isAdvertEnabled() const;
-    bool isPmMuted() const;
     // What their punishments make of a text, or nothing when a filter took it.
     std::optional<QString> applyTextFilters(const QString &f_text, TextChannel f_channel) const;
 
@@ -149,9 +143,10 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
   private:
     // Other positions show other evidence.
     void setPosition(const QString &f_position);
+    void showAfk(bool f_is_afk);
 
     int m_id;
-    ClientSession *m_session;
+    ClientPerson &m_person;
     const ServerParts &m_parts; // those of the session
     QString m_ooc_name;
     QString m_character; // the folder in the character list

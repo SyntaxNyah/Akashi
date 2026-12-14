@@ -3,6 +3,7 @@
 #include "akashi/log_event.h"
 #include "akashi/sanctions.h"
 #include "core/character_list.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/ipid.h"
 #include "core/moderation_service.h"
@@ -31,23 +32,25 @@ struct Rig
             rules.registerObserver(l_event, 0, [this, l_event](const akashi::RuleContext &) { events.append(l_event); });
         }
     }
-    ~Rig() { qDeleteAll(players.sessions()); }
+    ~Rig() { qDeleteAll(clients); }
 
-    akashi::ClientSession *join(const QString &f_ip, const QString &f_hwid)
+    akashi::ClientPerson *join(const QString &f_ip, const QString &f_hwid)
     {
         const int l_id = players.takeId();
         connections.append(new akashi::FakeConnection(true));
         connections.last()->setPeerAddress(QHostAddress(f_ip));
         auto *l_client = new akashi::ClientSession({.players = &players, .moderation = service.get()}, connections.last(), l_id);
-        l_client->session_full_ipid = db.fullIpidOf(QHostAddress(f_ip));
-        l_client->session_ipid = akashi::shortIpid(l_client->fullIpid());
-        players.addSession(l_client);
+        l_client->person().full_ipid = db.fullIpidOf(QHostAddress(f_ip));
+        l_client->person().ipid = akashi::shortIpid(l_client->person().full_ipid);
+        players.addClient(&l_client->person());
         l_client->setHwid(f_hwid);
-        return l_client;
+        clients.append(l_client);
+        return &l_client->person();
     }
 
     const akashi::ServerDatabase db{akashi::Database::open(":memory:")};
     akashi::PlayerDirectory players;
+    QList<akashi::ClientSession *> clients;
     akashi::CharacterList characters{{"Phoenix", "Edgeworth", "Maya"}};
     akashi::Scheduler scheduler;
     akashi::Log log;
@@ -117,17 +120,17 @@ void tst_ModerationService::activeSanctionsSkipExpiredRows()
 void tst_ModerationService::sanctionsFollowThePerson()
 {
     Rig l_rig;
-    akashi::ClientSession *l_first = l_rig.join("10.0.0.1", "machine");
-    akashi::ClientSession *l_other = l_rig.join("10.0.0.2", "other machine");
-    l_rig.service->applySanction(l_first->ipid(), l_first->hwid(), "muted", "mod", std::nullopt);
+    akashi::ClientPerson *l_first = l_rig.join("10.0.0.1", "machine");
+    akashi::ClientPerson *l_other = l_rig.join("10.0.0.2", "other machine");
+    l_rig.service->applySanction(l_first->ipid, l_first->hwid, "muted", "mod", std::nullopt);
     QVERIFY(l_first->hasSanction("muted"));
     QVERIFY(!l_other->hasSanction("muted"));
 
     // Another address, but the same machine.
-    akashi::ClientSession *l_again = l_rig.join("10.0.0.3", "machine");
+    akashi::ClientPerson *l_again = l_rig.join("10.0.0.3", "machine");
     QVERIFY(l_again->hasSanction("muted"));
 
-    QCOMPARE(l_rig.service->removeSanction(l_again->ipid(), "muted").size(), 2);
+    QCOMPARE(l_rig.service->removeSanction(l_again->ipid, "muted").size(), 2);
     QVERIFY(!l_first->hasSanction("muted"));
     QVERIFY(!l_again->hasSanction("muted"));
     QVERIFY(!l_rig.join("10.0.0.1", "machine")->hasSanction("muted"));
@@ -136,27 +139,27 @@ void tst_ModerationService::sanctionsFollowThePerson()
 void tst_ModerationService::theIssuerIsLeftAlone()
 {
     Rig l_rig;
-    akashi::ClientSession *l_target = l_rig.join("10.0.0.1", "one");
-    akashi::ClientSession *l_issuer = l_rig.join("10.0.0.1", "two");
-    const auto l_affected = l_rig.service->applySanction(l_target->ipid(), l_target->hwid(), "muted", "mod", std::nullopt, {}, l_issuer);
-    QCOMPARE(l_affected, QList<akashi::ClientSession *>{l_target});
+    akashi::ClientPerson *l_target = l_rig.join("10.0.0.1", "one");
+    akashi::ClientPerson *l_issuer = l_rig.join("10.0.0.1", "two");
+    const auto l_affected = l_rig.service->applySanction(l_target->ipid, l_target->hwid, "muted", "mod", std::nullopt, {}, l_issuer);
+    QCOMPARE(l_affected, QList<akashi::ClientPerson *>{l_target});
     QVERIFY(!l_issuer->hasSanction("muted"));
 }
 
 void tst_ModerationService::charcursesBringTheirCharacters()
 {
     Rig l_rig;
-    akashi::ClientSession *l_target = l_rig.join("10.0.0.1", "machine");
-    l_rig.service->applySanction(l_target->ipid(), l_target->hwid(), akashi::sanction::charcurse, "mod", std::nullopt, "maya,Phoenix");
-    QCOMPARE(l_target->charCurseList(), QList<int>({2, 0}));
-    l_rig.service->removeSanction(l_target->ipid(), akashi::sanction::charcurse);
-    QVERIFY(l_target->charCurseList().isEmpty());
+    akashi::ClientPerson *l_target = l_rig.join("10.0.0.1", "machine");
+    l_rig.service->applySanction(l_target->ipid, l_target->hwid, akashi::sanction::charcurse, "mod", std::nullopt, "maya,Phoenix");
+    QCOMPARE(l_target->charcurse_list, QList<int>({2, 0}));
+    l_rig.service->removeSanction(l_target->ipid, akashi::sanction::charcurse);
+    QVERIFY(l_target->charcurse_list.isEmpty());
 }
 
 void tst_ModerationService::kicksEveryoneBehindAnAddress()
 {
     Rig l_rig;
-    const QString l_ipid = l_rig.join("10.0.0.1", "one")->ipid();
+    const QString l_ipid = l_rig.join("10.0.0.1", "one")->ipid;
     l_rig.join("10.0.0.1", "two");
     l_rig.join("10.0.0.2", "three");
     QCOMPARE(l_rig.service->kick(l_ipid, "spam", "modbot"), 2);
@@ -169,7 +172,7 @@ void tst_ModerationService::kicksEveryoneBehindAnAddress()
 void tst_ModerationService::bansEveryMachineOnce()
 {
     Rig l_rig;
-    const QString l_ipid = l_rig.join("10.0.0.1", "one")->ipid();
+    const QString l_ipid = l_rig.join("10.0.0.1", "one")->ipid;
     l_rig.join("10.0.0.1", "one");
     l_rig.join("10.0.0.1", "two");
     QCOMPARE(l_rig.service->ban(l_ipid, 60, "spam", "modbot"), 3);
@@ -184,12 +187,12 @@ void tst_ModerationService::bansEveryMachineOnce()
 void tst_ModerationService::whoLeftCanStillBeBanned()
 {
     Rig l_rig;
-    akashi::ClientSession *l_client = l_rig.join("10.0.0.1", "one");
-    l_client->setCharacter("Phoenix");
-    const QString l_ipid = l_client->ipid();
+    akashi::ClientPerson *l_client = l_rig.join("10.0.0.1", "one");
+    l_client->active_identity->setCharacter("Phoenix");
+    const QString l_ipid = l_client->ipid;
     l_rig.service->rememberLeft(*l_client);
-    l_rig.players.removeSession(0);
-    delete l_client;
+    l_rig.players.removeClient(0);
+    delete l_rig.clients.takeLast();
 
     QString l_error;
     QVERIFY(!l_rig.service->findPerson("0", l_error));
@@ -210,11 +213,11 @@ void tst_ModerationService::whoLeftCanStillBeBanned()
 void tst_ModerationService::peopleAreNamedInEveryWay()
 {
     Rig l_rig;
-    const akashi::ClientSession *l_client = l_rig.join("10.0.0.1", "one");
+    const akashi::ClientPerson *l_client = l_rig.join("10.0.0.1", "one");
     QString l_error;
     const auto l_by_id = l_rig.service->findPerson("0", l_error);
-    QVERIFY(l_by_id && l_by_id->client_id == 0 && l_by_id->ipid == l_client->ipid());
-    const auto l_by_ipid = l_rig.service->findPerson(l_client->ipid().toUpper(), l_error);
+    QVERIFY(l_by_id && l_by_id->client_id == 0 && l_by_id->ipid == l_client->ipid);
+    const auto l_by_ipid = l_rig.service->findPerson(l_client->ipid.toUpper(), l_error);
     QVERIFY(l_by_ipid && l_by_ipid->client_id == -1 && l_by_ipid->hwid == "one");
     // Only digits, but too long for an ID.
     const auto l_unknown = l_rig.service->findPerson("12345678", l_error);
@@ -226,10 +229,10 @@ void tst_ModerationService::peopleAreNamedInEveryWay()
 
     // The hardware id, also one that looks like an IPID.
     const auto l_by_hwid = l_rig.service->findPerson("one", l_error);
-    QVERIFY(l_by_hwid && l_by_hwid->ipid == l_client->ipid());
-    const akashi::ClientSession *l_web = l_rig.join("10.0.0.2", "12ab34cd");
+    QVERIFY(l_by_hwid && l_by_hwid->ipid == l_client->ipid);
+    const akashi::ClientPerson *l_web = l_rig.join("10.0.0.2", "12ab34cd");
     const auto l_web_person = l_rig.service->findPerson("12ab34cd", l_error);
-    QVERIFY(l_web_person && l_web_person->ipid == l_web->ipid());
+    QVERIFY(l_web_person && l_web_person->ipid == l_web->ipid);
 
     // Nobody here has these. Two of them are still two people.
     const QString l_first = "S-1-5-21-1111111111-1";

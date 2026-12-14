@@ -37,7 +37,7 @@ struct Person
         session = new akashi::ClientSession({}, transport, id);
     }
     ~Person() { delete session; }
-    akashi::ClientIdentity *player() const { return session->active_identity; }
+    akashi::ClientIdentity *player() const { return &session->identity(); }
     QStringList received() const
     {
         QStringList l_lines;

@@ -13,7 +13,6 @@
 
 namespace akashi {
 class ClientIdentity;
-class ClientSession;
 class Area;
 class ServiceRegistry;
 struct Person;
@@ -28,8 +27,6 @@ class AKASHI_CORE_EXPORT TargetPlayer
 {
   public:
     explicit TargetPlayer(ClientIdentity *f_identity);
-    // The identity that the packets of the client are about.
-    explicit TargetPlayer(ClientSession *f_client);
 
     int identityId() const;
     QString name() const;
@@ -67,8 +64,6 @@ class AKASHI_CORE_EXPORT CommandContext : public CommandCall
 {
   public:
     CommandContext(ClientIdentity &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
-                   const QString &f_command_name = {});
-    CommandContext(ClientSession &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
                    const QString &f_command_name = {});
 
     // For the server itself. It is gone when the player leaves.

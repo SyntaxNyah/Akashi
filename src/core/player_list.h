@@ -31,9 +31,9 @@ class AKASHI_CORE_EXPORT PlayerList : public QObject
   private:
     QList<akashi::ClientIdentity *> m_identities;
 
-    // Delivers one packet to every watching person once - a session with
-    // several characters still receives a single copy.
-    void sendToSessions(const akashi::Packet &f_packet);
+    // Delivers one packet to every watching person once - a person with
+    // several identities still gets a single copy.
+    void sendToEverybody(const akashi::Packet &f_packet);
 
   private Q_SLOTS:
     void notifyNameChanged(const QString &f_name);

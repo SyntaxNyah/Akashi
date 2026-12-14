@@ -70,11 +70,11 @@ struct Rig
             connections.last()->setPeerAddress(QHostAddress(QStringLiteral("10.0.0.%1").arg(connections.size())));
             const int l_id = players.takeId();
             auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
-            l_client->session_ipid = "ipid of " + l_client->remoteIp().toString();
-            l_client->setName(l_name);
-            l_client->setAreaId(l_id == 2 ? 1 : 0);
-            world.areaById(l_client->areaId())->enter(-1, l_id);
-            players.addSession(l_client);
+            l_client->person().ipid = "ipid of " + l_client->person().address.toString();
+            l_client->identity().setOocName(l_name);
+            l_client->identity().setAreaId(l_id == 2 ? 1 : 0);
+            world.areaById(l_client->identity().areaId())->enter(-1, l_id);
+            players.addClient(&l_client->person());
             clients.append(l_client);
         }
     }
@@ -84,9 +84,9 @@ struct Rig
 
     void grant(const QString &f_permission, int f_client)
     {
-        permissions.addGrant({f_permission, akashi::Audience::person(clients[f_client]->ipid()), akashi::GrantScope::Server, -1, "core"});
+        permissions.addGrant({f_permission, akashi::Audience::person(clients[f_client]->person().ipid), akashi::GrantScope::Server, -1, "core"});
     }
-    akashi::Outcome say(int f_client, const OocMessage &f_message, int f_area = 0) { return chat.say(clients[f_client]->active_identity->actor(), f_area, f_message); }
+    akashi::Outcome say(int f_client, const OocMessage &f_message, int f_area = 0) { return chat.say(clients[f_client]->identity().actor(), f_area, f_message); }
     // Everything a player got since the last time.
     QStringList heard(int f_client)
     {
@@ -148,7 +148,7 @@ void tst_OocChat::severalIdentitiesHearItOnce()
     QCOMPARE(l_rig.heard(0).size(), 1);
 
     // What the person wants counts for all of them.
-    l_rig.clients[0]->setPmMuted(true);
+    l_rig.clients[0]->person().is_pm_muted = true;
     QCOMPARE(l_rig.say(1, {.message = "psst", .channel = Channel::Pm, .to = l_second->id()}).text, QString("That user is not receiving PMs."));
 }
 
@@ -181,7 +181,7 @@ void tst_OocChat::mutedPeopleAreSilent()
     QCOMPARE(l_rig.say(0, {.message = "hello"}).text, QString("You are OOC muted, and cannot speak."));
     QVERIFY(!l_rig.say(0, {.message = "hello", .channel = Channel::Global}).is_done);
     // Moderators keep their commands, but not the chat.
-    l_rig.clients[0]->authenticated = true;
+    l_rig.clients[0]->person().setAuthenticated(true);
     QVERIFY(!l_rig.say(0, {.message = "hello"}).is_done);
     QVERIFY(l_rig.say(0, {.message = "hello", .channel = Channel::Global}).is_done);
     // The server has nobody to ask for.
@@ -193,13 +193,13 @@ void tst_OocChat::globalChatShowsTheAddressToFew()
 {
     Rig l_rig;
     l_rig.grant(akashi::permission::see_ipids, 1);
-    l_rig.clients[2]->setAdvertEnabled(false);
+    l_rig.clients[2]->person().is_advert_enabled = false;
     const QString l_area = l_rig.world.areaName(0);
     QVERIFY(l_rig.say(0, {.message = "hello", .channel = Channel::Global}).is_done);
     QCOMPARE(l_rig.heard(0), QStringList("[G][" + l_area + "]Anna|hello"));
-    QCOMPARE(l_rig.heard(1), QStringList("[G][" + l_rig.clients[0]->ipid() + "][" + l_area + "]Anna|hello"));
+    QCOMPARE(l_rig.heard(1), QStringList("[G][" + l_rig.clients[0]->person().ipid + "][" + l_area + "]Anna|hello"));
     QCOMPARE(l_rig.heard(2), QStringList("[G][" + l_area + "]Anna|hello"));
-    l_rig.clients[2]->setGlobalEnabled(false);
+    l_rig.clients[2]->person().is_global_enabled = false;
     l_rig.say(0, {.message = "hello", .channel = Channel::Global});
     QVERIFY(l_rig.heard(2).isEmpty());
 
@@ -218,10 +218,10 @@ void tst_OocChat::privateMessagesReachOnePlayer()
     QCOMPARE(l_rig.heard(2), QStringList("Judge|Message from Anna (0): psst|1"));
     QVERIFY(l_rig.heard(0).isEmpty());
     QVERIFY(l_rig.heard(1).isEmpty());
-    QCOMPARE(l_events, QStringList({"pm", l_rig.clients[0]->ipid()}));
+    QCOMPARE(l_events, QStringList({"pm", l_rig.clients[0]->person().ipid}));
     QCOMPARE(l_rig.say(0, {.message = "psst", .channel = Channel::Pm, .to = 4}).text, QString("Target ID not found!"));
 
-    l_rig.clients[2]->setPmMuted(true);
+    l_rig.clients[2]->person().is_pm_muted = true;
     QCOMPARE(l_rig.say(0, {.message = "psst", .channel = Channel::Pm, .to = 2}).text, QString("That user is not receiving PMs."));
     // Who it goes to is decided after the plugins.
     l_rig.actions.addChange("say_ooc", 0, [](const ActionInfo &, QVariantMap &f_values) { f_values["to"] = 1; }, "test");

@@ -4,12 +4,13 @@
 #include "akashi/command_spec.h"
 #include "akashi/event.h"
 #include "akashi/permissions.h"
+#include "akashi/sanctions.h"
 #include "core/actions/character_actions.h"
 #include "core/actions/ooc_chat_actions.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
@@ -128,9 +129,9 @@ void cmdRandomChar(CommandContext &f_context)
 
 void cmdToggleGlobal(CommandContext &f_context)
 {
-    ClientSession *l_self = f_context.identity().session();
-    l_self->setGlobalEnabled(!l_self->isGlobalEnabled());
-    QString l_str_en = l_self->isGlobalEnabled() ? "shown" : "hidden";
+    ClientPerson &l_self = f_context.identity().person();
+    l_self.is_global_enabled = !l_self.is_global_enabled;
+    QString l_str_en = l_self.is_global_enabled ? "shown" : "hidden";
     f_context.reply("Global chat set to " + l_str_en);
 }
 
@@ -233,48 +234,48 @@ void cmdMedievalMode(CommandContext &f_context)
 
 void cmdMutePM(CommandContext &f_context)
 {
-    ClientSession *l_self = f_context.identity().session();
-    l_self->setPmMuted(!l_self->isPmMuted());
-    QString l_str_en = l_self->isPmMuted() ? "muted" : "unmuted";
+    ClientPerson &l_self = f_context.identity().person();
+    l_self.is_pm_muted = !l_self.is_pm_muted;
+    QString l_str_en = l_self.is_pm_muted ? "muted" : "unmuted";
     f_context.reply("PM's are now " + l_str_en);
 }
 
 void cmdToggleAdverts(CommandContext &f_context)
 {
-    ClientSession *l_self = f_context.identity().session();
-    l_self->setAdvertEnabled(!l_self->isAdvertEnabled());
-    QString l_str_en = l_self->isAdvertEnabled() ? "on" : "off";
+    ClientPerson &l_self = f_context.identity().person();
+    l_self.is_advert_enabled = !l_self.is_advert_enabled;
+    QString l_str_en = l_self.is_advert_enabled ? "on" : "off";
     f_context.reply("Advertisements turned " + l_str_en);
 }
 
 void cmdAfk(CommandContext &f_context)
 {
-    f_context.identity().session()->setAfk(true);
+    f_context.identity().person().setAfk(true);
     f_context.reply("You are now AFK.");
 }
 
 void cmdCharCurse(CommandContext &f_context)
 {
-    akashi::ClientSession *l_target = targetSession(f_context);
+    ClientPerson *l_target = targetClient(f_context);
     if (l_target == nullptr) {
         return;
     }
 
-    if (l_target->isCharCursed()) {
+    if (l_target->hasSanction(sanction::charcurse)) {
         f_context.reply("That player is already charcursed!");
         return;
     }
 
     // The same administration-time staff protection every sanction
     // command applies.
-    if (l_target->canPerform(akashi::permission::sanction_immune) && !f_context.canPerform(akashi::permission::super)) {
+    if (l_target->active_identity->canPerform(akashi::permission::sanction_immune) && !f_context.canPerform(akashi::permission::super)) {
         f_context.reply("That player is protected from sanctions.");
         return;
     }
 
     QStringList l_char_names;
     if (f_context.argc() == 1) {
-        l_char_names << l_target->character();
+        l_char_names << l_target->active_identity->character();
     }
     else {
         QStringList l_argv = f_context.arguments();
@@ -293,45 +294,45 @@ void cmdCharCurse(CommandContext &f_context)
     const QString l_moderator = f_context.parts().settings->authType() == AuthType::ADVANCED
                                     ? f_context.moderatorName()
                                     : QStringLiteral("moderator");
-    akashi::ClientSession *l_issuer = f_context.identity().session();
-    const QList<akashi::ClientSession *> l_affected = f_context.parts().moderation->applySanction(
-        l_target->ipid(), l_target->hwid(), sanction::charcurse, l_moderator, std::nullopt, l_char_names.join(","),
+    ClientPerson *l_issuer = &f_context.identity().person();
+    const QList<ClientPerson *> l_affected = f_context.parts().moderation->applySanction(
+        l_target->ipid, l_target->hwid, sanction::charcurse, l_moderator, std::nullopt, l_char_names.join(","),
         l_issuer == l_target ? nullptr : l_issuer);
 
     // The refresh shows each cursed window its narrowed character list; a
     // window caught outside the list goes back to the select screen.
-    for (akashi::ClientSession *l_session : l_affected) {
-        for (ClientIdentity *l_identity : std::as_const(l_session->identities)) {
+    for (ClientPerson *l_client : l_affected) {
+        for (ClientIdentity *l_identity : std::as_const(l_client->identities)) {
             f_context.parts().broadcaster->takenCharacters(*l_identity->area());
-            if (!l_session->charCurseList().contains(f_context.parts().characters->idOf(l_identity->character()))) {
+            if (!l_client->mayPlay(f_context.parts().characters->idOf(l_identity->character()))) {
                 changeCharacter(f_context, *l_identity, {-1, true});
             }
         }
     }
 
-    l_target->sendServerMessage("You have been charcursed!");
+    l_target->active_identity->sendServerMessage("You have been charcursed!");
     f_context.reply("Charcursed player.");
 }
 
 void cmdUnCharCurse(CommandContext &f_context)
 {
-    akashi::ClientSession *l_target = targetSession(f_context);
+    ClientPerson *l_target = targetClient(f_context);
     if (l_target == nullptr) {
         return;
     }
 
-    if (!l_target->isCharCursed()) {
+    if (!l_target->hasSanction(sanction::charcurse)) {
         f_context.reply("That player is not charcursed!");
         return;
     }
-    const QList<akashi::ClientSession *> l_affected = f_context.parts().moderation->removeSanction(l_target->ipid(), sanction::charcurse);
-    for (akashi::ClientSession *l_session : l_affected) {
-        for (const ClientIdentity *l_identity : std::as_const(l_session->identities)) {
+    const QList<ClientPerson *> l_affected = f_context.parts().moderation->removeSanction(l_target->ipid, sanction::charcurse);
+    for (ClientPerson *l_client : l_affected) {
+        for (const ClientIdentity *l_identity : std::as_const(l_client->identities)) {
             f_context.parts().broadcaster->takenCharacters(*l_identity->area());
         }
     }
     f_context.reply("Uncharcursed player.");
-    l_target->sendServerMessage("You were uncharcursed.");
+    l_target->active_identity->sendServerMessage("You were uncharcursed.");
 }
 
 void cmdCharSelect(CommandContext &f_context)

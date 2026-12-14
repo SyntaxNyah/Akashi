@@ -6,7 +6,7 @@
 #include "core/actions/ooc_chat_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/player_directory.h"
@@ -24,16 +24,12 @@ TargetPlayer::TargetPlayer(ClientIdentity *f_identity) :
     m_identity(f_identity)
 {}
 
-TargetPlayer::TargetPlayer(ClientSession *f_client) :
-    TargetPlayer(f_client->active_identity)
-{}
-
 int TargetPlayer::identityId() const { return m_identity->id(); }
 QString TargetPlayer::name() const { return m_identity->oocName(); }
 QString TargetPlayer::character() const { return m_identity->character(); }
 int TargetPlayer::areaId() const { return m_identity->areaId(); }
-QString TargetPlayer::ipid() const { return m_identity->session()->ipid(); }
-bool TargetPlayer::isAuthenticated() const { return m_identity->isAuthenticated(); }
+QString TargetPlayer::ipid() const { return m_identity->person().ipid; }
+bool TargetPlayer::isAuthenticated() const { return m_identity->person().isAuthenticated(); }
 bool TargetPlayer::canPerform(const QString &f_permission) const { return m_identity->canPerform(f_permission); }
 
 void TargetPlayer::reply(const QString &f_message)
@@ -43,12 +39,12 @@ void TargetPlayer::reply(const QString &f_message)
 
 bool TargetPlayer::hasSanction(const QString &f_sanction_id) const
 {
-    return m_identity->session()->hasSanction(f_sanction_id);
+    return m_identity->person().hasSanction(f_sanction_id);
 }
 
 void TargetPlayer::setSanction(const QString &f_sanction_id, bool f_active)
 {
-    m_identity->session()->setSanction(f_sanction_id, f_active);
+    m_identity->person().setSanction(f_sanction_id, f_active);
 }
 
 Refusal TargetPlayer::changeArea(int f_area_id)
@@ -69,13 +65,13 @@ void TargetPlayer::sendPacket(const QString &f_header, const QStringList &f_fiel
 
 void TargetPlayer::closeSocket()
 {
-    m_identity->session()->closeSocket();
+    m_identity->person().closeConnection();
 }
 
-QHostAddress TargetPlayer::remoteIp() const { return m_identity->session()->remoteIp(); }
-QString TargetPlayer::hwid() const { return m_identity->session()->hwid(); }
+QHostAddress TargetPlayer::remoteIp() const { return m_identity->person().address; }
+QString TargetPlayer::hwid() const { return m_identity->person().hwid; }
 QString TargetPlayer::characterName() const { return m_identity->showname(); }
-bool TargetPlayer::isPmMuted() const { return m_identity->isPmMuted(); }
+bool TargetPlayer::isPmMuted() const { return m_identity->person().is_pm_muted; }
 
 // -- CommandContext --
 
@@ -86,11 +82,6 @@ CommandContext::CommandContext(ClientIdentity &f_invoker, const ServerParts &f_p
     m_parts(f_parts)
 {}
 
-CommandContext::CommandContext(ClientSession &f_invoker, const ServerParts &f_parts, const QStringList &f_arguments,
-                               const QString &f_command_name) :
-    CommandContext(*f_invoker.active_identity, f_parts, f_arguments, f_command_name)
-{}
-
 int CommandContext::identityId() const { return m_invoker->id(); }
 QString CommandContext::name() const { return m_invoker->oocName(); }
 QString CommandContext::character() const { return m_invoker->character(); }
@@ -99,9 +90,9 @@ int CommandContext::areaId() const { return m_invoker->areaId(); }
 
 Area *CommandContext::area() const { return m_invoker->area(); }
 QString CommandContext::areaName() const { return m_invoker->area()->name(); }
-QString CommandContext::ipid() const { return m_invoker->session()->ipid(); }
-QString CommandContext::hwid() const { return m_invoker->session()->hwid(); }
-bool CommandContext::isAuthenticated() const { return m_invoker->isAuthenticated(); }
+QString CommandContext::ipid() const { return m_invoker->person().ipid; }
+QString CommandContext::hwid() const { return m_invoker->person().hwid; }
+bool CommandContext::isAuthenticated() const { return m_invoker->person().isAuthenticated(); }
 
 bool CommandContext::canPerform(const QString &f_permission) const
 {
@@ -136,12 +127,12 @@ bool CommandContext::targetIsImmune(int f_target_id) const
     return l_target && l_target->canPerform(l_spec->target_immune_if);
 }
 
-QString CommandContext::aclRoleId() const { return m_invoker->session()->aclRoleId(); }
-void CommandContext::setAclRoleId(const QString &f_role_id) { m_invoker->session()->setAclRoleId(f_role_id); }
-QString CommandContext::moderatorName() const { return m_invoker->session()->moderatorName(); }
-void CommandContext::setModeratorName(const QString &f_name) { m_invoker->session()->setModeratorName(f_name); }
-void CommandContext::setAuthenticated(bool f_state) { m_invoker->session()->setAuthenticated(f_state); }
-void CommandContext::setInLoginPrompt(bool f_state) { m_invoker->session()->setInLoginPrompt(f_state); }
+QString CommandContext::aclRoleId() const { return m_invoker->person().aclRoleId(); }
+void CommandContext::setAclRoleId(const QString &f_role_id) { m_invoker->person().setAclRoleId(f_role_id); }
+QString CommandContext::moderatorName() const { return m_invoker->person().moderator_name; }
+void CommandContext::setInLoginPrompt(bool f_state) { m_invoker->person().is_in_login_prompt = f_state; }
+void CommandContext::setModeratorName(const QString &f_name) { m_invoker->person().moderator_name = f_name; }
+void CommandContext::setAuthenticated(bool f_state) { m_invoker->person().setAuthenticated(f_state); }
 
 void CommandContext::reply(const QString &f_message)
 {
@@ -187,7 +178,7 @@ std::optional<TargetPlayer> CommandContext::onlineClient(const Person &f_person)
     if (ClientIdentity *l_identity = f_person.client_id >= 0 ? parts().players->identityById(f_person.client_id) : nullptr) {
         return TargetPlayer(l_identity);
     }
-    const QList<ClientSession *> l_clients = parts().players->clientsOfPerson(f_person.ipid, f_person.hwid);
+    const QList<ClientPerson *> l_clients = parts().players->clientsOfPerson(f_person.ipid, f_person.hwid);
     if (l_clients.size() == 1) {
         return TargetPlayer(l_clients.first()->active_identity);
     }
@@ -196,7 +187,7 @@ std::optional<TargetPlayer> CommandContext::onlineClient(const Person &f_person)
         return std::nullopt;
     }
     QStringList l_ids;
-    for (const ClientSession *l_client : l_clients) {
+    for (const ClientPerson *l_client : l_clients) {
         l_ids.append(QString::number(l_client->sessionId()));
     }
     reply(f_person.name + " has several clients here. Use one of these IDs: " + l_ids.join(", ") + ".");

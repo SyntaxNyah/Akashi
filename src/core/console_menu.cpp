@@ -2,7 +2,8 @@
 
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
-#include "core/client_session.h"
+#include "core/client_identity.h"
+#include "core/client_person.h"
 #include "core/console_input.h"
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
@@ -385,7 +386,7 @@ void ConsoleMenu::printStatus()
 
 void ConsoleMenu::openPlayers()
 {
-    const QVector<ClientSession *> l_clients = m_parts.players->sessions();
+    const QList<ClientPerson *> l_clients = m_parts.players->clients();
     m_title = QStringLiteral("players (%1)").arg(l_clients.size());
     m_hint = m_interactive ? QStringLiteral("enter opens a player, esc goes back")
                            : QStringLiteral("enter a row number; 0 goes back");
@@ -393,14 +394,14 @@ void ConsoleMenu::openPlayers()
     m_selected = 0;
     m_text_entry = false;
     m_items.clear();
-    for (ClientSession *l_client : l_clients) {
+    for (ClientPerson *l_client : l_clients) {
         const int l_id = l_client->sessionId();
         m_items.append({QStringLiteral("[%1] %2 %3 in %4 (%5)")
                             .arg(l_id)
-                            .arg(l_client->ipid(),
-                                 l_client->character().isEmpty() ? QStringLiteral("spectator") : l_client->character(),
-                                 m_parts.world->areaName(l_client->areaId()),
-                                 l_client->name().isEmpty() ? QStringLiteral("unnamed") : l_client->name()),
+                            .arg(l_client->ipid,
+                                 l_client->active_identity->character().isEmpty() ? QStringLiteral("spectator") : l_client->active_identity->character(),
+                                 m_parts.world->areaName(l_client->active_identity->areaId()),
+                                 l_client->active_identity->oocName().isEmpty() ? QStringLiteral("unnamed") : l_client->active_identity->oocName()),
                         [this, l_id] { openPlayerActions(l_id); }});
     }
     if (m_items.isEmpty()) {
@@ -412,7 +413,7 @@ void ConsoleMenu::openPlayers()
 
 void ConsoleMenu::openPlayerActions(int f_identity_id)
 {
-    ClientSession *l_client = m_parts.players->sessionById(f_identity_id);
+    ClientPerson *l_client = m_parts.players->clientById(f_identity_id);
     if (!l_client) {
         printOut(QStringLiteral("That player is gone."));
         openPlayers();
@@ -420,10 +421,10 @@ void ConsoleMenu::openPlayerActions(int f_identity_id)
     }
     m_title = QStringLiteral("player [%1] %2 | ipid %3 | %4 in %5")
                   .arg(f_identity_id)
-                  .arg(l_client->name().isEmpty() ? QStringLiteral("unnamed") : l_client->name(),
-                       l_client->ipid(),
-                       l_client->character().isEmpty() ? QStringLiteral("spectator") : l_client->character(),
-                       m_parts.world->areaName(l_client->areaId()));
+                  .arg(l_client->active_identity->oocName().isEmpty() ? QStringLiteral("unnamed") : l_client->active_identity->oocName(),
+                       l_client->ipid,
+                       l_client->active_identity->character().isEmpty() ? QStringLiteral("spectator") : l_client->active_identity->character(),
+                       m_parts.world->areaName(l_client->active_identity->areaId()));
     m_hint = m_interactive ? QStringLiteral("enter selects, esc goes back")
                            : QStringLiteral("enter a number; 0 goes back");
     m_back = [this] { openPlayers(); };
@@ -431,10 +432,10 @@ void ConsoleMenu::openPlayerActions(int f_identity_id)
     m_text_entry = false;
     m_items = {
         {QStringLiteral("kick"), [this, f_identity_id] {
-             ClientSession *l_target = m_parts.players->sessionById(f_identity_id);
+             ClientPerson *l_target = m_parts.players->clientById(f_identity_id);
              if (l_target) {
                  l_target->write(ao2::KickToClient{.reason = QStringLiteral("Kicked from the server console.")}.write());
-                 l_target->closeSocket();
+                 l_target->closeConnection();
                  printOut(QStringLiteral("Kicked."));
              }
              else {

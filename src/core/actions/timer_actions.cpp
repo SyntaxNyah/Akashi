@@ -1,7 +1,7 @@
 #include "core/actions/timer_actions.h"
 
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "protocol/ao2/judge.h"
 #include "world/area.h"
 #include "world/world.h"
@@ -83,7 +83,7 @@ Outcome TimerActions::change(const Actor &f_actor, int f_area_id, TimerChange f_
         }
         return {l_packet(ao2::TIMER_HIDE)};
     };
-    const ActionReceivers l_everybody = [](const ClientIdentity &f_identity) { return f_identity.session()->isJoined(); };
+    const ActionReceivers l_everybody = [](const ClientIdentity &f_identity) { return f_identity.person().isJoined(); };
     return m_actions.run(CHANGE_TIMER, f_actor, f_area_id, f_change, noPermissionNeeded, l_change, l_packets, l_is_for_all ? l_everybody : ActionReceivers());
 }
 

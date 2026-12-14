@@ -5,7 +5,7 @@
 #include "core/actions/area_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/moderation_service.h"
 #include "core/permission_registry.h"
@@ -132,7 +132,7 @@ void cmdKick(CommandContext &f_context)
 {
     const Person l_person = personArgument(f_context);
     const QString l_reason = f_context.text("reason");
-    const QList<akashi::ClientSession *> l_targets = f_context.parts().players->clientsOfPerson(l_person.ipid, l_person.hwid);
+    const QList<ClientPerson *> l_targets = f_context.parts().players->clientsOfPerson(l_person.ipid, l_person.hwid);
     if (l_targets.isEmpty()) {
         f_context.reply("Nobody was kicked: " + describePerson(l_person) + " is not here.");
         return;
@@ -149,21 +149,21 @@ void cmdMods(CommandContext &f_context)
     const bool l_staff_radar = f_context.canPerform(akashi::permission::see_staff_presence);
     QStringList l_entries;
     int l_online_count = 0;
-    const QVector<akashi::ClientSession *> l_clients = f_context.parts().players->sessions();
-    for (akashi::ClientSession *l_client : l_clients) {
+    const QList<ClientPerson *> l_clients = f_context.parts().players->clients();
+    for (ClientPerson *l_client : l_clients) {
         if (l_client->isAuthenticated()) {
             l_entries << "---";
             if (f_context.parts().settings->authType() != AuthType::SIMPLE) {
-                l_entries << "Moderator: " + l_client->moderatorName();
+                l_entries << "Moderator: " + l_client->moderator_name;
             }
-            l_entries << "OOC name: " + l_client->name();
+            l_entries << "OOC name: " + l_client->active_identity->oocName();
             l_entries << "ID: " + QString::number(l_client->sessionId());
             if (l_staff_radar) {
                 if (f_context.parts().settings->authType() != AuthType::SIMPLE) {
                     l_entries << "Role:" << l_client->aclRoleId();
                 }
-                l_entries << "Area: " + QString::number(l_client->areaId());
-                l_entries << "Character: " + l_client->character();
+                l_entries << "Area: " + QString::number(l_client->active_identity->areaId());
+                l_entries << "Character: " + l_client->active_identity->character();
             }
             l_online_count++;
         }
@@ -577,9 +577,9 @@ bool applySanction(CommandContext &f_context, TargetPlayer &f_target, const QStr
     const std::optional<QDateTime> l_until = f_context.has("until") ? std::optional(f_context.value("until").toDateTime()) : std::nullopt;
     // The issuer never sweeps themselves in by sharing an IP or machine
     // with the target; targeting their own id on purpose still works.
-    akashi::ClientSession *l_exempt = nullptr;
-    if (f_target.identity().session() != f_context.identity().session()) {
-        l_exempt = f_context.identity().session();
+    ClientPerson *l_exempt = nullptr;
+    if (&f_target.identity().person() != &f_context.identity().person()) {
+        l_exempt = &f_context.identity().person();
     }
     f_context.parts().moderation->applySanction(f_target.ipid(), f_target.hwid(), f_sanction_id, l_moderator, l_until, f_data, l_exempt);
     if (l_until.has_value()) {
@@ -593,10 +593,10 @@ void liftSanction(CommandContext &f_context, TargetPlayer &f_target, const QStri
     f_context.parts().moderation->removeSanction(f_target.ipid(), f_sanction_id);
 }
 
-akashi::ClientSession *targetSession(CommandContext &f_context, int f_argument_index)
+ClientPerson *targetClient(CommandContext &f_context, int f_argument_index)
 {
     const auto l_target = f_context.resolveTarget(f_argument_index);
-    return l_target ? l_target->identity().session() : nullptr;
+    return l_target ? &l_target->identity().person() : nullptr;
 }
 
 void replyWith(CommandContext &f_context, const Outcome &f_outcome)
@@ -634,14 +634,14 @@ bool sanctionWithoutPlayer(CommandContext &f_context, const QString &f_sanction_
         f_context.reply("Nobody with this hardware ID has been here since the server started. Use their IPID, or /ban.");
         return true;
     }
-    const QList<akashi::ClientSession *> l_online = f_context.parts().players->clientsOfPerson(l_person.ipid, l_person.hwid);
-    const bool l_is_protected = std::any_of(l_online.begin(), l_online.end(), [](const akashi::ClientSession *f_client) { return f_client->canPerform(akashi::permission::sanction_immune); });
+    const QList<ClientPerson *> l_online = f_context.parts().players->clientsOfPerson(l_person.ipid, l_person.hwid);
+    const bool l_is_protected = std::any_of(l_online.begin(), l_online.end(), [](const ClientPerson *f_client) { return f_client->active_identity->canPerform(akashi::permission::sanction_immune); });
     if (l_is_protected && !f_context.canPerform(akashi::permission::super)) {
         f_context.reply("That player is protected from sanctions.");
         return true;
     }
     const std::optional<QDateTime> l_until = f_context.has("until") ? std::optional(f_context.value("until").toDateTime()) : std::nullopt;
-    const auto l_affected = l_moderation.applySanction(l_person.ipid, l_person.hwid, f_sanction_id, moderatorFor(f_context, "moderator"), l_until, {}, f_context.identity().session());
+    const auto l_affected = l_moderation.applySanction(l_person.ipid, l_person.hwid, f_sanction_id, moderatorFor(f_context, "moderator"), l_until, {}, &f_context.identity().person());
     f_context.reply("Put \"" + f_sanction_id + "\" on " + describePerson(l_person) + (l_until ? ", until " + l_until->toString("yyyy-MM-dd hh:mm") : QString()) +
                     (l_affected.isEmpty() ? ". It waits until they come back." : "."));
     return true;
@@ -802,7 +802,7 @@ void cmdKickUid(CommandContext &f_context)
 
     if (auto l_target = f_context.resolveTarget()) {
         const QString l_moderator = moderatorFor(f_context, "Moderator");
-        f_context.parts().moderation->kickClients({l_target->identity().session()}, l_target->ipid(), l_reason, l_moderator);
+        f_context.parts().moderation->kickClients({&l_target->identity().person()}, l_target->ipid(), l_reason, l_moderator);
         f_context.reply("Kicked client with UID " + f_context.argument(0) + " for reason: " + l_reason);
     }
 }
@@ -844,10 +844,10 @@ void cmdKickOther(CommandContext &f_context)
     // The address alone could be a whole school, and a client makes up its
     // hardware id. Only both together are the same person.
     int l_kicked = 0;
-    const QList<akashi::ClientSession *> l_clients = f_context.parts().players->sessionsByIpid(f_context.ipid());
-    for (akashi::ClientSession *l_client : l_clients) {
-        if (l_client != f_context.identity().session() && l_client->hwid() == f_context.hwid()) {
-            l_client->closeSocket();
+    const QList<ClientPerson *> l_clients = f_context.parts().players->clientsByIpid(f_context.ipid());
+    for (ClientPerson *l_client : l_clients) {
+        if (l_client != &f_context.identity().person() && l_client->hwid == f_context.hwid()) {
+            l_client->closeConnection();
             ++l_kicked;
         }
     }

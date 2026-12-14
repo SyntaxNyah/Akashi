@@ -88,12 +88,12 @@ struct Rig
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();
             auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
-            l_client->setName(l_name);
-            l_client->setAreaId(l_id == 2 ? 1 : 0);
-            l_client->active_identity->setCharacter(l_name + "'s character");
-            l_client->active_identity->spectator = false;
-            world.areaById(l_client->areaId())->enter(-1, l_id);
-            players.addSession(l_client);
+            l_client->identity().setOocName(l_name);
+            l_client->identity().setAreaId(l_id == 2 ? 1 : 0);
+            l_client->identity().setCharacter(l_name + "'s character");
+            l_client->identity().spectator = false;
+            world.areaById(l_client->identity().areaId())->enter(-1, l_id);
+            players.addClient(&l_client->person());
             clients.append(l_client);
         }
     }
@@ -116,7 +116,7 @@ struct Rig
     akashi::Actor actor(int f_client = 0) const
     {
         const akashi::ClientSession *l_client = clients[f_client];
-        return {.client_session_id = f_client, .client_identity_id = f_client, .character = l_client->character(), .ooc_name = l_client->name(), .ipid = "ip"};
+        return {.client_session_id = f_client, .client_identity_id = f_client, .character = l_client->character(), .ooc_name = l_client->oocName(), .ipid = "ip"};
     }
     Area &area() { return *world.areaById(0); }
     void addRule(const QString &f_event, const QString &f_reason)
@@ -220,7 +220,7 @@ void tst_AreaChanges::everyIdentityStandsForItself()
     QVERIFY(l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).is_done);
     QVERIFY(l_rig.area().judgelog().first().contains("[3] Other"));
     l_second.pos = "jud";
-    QVERIFY(l_rig.clients[0]->active_identity->pos.isEmpty());
+    QVERIFY(l_rig.clients[0]->identity().pos.isEmpty());
 }
 
 void tst_AreaChanges::leavingTakesAllIdentitiesAlong()
@@ -230,7 +230,7 @@ void tst_AreaChanges::leavingTakesAllIdentitiesAlong()
     Area &l_other = *l_rig.world.areaById(1);
     l_other.addOwner(l_second.id());
     l_rig.area().addOwner(0);
-    l_rig.clients[0]->advanceStage(akashi::ClientSession::SessionStage::Joined);
+    l_rig.clients[0]->person().advanceStage(akashi::ClientPerson::Stage::Joined);
     l_rig.clients[0]->leave();
     QCOMPARE(l_rig.area().identities(), QVector<int>({1}));
     QCOMPARE(l_other.identities(), QVector<int>({2}));
@@ -272,7 +272,7 @@ void tst_AreaChanges::everybodyCountsTheirOwnList()
     l_rig.area().setEvidenceAccess(Access::HiddenCm);
     l_rig.area().appendEvidence({"Secret", "<owner=pro>", ""});
     l_rig.area().appendEvidence({"Knife", "<owner=all>", ""});
-    l_rig.clients[0]->active_identity->pos = "def";
+    l_rig.clients[0]->identity().pos = "def";
     QVERIFY(l_rig.evidence.edit(l_rig.actor(), 0, {1, "Spoon", "blunt", ""}).is_done);
     QCOMPARE(l_rig.area().evidence().at(1).name, QString("Spoon"));
     QCOMPARE(l_rig.area().evidence().at(1).description, QString("<owner=all>\nblunt"));
@@ -343,7 +343,7 @@ void tst_AreaChanges::whoLeftDoesNotComeBackAsOwner()
     // Bob leaves the server while a plugin looks at the status.
     l_rig.actions.addView("change_status", 0, [&](const ActionInfo &, int, QVariantMap &f_values) {
         l_rig.area().removeOwner(1);
-        l_rig.players.removeSession(1);
+        l_rig.players.removeClient(1);
         f_values["nonsense"] = 1;
         return true; }, "test");
     QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("The plugin test failed in change_status"));
@@ -397,9 +397,9 @@ void tst_AreaChanges::theJudgeNeedsPermission()
     Rig l_rig;
     const auto l_texts = [&] { return QStringList({l_rig.judge.showSplash(l_rig.actor(), 0, {"testimony1"}).text, l_rig.judge.changePenalty(l_rig.actor(), 0, {1, 5}).text}); };
     const QString l_looking = "Spectators are blocked from using the judge controls.";
-    l_rig.clients[0]->active_identity->spectator = true;
+    l_rig.clients[0]->identity().spectator = true;
     QCOMPARE(l_texts(), QStringList({l_looking, l_looking}));
-    l_rig.clients[0]->active_identity->spectator = false;
+    l_rig.clients[0]->identity().spectator = false;
     l_rig.area().spectatable();
     QCOMPARE(l_texts(), QStringList({l_looking, l_looking}));
     l_rig.area().invite(0);
@@ -634,15 +634,15 @@ void tst_AreaChanges::aTestimonyFromStartToEnd()
 void tst_AreaChanges::everyIdentityOfSomebodyIsAway()
 {
     Rig l_rig;
-    akashi::ClientIdentity &l_first = *l_rig.clients[0]->active_identity;
+    akashi::ClientIdentity &l_first = l_rig.clients[0]->identity();
     akashi::ClientIdentity &l_second = l_rig.addIdentity(0, 1);
     l_first.setShowname("Anna");
     l_second.setShowname("Judge");
-    l_rig.clients[0]->setAfk(true);
-    l_rig.clients[0]->setAfk(true);
+    l_rig.clients[0]->person().setAfk(true);
+    l_rig.clients[0]->person().setAfk(true);
     QCOMPARE(l_first.showname(), QString("Anna [AFK]"));
     QCOMPARE(l_second.showname(), QString("Judge [AFK]"));
-    l_rig.clients[0]->setAfk(false);
+    l_rig.clients[0]->person().setAfk(false);
     QCOMPARE(l_first.showname(), QString("Anna"));
     QCOMPARE(l_second.showname(), QString("Judge"));
 }

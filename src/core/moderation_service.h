@@ -15,7 +15,7 @@
 namespace akashi {
 
 class CharacterList;
-class ClientSession;
+class ClientPerson;
 class Log;
 class PlayerDirectory;
 class RuleRegistry;
@@ -65,12 +65,12 @@ class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
     // says what is wrong when there is no answer.
     std::optional<Person> findPerson(const QString &f_text, QString &f_error) const;
     // Keeps the last 50 in memory, so that they can be banned afterwards.
-    void rememberLeft(const ClientSession &f_client);
+    void rememberLeft(const ClientPerson &f_client);
     // Those who left first come first.
     const QList<LeftPerson> &leftPeople() const { return m_left; }
 
     // Kicks only these clients.
-    void kickClients(const QList<ClientSession *> &f_targets, const QString &f_target_ipid, const QString &f_reason, const QString &f_moderator);
+    void kickClients(const QList<ClientPerson *> &f_targets, const QString &f_target_ipid, const QString &f_reason, const QString &f_moderator);
 
     struct BanResult
     {
@@ -89,13 +89,13 @@ class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
     // f_until it holds until somebody lifts it. f_data belongs to the
     // sanction, like the characters of a charcurse. f_exempt is left alone: a
     // moderator can share the address of the target. Returns who got it.
-    QList<ClientSession *> applySanction(const QString &f_ipid, const QString &f_hwid, const QString &f_sanction, const QString &f_moderator,
-                                         const std::optional<QDateTime> &f_until, const QString &f_data = {}, ClientSession *f_exempt = nullptr);
+    QList<ClientPerson *> applySanction(const QString &f_ipid, const QString &f_hwid, const QString &f_sanction, const QString &f_moderator,
+                                        const std::optional<QDateTime> &f_until, const QString &f_data = {}, ClientPerson *f_exempt = nullptr);
     // Takes it away again, stored or not. Returns who had it lifted.
-    QList<ClientSession *> removeSanction(const QString &f_ipid, const QString &f_sanction, const QString &f_hwid = {});
+    QList<ClientPerson *> removeSanction(const QString &f_ipid, const QString &f_sanction, const QString &f_hwid = {});
 
     // Puts the stored sanctions of somebody who connects on them.
-    void applyStoredSanctions(ClientSession *f_client);
+    void applyStoredSanctions(ClientPerson &f_client);
     // Schedules the end of every stored sanction that has one. Those that
     // are over end right away.
     void armStoredSanctions();
@@ -103,8 +103,8 @@ class AKASHI_CORE_EXPORT CoreModerationService : public ModerationService
   private:
     void scheduleSanctionLift(const QString &f_ipid, const QString &f_sanction, const QDateTime &f_until);
     void onSanctionExpired(const QString &f_ipid, const QString &f_sanction);
-    void applySanctionToSession(ClientSession *f_client, const QString &f_sanction, const QString &f_data);
-    void clearSanctionOnSession(ClientSession *f_client, const QString &f_sanction);
+    void applySanctionToPerson(ClientPerson *f_client, const QString &f_sanction, const QString &f_data);
+    void clearSanctionOnPerson(ClientPerson *f_client, const QString &f_sanction);
 
     // The one that was here last with this IPID.
     Person personWithIpid(const QString &f_ipid) const;

@@ -1,10 +1,11 @@
 #include "core/actions/character_actions.h"
 
 #include "akashi/area_rule.h"
+#include "akashi/sanctions.h"
 #include "core/actions/evidence_actions.h"
 #include "core/broadcaster.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/player_directory.h"
 #include "protocol/ao2/handshake.h"
 #include "protocol/ao2/players.h"
@@ -45,10 +46,8 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
     }
 
     const auto l_permission = [&](const ClientIdentity &f_identity) -> Refusal {
-        const ClientSession &l_session = *f_identity.session();
-        const bool l_is_cursed = l_session.isCharCursed() && !l_session.charCurseList().contains(f_change.character_id);
         // Somebody with a curse may still look at the character list.
-        const bool l_is_allowed = !l_is_cursed || (f_change.character_id < 0 && f_change.shows_selection);
+        const bool l_is_allowed = f_identity.person().mayPlay(f_change.character_id) || (f_change.character_id < 0 && f_change.shows_selection);
         return l_is_allowed && f_change.character_id < m_characters.count() ? std::nullopt : Refusal(QString());
     };
     bool l_is_changed = false;
@@ -66,7 +65,7 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
             return l_refusal;
         }
         f_change.from_character_id = m_characters.idOf(l_who->character());
-        if (f_change.character_id < 0 && l_who->session()->isCharCursed()) {
+        if (f_change.character_id < 0 && l_who->person().hasSanction(sanction::charcurse)) {
             // Without a character they would be free of the curse, so they
             // keep it and only see the list.
             f_change.character_id = f_change.from_character_id;

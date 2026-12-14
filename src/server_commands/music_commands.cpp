@@ -3,9 +3,10 @@
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
 #include "akashi/permissions.h"
+#include "akashi/sanctions.h"
 #include "core/actions/music_actions.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/server_parts.h"
 #include "server_commands/moderation_commands.h"
@@ -18,7 +19,7 @@ void cmdPlay(CommandContext &f_context)
 {
     QString l_song = f_context.arguments().join(" ");
     if (l_song == "sin.mp3" && f_context.canPerform(akashi::permission::change_music)) {
-        f_context.identity().session()->closeSocket();
+        f_context.identity().person().closeConnection();
         return;
     }
     replyWith(f_context, f_context.parts().music_actions->play(f_context.identity().actor(), f_context.areaId(), {l_song, music::Source::Play}));

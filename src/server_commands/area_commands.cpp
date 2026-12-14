@@ -6,7 +6,7 @@
 #include "core/actions/background_actions.h"
 #include "core/actions/movement_actions.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/player_directory.h"
 #include "core/server_parts.h"
@@ -40,7 +40,7 @@ static QStringList buildAreaList(CommandContext &f_context, int f_area_index)
 
     const QList<ClientIdentity *> l_identities = l_parts.players->identities();
     for (const ClientIdentity *l_identity : l_identities) {
-        if (l_identity->areaId() == f_area_index && l_identity->session()->isJoined()) {
+        if (l_identity->areaId() == f_area_index && l_identity->person().isJoined()) {
             QString l_char_entry = "[" + QString::number(l_identity->id()) + "] " + l_identity->character();
             if (l_identity->character().isEmpty()) {
                 l_char_entry += "Spectator";
@@ -52,7 +52,7 @@ static QStringList buildAreaList(CommandContext &f_context, int f_area_index)
                 l_char_entry.insert(0, "[CM] ");
             }
             if (f_context.canPerform(akashi::permission::see_ipids)) {
-                l_char_entry += " (" + l_identity->session()->ipid() + ", " + (l_identity->session()->software().isEmpty() ? QString("unknown client") : l_identity->session()->software()) + "): " + l_identity->oocName();
+                l_char_entry += " (" + l_identity->person().ipid + ", " + (l_identity->person().software.isEmpty() ? QString("unknown client") : l_identity->person().software) + "): " + l_identity->oocName();
             }
             l_entries.append(l_char_entry);
         }

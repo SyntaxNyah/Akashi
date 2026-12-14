@@ -382,12 +382,12 @@ Refusal Actions::makePackets(Run &f_run, const ActionValues &f_values, const Pac
     f_run.only_area = !f_receives;
     const QList<ClientIdentity *> l_identities = m_players.identities();
     const QList<QPointer<ClientIdentity>> l_receivers(l_identities.begin(), l_identities.end());
-    QSet<const ClientSession *> l_reached;
+    QSet<const ClientPerson *> l_reached;
     for (const QPointer<ClientIdentity> &l_identity : l_receivers) {
-        if (!l_identity || !(f_receives ? !l_reached.contains(l_identity->session()) && f_receives(*l_identity) : isInvolved(f_run, *l_identity))) {
+        if (!l_identity || !(f_receives ? !l_reached.contains(&l_identity->person()) && f_receives(*l_identity) : isInvolved(f_run, *l_identity))) {
             continue;
         }
-        l_reached.insert(l_identity->session());
+        l_reached.insert(&l_identity->person());
         QVariantMap l_seen = f_run.info.values;
         bool l_is_hidden = false;
         const Refusal l_failure = callEach<ActionView>(m_views, f_run.info.action, [&](const Hook<ActionView> &f_view) -> Refusal {

@@ -4,7 +4,7 @@
 #include "core/broadcaster.h"
 #include "core/character_list.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/permission_registry.h"
 #include "core/permission_setup.h"
 #include "core/player_directory.h"
@@ -106,7 +106,7 @@ std::optional<QString> WorldEditor::reload()
     const QVector<Place> l_places = places([](const ClientIdentity &) { return true; });
     const QList<ClientIdentity *> l_identities = m_players.identities();
     for (ClientIdentity *l_identity : l_identities) {
-        if (!l_identity->session()->isJoined()) {
+        if (!l_identity->person().isJoined()) {
             l_identity->setAreaId(0);
         }
     }
@@ -186,7 +186,7 @@ void WorldEditor::updateFloor(int f_floor_id) const
 {
     const QList<ClientIdentity *> l_identities = m_players.identities();
     for (ClientIdentity *l_identity : l_identities) {
-        if (l_identity->session()->isJoined() && m_world.floorIdForArea(l_identity->areaId()) == f_floor_id) {
+        if (l_identity->person().isJoined() && m_world.floorIdForArea(l_identity->areaId()) == f_floor_id) {
             l_identity->sendPacket(ao2::AreaListToClient{.names = l_identity->floorAreaNames()}.write());
             l_identity->sendFullArup();
         }
@@ -212,7 +212,7 @@ QVector<WorldEditor::Place> WorldEditor::places(const std::function<bool(const C
     QVector<Place> l_places;
     const QList<ClientIdentity *> l_identities = m_players.identities();
     for (ClientIdentity *l_identity : l_identities) {
-        if (l_identity->session()->isJoined() && f_counts(*l_identity)) {
+        if (l_identity->person().isJoined() && f_counts(*l_identity)) {
             l_places.append({l_identity, m_world.areaName(l_identity->areaId())});
         }
     }

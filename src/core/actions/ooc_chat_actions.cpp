@@ -4,6 +4,7 @@
 #include "akashi/log_event.h"
 #include "akashi/permissions.h"
 #include "core/client_identity.h"
+#include "core/client_person.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "protocol/ao2/chat.h"
@@ -64,7 +65,7 @@ OocChatActions::OocChatActions(Actions &f_actions, const World &f_world, const P
 Refusal OocChatActions::mayTalk(const ClientIdentity &f_identity, int f_area_id, Channel f_channel) const
 {
     // A muted moderator keeps the commands.
-    const bool l_is_staff = f_channel != Channel::Area && f_identity.isAuthenticated();
+    const bool l_is_staff = f_channel != Channel::Area && f_identity.person().isAuthenticated();
     if (!l_is_staff && !f_identity.canPerform(permission::ooc_chat)) {
         return "You are OOC muted, and cannot speak.";
     }
@@ -80,9 +81,9 @@ ActionReceivers OocChatActions::receivers(const Actor &f_actor, const OocMessage
 {
     switch (f_message.channel) {
     case Channel::Global:
-        return [](const ClientIdentity &f_identity) { return f_identity.isGlobalEnabled(); };
+        return [](const ClientIdentity &f_identity) { return f_identity.person().is_global_enabled; };
     case Channel::Advert:
-        return [](const ClientIdentity &f_identity) { return f_identity.isAdvertEnabled(); };
+        return [](const ClientIdentity &f_identity) { return f_identity.person().is_advert_enabled; };
     case Channel::Pm:
         return [&f_message](const ClientIdentity &f_identity) { return f_identity.id() == f_message.to; };
     case Channel::Moderators:
@@ -168,7 +169,7 @@ Outcome OocChatActions::say(const Actor &f_actor, int f_area_id, OocMessage f_me
             if (!l_to) {
                 return "Target ID not found!";
             }
-            if (l_to->isPmMuted()) {
+            if (l_to->person().is_pm_muted) {
                 return "That user is not receiving PMs.";
             }
             f_action.answer("PM sent to " + QString::number(f_message.to) + ". Message: " + f_message.message);

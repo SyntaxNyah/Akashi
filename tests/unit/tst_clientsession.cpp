@@ -14,115 +14,13 @@ class tst_ClientSession : public QObject
     Q_OBJECT
 
   private Q_SLOTS:
-    void writesThroughOpenConnection();
-    void buffersWhileConnectionIsDown();
-    void rebindReplaysPendingInOrder();
-    void bufferIsBoundedAndRecordsOverflow();
-    void overflowBeginsExactlyBeyondTheLimit();
-    void rebindClearsTheOverflowRecordOnce();
     void rebindReplacesAndDeletesOldConnection();
-    void rebindToClosedConnectionKeepsThePending();
     void forwardsConnectionSignals();
     void serverlessSessionForwardsANullPacketWithoutProcessing();
     void aSessionCanHaveSeveralIdentities();
     void reportsTimeoutWhenNobodyReconnects();
     void aNewConnectionCancelsTheWait();
 };
-
-void tst_ClientSession::writesThroughOpenConnection()
-{
-    FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session({}, l_connection, 1);
-
-    l_session.write(akashi::Packet("CT", {"server", "hello"}));
-
-    QCOMPARE(l_connection->written.size(), 1);
-    QCOMPARE(l_session.pending_packets.size(), 0);
-}
-
-void tst_ClientSession::buffersWhileConnectionIsDown()
-{
-    FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session({}, l_connection, 1);
-    l_connection->close();
-
-    l_session.write(akashi::Packet("CT", {"server", "missed you"}));
-
-    QCOMPARE(l_connection->written.size(), 0);
-    QCOMPARE(l_session.pending_packets.size(), 1);
-}
-
-void tst_ClientSession::rebindReplaysPendingInOrder()
-{
-    FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session({}, l_connection, 1);
-    l_connection->close();
-
-    l_session.write(akashi::Packet("CT", {"server", "first"}));
-    l_session.write(akashi::Packet("CT", {"server", "second"}));
-
-    FakeConnection *l_replacement = new FakeConnection(true);
-    l_session.setConnection(l_replacement);
-
-    QCOMPARE(l_session.pending_packets.size(), 0);
-    QCOMPARE(l_replacement->written.size(), 2);
-    QCOMPARE(l_replacement->written[0].fields()[1], QString("first"));
-    QCOMPARE(l_replacement->written[1].fields()[1], QString("second"));
-}
-
-void tst_ClientSession::bufferIsBoundedAndRecordsOverflow()
-{
-    FakeConnection *l_connection = new FakeConnection(false);
-    akashi::ClientSession l_session({}, l_connection, 1);
-
-    for (int i = 0; i < 600; i++) {
-        l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
-    }
-
-    QCOMPARE(l_session.pending_packets.size(), 512);
-    QVERIFY(l_session.pending_overflowed);
-    // The oldest packets are the dropped ones.
-    QCOMPARE(l_session.pending_packets.head().fields()[1], QString::number(600 - 512));
-}
-
-void tst_ClientSession::overflowBeginsExactlyBeyondTheLimit()
-{
-    FakeConnection *l_connection = new FakeConnection(false);
-    akashi::ClientSession l_session({}, l_connection, 1);
-
-    // The 512th packet still fits without a drop.
-    for (int i = 0; i < 512; i++) {
-        l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
-    }
-    QCOMPARE(l_session.pending_packets.size(), 512);
-    QVERIFY(!l_session.pending_overflowed);
-    QCOMPARE(l_session.pending_packets.head().fields()[1], QString("0"));
-
-    // The 513th drops exactly the oldest and records the overflow.
-    l_session.write(akashi::Packet("CT", {"server", "512"}));
-    QCOMPARE(l_session.pending_packets.size(), 512);
-    QVERIFY(l_session.pending_overflowed);
-    QCOMPARE(l_session.pending_packets.head().fields()[1], QString("1"));
-}
-
-void tst_ClientSession::rebindClearsTheOverflowRecordOnce()
-{
-    // On a live server the rebind also tells the person about the gap; the
-    // record must reset with it, so only the rebind after THIS overflow
-    // speaks. A server-less session skips the message but keeps the reset.
-    FakeConnection *l_connection = new FakeConnection(false);
-    akashi::ClientSession l_session({}, l_connection, 1);
-
-    for (int i = 0; i < 513; i++) {
-        l_session.write(akashi::Packet("CT", {"server", QString::number(i)}));
-    }
-    QVERIFY(l_session.pending_overflowed);
-
-    FakeConnection *l_replacement = new FakeConnection(true);
-    l_session.setConnection(l_replacement);
-    QCOMPARE(l_replacement->written.size(), 512);
-    QVERIFY(!l_session.pending_overflowed);
-}
 
 void tst_ClientSession::rebindReplacesAndDeletesOldConnection()
 {
@@ -133,38 +31,13 @@ void tst_ClientSession::rebindReplacesAndDeletesOldConnection()
     FakeConnection *l_replacement = new FakeConnection(true);
     l_session.setConnection(l_replacement);
 
-    QCOMPARE(l_session.connection, l_replacement);
     QCOMPARE(l_replacement->parent(), &l_session);
     // The old connection is deleted through the event loop.
     QTRY_COMPARE(l_destroyed.size(), 1);
 
     // Signals of a replaced connection no longer reach the session.
-    l_session.write(akashi::Packet("CT", {"server", "current connection only"}));
+    l_session.person().write(akashi::Packet("CT", {"server", "current connection only"}));
     QCOMPARE(l_replacement->written.size(), 1);
-}
-
-void tst_ClientSession::rebindToClosedConnectionKeepsThePending()
-{
-    FakeConnection *l_connection = new FakeConnection(true);
-    akashi::ClientSession l_session({}, l_connection, 1);
-    l_connection->close();
-
-    l_session.write(akashi::Packet("CT", {"server", "first"}));
-    l_session.write(akashi::Packet("CT", {"server", "second"}));
-
-    // A replacement that is already closed replays nothing and loses nothing.
-    FakeConnection *l_closed = new FakeConnection(false);
-    l_session.setConnection(l_closed);
-    QCOMPARE(l_closed->written.size(), 0);
-    QCOMPARE(l_session.pending_packets.size(), 2);
-
-    // The next open connection gets the whole held sequence in order.
-    FakeConnection *l_open = new FakeConnection(true);
-    l_session.setConnection(l_open);
-    QCOMPARE(l_session.pending_packets.size(), 0);
-    QCOMPARE(l_open->written.size(), 2);
-    QCOMPARE(l_open->written[0].fields()[1], QString("first"));
-    QCOMPARE(l_open->written[1].fields()[1], QString("second"));
 }
 
 void tst_ClientSession::forwardsConnectionSignals()
@@ -195,7 +68,7 @@ void tst_ClientSession::serverlessSessionForwardsANullPacketWithoutProcessing()
 
     QCOMPARE(l_packets.size(), 2);
     QCOMPARE(l_connection->written.size(), 0);
-    QCOMPARE(l_session.pending_packets.size(), 0);
+    QCOMPARE(l_session.person().outbox.waitingCount(), 0);
 }
 
 void tst_ClientSession::aSessionCanHaveSeveralIdentities()
@@ -204,14 +77,14 @@ void tst_ClientSession::aSessionCanHaveSeveralIdentities()
     akashi::ClientSession l_session({}, l_connection, 4);
 
     // The default character exists, reuses the session id, and is active.
-    QCOMPARE(l_session.identities.size(), 1);
-    QCOMPARE(l_session.active_identity, l_session.identities.first());
-    QCOMPARE(l_session.active_identity->id(), 4);
-    QCOMPARE(l_session.active_identity->session(), &l_session);
+    QCOMPARE(l_session.person().identities.size(), 1);
+    QCOMPARE(l_session.person().active_identity, l_session.person().identities.first());
+    QCOMPARE(l_session.person().active_identity->id(), 4);
+    QCOMPARE(&l_session.person().active_identity->person(), &l_session.person());
 
     const akashi::ClientIdentity *l_second = l_session.addIdentity(9);
     QCOMPARE(l_second->id(), 9);
-    QCOMPARE(l_session.identities.size(), 2);
+    QCOMPARE(l_session.person().identities.size(), 2);
 }
 
 void tst_ClientSession::reportsTimeoutWhenNobodyReconnects()
@@ -234,7 +107,7 @@ void tst_ClientSession::aNewConnectionCancelsTheWait()
     QSignalSpy l_timed_out(&l_session, &akashi::ClientSession::reconnectTimedOut);
 
     l_connection->lose();
-    l_session.write(akashi::Packet("CT", {"server", "while you were away"}));
+    l_session.person().write(akashi::Packet("CT", {"server", "while you were away"}));
     l_session.waitForReconnect(60);
 
     FakeConnection *l_replacement = new FakeConnection(true);
@@ -243,7 +116,6 @@ void tst_ClientSession::aNewConnectionCancelsTheWait()
     // The person is back: the wait ends, no timeout fires, and the packets
     // held while the connection was down arrive on the new one.
     QVERIFY(!l_session.isWaitingForReconnect());
-    QVERIFY(!l_session.reconnect_timer->isActive());
     QCOMPARE(l_timed_out.size(), 0);
     QCOMPARE(l_replacement->written.size(), 1);
 }

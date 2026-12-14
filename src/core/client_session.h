@@ -1,53 +1,36 @@
 #pragma once
 
-#include "akashi/action.h"
 #include "akashi_core_export.h"
 #include "connection/connection.h"
-#include "core/command_service.h"
-#include "core/permission_registry.h"
+#include "core/client_person.h"
 #include "core/server_parts.h"
 #include "packets/packet_context.h"
-#include "packets/packet_service.h"
 #include "protocol/ao2_format.h"
-#include "world/area.h"
 
-#include <QHostAddress>
 #include <QList>
 #include <QObject>
-#include <QQueue>
-#include <QSet>
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
 
-#include <memory>
 #include <optional>
 
 namespace akashi {
 
 class ClientIdentity;
-class TextFilterRegistry;
 struct Outcome;
 struct AuthOutcome;
 struct PacketSpec;
 
-// One connection and the person behind it: the login, mutes and other
-// punishments, what they want to receive, and the packet limit. What they play
-// is in their ClientIdentity. Packet handlers use this through PacketContext.
+// One connection: what comes in over it, the packet limit, and the wait for
+// somebody who lost it. Whom it belongs to is in ClientPerson, and what they
+// play is in their ClientIdentity. Packet handlers use this through
+// PacketContext.
 class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 {
     Q_OBJECT
 
   public:
-    // How far this connection has come: a fresh socket, past the handshake,
-    // or a full player in the world. The stage only ever moves forward.
-    enum class SessionStage
-    {
-        Connected,
-        Identified,
-        Joined,
-    };
-
     // Takes ownership of the connection. The session outlives any one socket:
     // its signals are the stable surface the server connects to, so a
     // reconnect can bind a fresh connection to the same session.
@@ -56,17 +39,17 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // Runs leave() as a safety net; the server normally calls it explicitly.
     ~ClientSession() override;
 
-    // Sends a packet, or holds it while the connection is down so a returning
-    // client gets it replayed. All outgoing packets go through here. The packet
-    // is for every player of the client; sendPacket() is for the active one.
-    void write(const Packet &f_packet);
+    ClientPerson &person() { return m_person; }
+    const ClientPerson &person() const { return m_person; }
+    // The one that the packet being handled is about, and otherwise the first.
+    ClientIdentity &identity() const { return *m_person.active_identity; }
 
     // Adopts a new connection for this session, replacing and deleting the
-    // old one, and sends whatever was held while no connection was open.
+    // old one. It gets the packets that had to wait.
     void setConnection(Connection *f_connection);
 
     // Keeps the session alive after its connection was lost: the characters
-    // stay visible and outgoing packets are held, until either a new
+    // stay visible and packets wait for them, until either a new
     // connection comes (the person came back) or the timer runs out and
     // reconnectTimedOut() tells the server to delete the session.
     void waitForReconnect(int f_grace_seconds);
@@ -75,96 +58,18 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     // needs the place. setConnection calls this when a new one comes.
     void cancelReconnectWait();
 
-    bool isWaitingForReconnect() const { return waiting_for_reconnect; }
+    bool isWaitingForReconnect() const { return m_is_waiting; }
 
     // Adds an identity. PlayerDirectory has the numbers and has to know it.
     ClientIdentity *addIdentity(int f_id);
 
-    // The first one is there from the start, with the number of the session, and
-    // stays to the end.
-    QList<ClientIdentity *> identities;
-
-    // The one that the packet being handled is about, and otherwise the first.
-    ClientIdentity *active_identity = nullptr;
-
-    Connection *connection = nullptr;
-
-    // Outgoing packets held while the connection is down, sent once a new
-    // one binds. Bounded: when full the oldest is dropped, and the person
-    // is told about the gap when they reconnect.
-    QQueue<Packet> pending_packets;
-    bool pending_overflowed = false;
-    int id = 0;
-    QHostAddress remote_ip;
-    QString session_hwid;
-    QString session_ipid;
-    QString session_full_ipid;
-
-    // The server's packet pipeline.
-
-    // Authentication.
-    bool authenticated = false;
-    QString acl_role_id;
-    QString moderator_name;
-    QString password;
-    bool logging_in = false;
-
-    // Idle tracking.
-    bool afk = false;
-    QTimer *afk_timer = nullptr;
-
-    // Set while the session survives a lost connection, bounded by the timer.
-    bool waiting_for_reconnect = false;
-    QTimer *reconnect_timer = nullptr;
-
-    // Rate limiter.
-    qint64 rate_limit_tick = 0;
-    int packet_count = 0;
-
-    // Active per-person punishments, keyed by id so plugins can add their
-    // own without a new field.
-    QSet<QString> sanctions;
-    QList<int> charcurse_list;
-
-    bool hasSanction(const QString &f_id) const { return sanctions.contains(f_id); }
-    void setSanction(const QString &f_id, bool f_active);
-
-    // Receive-preferences: what this person wants delivered to them.
-    bool advert_enabled = true;
-    bool pm_muted = false;
-    bool global_enabled = true;
-    QList<bool> casing_preferences = {false, false, false, false, false};
-
-    // The character id AO uses for "no character": a spectator.
-    const int SPECTATOR_ID = -1;
-
-    QString ipid() const;
-    // Only for storing and checking. People and plugins get ipid().
-    const QString &fullIpid() const { return session_full_ipid; }
-    SessionStage stage() const;
-
-    // Moves the lifecycle forward; a lower or equal stage is a no-op.
-    void advanceStage(SessionStage f_stage);
     bool isJoined() const override;
     bool isAuthenticated() const override;
     int sessionId() const override;
     int playerId() const override;
-
-    // These are about the active identity.
-    QString name() const;
-    void setName(const QString &f_name);
     QString character() const override;
-    void setCharacter(const QString &f_character);
-    QString characterName() const;
-    void setCharacterName(const QString &f_showname);
-    int areaId() const;
-    void setAreaId(const int f_area_id);
 
     void sendServerMessage(const QString &message) override;
-
-    // The OOC login prompt: a parser over the authenticate verb, keeping
-    // the historic prompt dance byte for byte.
-    void loginAttempt(QString message);
 
     // Applies an authentication outcome to this session: the AUTH verdict
     // packet, the messages, the throttle record and the login log.
@@ -185,9 +90,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void setHwid(const QString &f_hwid) override;
     void identify(const QString &f_software, const QString &f_version) override;
     std::optional<QString> refuseClient(const QString &f_software, const QString &f_version) const override;
-    // The program of the client and its version, like "AO2 2.10.0", as it says
-    // itself. Empty before the client said it.
-    QString software() const { return m_software; }
     void markJoined() override;
     void finishJoin() override;
     bool addPlayer() override;
@@ -226,31 +128,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     int characterId() const override;
     std::optional<QString> applyTextFilters(const QString &f_text, akashi::TextChannel f_channel) const override;
 
-    bool isAfk() const;
-    // Marks all of their identities, or takes the mark away.
-    void setAfk(bool f_afk);
-    bool isPmMuted() const;
-    void setPmMuted(bool f_pm_muted);
-    bool isAdvertEnabled() const;
-    void setAdvertEnabled(bool f_advert_enabled);
-    bool isCharCursed() const;
-    void setCharCursed(bool f_char_cursed);
-
-    QHostAddress remoteIp() const;
-    QString moderatorName() const;
-    void setModeratorName(const QString &f_name);
-    QString aclRoleId() const;
-    void setAclRoleId(const QString &f_role_id);
-    void setAuthenticated(bool f_state);
-
-    void setInLoginPrompt(bool f_in_login_prompt);
-    bool isGlobalEnabled() const;
-    void setGlobalEnabled(bool f_global_enabled);
-    QList<bool> casingPreferences() const;
-    QList<int> charCurseList() const;
-    void addCharCurse(int f_char_id);
-    void clearCharCurse();
-    void closeSocket();
     bool hasSong(const QString &f_name) const override;
     void pickSong(const QString &f_entry, int f_effects) override;
 
@@ -280,8 +157,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void leave();
 
     void sendPacket(const akashi::Packet &packet) override;
-    void sendPacket(QString header, QStringList contents);
-    void sendPacket(QString header);
 
     void onAfkTimeout();
 
@@ -301,9 +176,21 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
     void reconnectTimedOut();
 
   private:
-    // Where the connection stands in its lifecycle; advanceStage moves it.
-    SessionStage m_stage = SessionStage::Connected;
-    QString m_software;
+    ServerParts m_parts;
+    ClientPerson m_person;
+    Connection *m_connection = nullptr;
+
+    bool m_is_waiting = false;
+    QTimer *m_reconnect_timer;
+    QTimer *m_afk_timer;
+
+    // The packet limit counts every second anew.
+    qint64 m_packet_second = 0;
+    int m_packet_count = 0;
+
+    QString m_character_password;
+
+    int areaId() const;
 
     // Tells the player why something was not done, or the answer.
     void tellOutcome(const Outcome &f_outcome);
@@ -314,8 +201,6 @@ class AKASHI_CORE_EXPORT ClientSession : public QObject, public PacketContext
 
     // Set once leave() has run, making it idempotent.
     bool m_left = false;
-
-    ServerParts m_parts;
 
     // Turns text from the connection into packets. Text that cannot be read
     // becomes a null packet, so it still counts towards the message limit.

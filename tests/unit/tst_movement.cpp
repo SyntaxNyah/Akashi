@@ -72,20 +72,20 @@ struct Rig
             connections.append(new akashi::FakeConnection(true));
             const int l_id = players.takeId();
             auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
-            l_client->setAreaId(l_id == 2 ? 1 : 0);
-            ClientIdentity &l_identity = *l_client->active_identity;
+            l_client->identity().setAreaId(l_id == 2 ? 1 : 0);
+            ClientIdentity &l_identity = l_client->identity();
             l_identity.setCharacter(characters.nameOf(l_character));
             l_identity.char_id = l_character;
             l_identity.spectator = false;
-            area(l_client->areaId()).enter(l_character, l_id);
-            players.addSession(l_client);
+            area(l_client->identity().areaId()).enter(l_character, l_id);
+            players.addClient(&l_client->person());
             clients.append(l_client);
         }
     }
     ~Rig() { qDeleteAll(clients); }
 
     Area &area(int f_id = 0) { return *world.areaById(f_id); }
-    ClientIdentity &who(int f_client = 0) { return *clients[f_client]->active_identity; }
+    ClientIdentity &who(int f_client = 0) { return clients[f_client]->identity(); }
     Outcome move(int f_client, int f_area) { return movement.changeArea(who(f_client).actor(), {f_area}); }
     Outcome pick(int f_client, akashi::CharacterChange f_change) { return character.change(who(f_client).actor(), who(f_client).areaId(), f_change); }
 
@@ -287,8 +287,8 @@ void tst_Movement::givingACharacterBack()
 void tst_Movement::aCurseKeepsTheCharacter()
 {
     Rig l_rig;
-    l_rig.clients[0]->setCharCursed(true);
-    l_rig.clients[0]->addCharCurse(0);
+    l_rig.clients[0]->person().setSanction(akashi::sanction::charcurse, true);
+    l_rig.clients[0]->person().charcurse_list.append(0);
     QVERIFY(!l_rig.pick(0, {2}).is_done);
     QVERIFY(!l_rig.pick(0, {-1}).is_done);
     QVERIFY(l_rig.received(0).isEmpty());
@@ -330,7 +330,7 @@ void tst_Movement::whoIsGoneIsNotBroughtBack()
     QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("failed in change_area"));
     l_rig.actions.addView("change_area", 0, [&](const ActionInfo &, int, QVariantMap &f_values) {
         if (l_rig.players.identityById(0)) {
-            l_rig.players.removeSession(0);
+            l_rig.players.removeClient(0);
             l_rig.movement.leave(l_rig.who(0));
         }
         f_values["nonsense"] = 1;

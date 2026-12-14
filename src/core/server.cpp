@@ -38,6 +38,7 @@
 #include "core/auth_throttle.h"
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_list_sender.h"
 #include "core/command_service.h"
@@ -620,16 +621,9 @@ void Server::onConnected(Connection *f_connection)
     // When the server is full, a client waiting on a reconnect gives up its
     // place first: a person actually arriving beats one who may come back.
     if (m_players.isFull()) {
-        ClientSession *l_waiting_client = nullptr;
-        const QVector<ClientSession *> l_current_clients = m_players.sessions();
-        for (ClientSession *i_client : l_current_clients) {
-            if (i_client->isWaitingForReconnect()) {
-                l_waiting_client = i_client;
-                break;
-            }
-        }
-        if (l_waiting_client) {
-            removeSession(l_waiting_client);
+        const auto l_waiting = std::find_if(m_sessions.cbegin(), m_sessions.cend(), std::mem_fn(&ClientSession::isWaitingForReconnect));
+        if (l_waiting != m_sessions.cend()) {
+            removeSession(*l_waiting);
         }
     }
 
@@ -645,22 +639,24 @@ void Server::onConnected(Connection *f_connection)
     int user_id = m_players.takeId();
     ClientSession *client = new ClientSession(m_parts, f_connection, user_id);
 
+    ClientPerson &l_person = client->person();
+
     bool is_at_multiclient_limit = false;
-    client->session_full_ipid = m_database->fullIpidOf(client->remoteIp());
-    client->session_ipid = shortIpid(client->fullIpid());
-    const std::optional<BanInfo> l_ban = m_database->bans.activeByIpid(client->fullIpid());
+    l_person.full_ipid = m_database->fullIpidOf(l_person.address);
+    l_person.ipid = shortIpid(l_person.full_ipid);
+    const std::optional<BanInfo> l_ban = m_database->bans.activeByIpid(l_person.full_ipid);
     // O(1) same-origin tally from the directory: the new client is not
     // filed yet, so +1 counts its own arrival. This replaces an O(N) scan
     // over every connected client that made a join storm O(N^2).
-    int multiclient_count = m_players.sameIpCount(client->remoteIp()) + 1;
+    int multiclient_count = m_players.sameIpCount(l_person.address) + 1;
 
-    if (multiclient_count > m_settings->multiclient_limit() && !client->remoteIp().isLoopback())
+    if (multiclient_count > m_settings->multiclient_limit() && !l_person.address.isLoopback())
         is_at_multiclient_limit = true;
 
     if (l_ban) {
         const QString ban_duration = l_ban->untilText(QStringLiteral("Permanently."));
         const QString l_reason = "Reason: " + l_ban->reason + "\nBan ID: " + QString::number(l_ban->id) + "\nUntil: " + ban_duration;
-        client->write(ao2::DisconnectToClient{.reason = l_reason}.write());
+        l_person.write(ao2::DisconnectToClient{.reason = l_reason}.write());
     }
     if (l_ban || is_at_multiclient_limit) {
         m_players.returnId(user_id);
@@ -671,16 +667,17 @@ void Server::onConnected(Connection *f_connection)
         return;
     }
 
-    if (m_network_bans.contains(client->remoteIp())) {
-        client->write(ao2::DisconnectToClient{.reason = "Your IP has been banned by a moderator."}.write());
+    if (m_network_bans.contains(l_person.address)) {
+        l_person.write(ao2::DisconnectToClient{.reason = "Your IP has been banned by a moderator."}.write());
         m_players.returnId(user_id);
         connect(f_connection, &Connection::closed, client, &QObject::deleteLater);
         f_connection->close();
         return;
     }
 
-    m_players.addSession(client);
-    m_moderation->applyStoredSanctions(client);
+    m_sessions.append(client);
+    m_players.addClient(&l_person);
+    m_moderation->applyStoredSanctions(l_person);
     connect(client, &ClientSession::connectionClosed, this, std::bind_front(&Server::onConnectionClosed, this, client));
     connect(client, &ClientSession::identityKnown, this, std::bind_front(&Server::takeOldPlace, this, client));
     connect(client, &ClientSession::reconnectTimedOut, this, std::bind_front(&Server::removeSession, this, client));
@@ -693,11 +690,12 @@ void Server::onConnected(Connection *f_connection)
 
 void Server::takeOldPlace(ClientSession *f_returning)
 {
-    const QVector<ClientSession *> l_clients = m_players.sessions();
-    for (ClientSession *l_client : l_clients) {
+    const ClientPerson &l_person = f_returning->person();
+    const QList<ClientSession *> l_sessions = m_sessions;
+    for (ClientSession *l_client : l_sessions) {
         if (l_client != f_returning && l_client->isWaitingForReconnect() &&
-            l_client->ipid() == f_returning->ipid() && l_client->hwid() == f_returning->hwid()) {
-            m_movement_actions->takeOver(*l_client->active_identity, *f_returning->active_identity);
+            l_client->person().ipid == l_person.ipid && l_client->person().hwid == l_person.hwid) {
+            m_movement_actions->takeOver(l_client->identity(), f_returning->identity());
             l_client->cancelReconnectWait();
             removeSession(l_client);
             // Another one may belong to their second client.
@@ -713,7 +711,7 @@ void Server::onConnectionClosed(ClientSession *f_client, DisconnectKind f_kind)
     // period. A clean close, a client that never joined, or no grace
     // configured means removal right away.
     const int l_grace_seconds = m_settings->reconnect_grace();
-    if (f_kind == DisconnectKind::Lost && l_grace_seconds > 0 && f_client->stage() == ClientSession::SessionStage::Joined) {
+    if (f_kind == DisconnectKind::Lost && l_grace_seconds > 0 && f_client->isJoined()) {
         f_client->waitForReconnect(l_grace_seconds);
         return;
     }
@@ -722,29 +720,31 @@ void Server::onConnectionClosed(ClientSession *f_client, DisconnectKind f_kind)
 
 void Server::removeSession(ClientSession *f_client)
 {
+    ClientPerson &l_person = f_client->person();
     PlayerDisconnectedEvent l_event;
     l_event.client_session_id = f_client->sessionId();
-    l_event.client_identity_id = f_client->active_identity->id();
+    l_event.client_identity_id = f_client->identity().id();
     l_event.was_joined = f_client->isJoined();
-    l_event.ipid = f_client->ipid();
-    l_event.hwid = f_client->hwid();
-    l_event.char_name = f_client->characterName();
+    l_event.ipid = l_person.ipid;
+    l_event.hwid = l_person.hwid;
+    l_event.char_name = f_client->identity().showname();
     l_event.ooc_name = f_client->oocName();
 
     const bool l_was_joined = f_client->isJoined();
     if (l_was_joined) {
-        m_moderation->rememberLeft(*f_client);
+        m_moderation->rememberLeft(l_person);
     }
-    m_players.removeSession(f_client->sessionId());
+    m_sessions.removeOne(f_client);
+    m_players.removeClient(f_client->sessionId());
     // Withdraw the client's presence while it is alive, then delete it - the
     // destructor never does the real teardown.
     f_client->leave();
     if (!l_was_joined) {
         // It may have taken over the areas of a lost connection already.
-        m_movement_actions->giveUpAreas(*f_client->active_identity);
+        m_movement_actions->giveUpAreas(f_client->identity());
     }
     if (l_was_joined) {
-        for (ClientIdentity *l_identity : std::as_const(f_client->identities)) {
+        for (ClientIdentity *l_identity : std::as_const(l_person.identities)) {
             m_player_list.removeIdentity(l_identity);
         }
     }
@@ -825,7 +825,7 @@ void Server::shutdown()
         return;
     }
     setStage(Stage::Draining);
-    const QVector<ClientSession *> l_connected = m_players.sessions();
+    const QList<ClientSession *> l_connected = m_sessions;
     for (ClientSession *l_client : l_connected) {
         if (l_client->isJoined()) {
             l_client->sendServerMessage(QStringLiteral("The server is shutting down."));
@@ -835,13 +835,13 @@ void Server::shutdown()
         m_plugin_manager->shutdownAll();
     }
     for (ClientSession *l_client : l_connected) {
-        l_client->closeSocket();
+        l_client->closeConnection();
     }
 
     // Empty the roster first so no teardown broadcast writes to a neighbour
     // mid-destruction, then delete synchronously - a deleteLater posted here
     // never runs, because the event loop is already gone at this point.
-    const QVector<ClientSession *> l_clients = m_players.sessions();
+    const QList<ClientSession *> l_clients = std::exchange(m_sessions, {});
     m_players.clear();
     // Drop the observer's player pointers too: deleting the sessions below
     // destroys their ClientIdentity children, and the observer would otherwise be

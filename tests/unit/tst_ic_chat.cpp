@@ -74,14 +74,14 @@ struct Rig
             connections.last()->setPeerAddress(QHostAddress(QStringLiteral("10.0.0.%1").arg(connections.size())));
             const int l_id = players.takeId();
             auto *l_client = new akashi::ClientSession(l_parts, connections.last(), l_id);
-            l_client->session_ipid = "ipid of " + l_client->remoteIp().toString();
-            l_client->setName(l_name);
-            l_client->setAreaId(l_id == 2 ? 1 : 0);
-            l_client->active_identity->char_id = l_id;
-            l_client->active_identity->setCharacter(characters.nameOf(l_id));
-            l_client->active_identity->spectator = false;
-            world.areaById(l_client->areaId())->enter(l_id, l_id);
-            players.addSession(l_client);
+            l_client->person().ipid = "ipid of " + l_client->person().address.toString();
+            l_client->identity().setOocName(l_name);
+            l_client->identity().setAreaId(l_id == 2 ? 1 : 0);
+            l_client->identity().char_id = l_id;
+            l_client->identity().setCharacter(characters.nameOf(l_id));
+            l_client->identity().spectator = false;
+            world.areaById(l_client->identity().areaId())->enter(l_id, l_id);
+            players.addClient(&l_client->person());
             clients.append(l_client);
         }
     }
@@ -91,7 +91,7 @@ struct Rig
 
     void grant(const QString &f_permission, int f_client)
     {
-        permissions.addGrant({f_permission, akashi::Audience::person(clients[f_client]->ipid()), akashi::GrantScope::Server, -1, "core"});
+        permissions.addGrant({f_permission, akashi::Audience::person(clients[f_client]->person().ipid), akashi::GrantScope::Server, -1, "core"});
     }
 
     // What a client sends for a plain message.
@@ -102,18 +102,18 @@ struct Rig
         l_line.char_name = characters.nameOf(f_client);
         l_line.emote = "normal";
         l_line.side = "def";
-        l_line.showname = clients[f_client]->name();
+        l_line.showname = clients[f_client]->oocName();
         return l_line;
     }
     akashi::Outcome say(const IcLine &f_line, int f_client = 0)
     {
         QCoreApplication::processEvents(); // until the next message may come
-        return chat.say(clients[f_client]->active_identity->actor(), clients[f_client]->areaId(), f_line);
+        return chat.say(clients[f_client]->identity().actor(), clients[f_client]->identity().areaId(), f_line);
     }
     akashi::Outcome say(const QString &f_text, int f_client = 0) { return say(line(f_text, f_client), f_client); }
 
     akashi::Area &area() { return *world.areaById(0); }
-    akashi::ClientIdentity &player(int f_client = 0) { return *clients[f_client]->active_identity; }
+    akashi::ClientIdentity &player(int f_client = 0) { return clients[f_client]->identity(); }
     void addRule(const QString &f_event, const QString &f_reason)
     {
         world.floorById(0)->before_rules.append({f_event, "test", [f_reason](const akashi::RuleContext &) -> akashi::RuleVerdict { return {false, f_reason}; }, "test", {}});
@@ -516,13 +516,13 @@ void tst_IcChat::pluginsCanSpeakAndChangeWhatIsSaid()
     l_rig.say("hello");
     l_rig.heard(1);
     QCoreApplication::processEvents();
-    QVERIFY(l_rig.actions.perform(l_rig.clients[0]->active_identity->actor(), 0, "say_ic", {{"message", "by command"}}).is_done);
+    QVERIFY(l_rig.actions.perform(l_rig.clients[0]->identity().actor(), 0, "say_ic", {{"message", "by command"}}).is_done);
     l_heard = l_rig.heard(1).value(0);
     QCOMPARE(l_heard.char_name, QString("Phoenix"));
     QCOMPARE(l_heard.emote, QString("normal"));
     QCOMPARE(l_heard.side, QString("def"));
     QCOMPARE(l_heard.showname, QString("Anna"));
-    QVERIFY(!l_rig.chat.say(l_rig.clients[0]->active_identity->actor(), 1, l_rig.line("far away")).is_done);
+    QVERIFY(!l_rig.chat.say(l_rig.clients[0]->identity().actor(), 1, l_rig.line("far away")).is_done);
 
     l_rig.actions.addChange("say_ic", 0, [](const ActionInfo &, QVariantMap &f_values) { f_values["text_color"] = 4; }, "test");
     l_rig.actions.addView("say_ic", 0, [](const ActionInfo &, int f_client, QVariantMap &f_values) { f_values["message"] = "for " + QString::number(f_client); return f_client != 1; }, "test");

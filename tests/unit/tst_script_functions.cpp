@@ -3,6 +3,7 @@
 #include "akashi/script_functions.h"
 #include "akashi/server_plugin_context.h"
 #include "akashi/server_script_functions.h"
+#include "core/client_identity.h"
 #include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/exit_code.h"
@@ -107,14 +108,14 @@ ClientSession *tst_ScriptFunctions::join()
     const auto l_players = m_server->parts().services->resolve<PlayerDirectory>(QStringLiteral("akashi.players"));
     const int l_id = l_players->takeId();
     auto *l_client = new ClientSession(m_server->parts(), new FakeConnection, l_id);
-    l_client->session_ipid = "ipid of " + l_client->remoteIp().toString();
-    l_players->addSession(l_client);
+    l_client->person().ipid = "ipid of " + l_client->person().address.toString();
+    l_players->addClient(&l_client->person());
     return l_client;
 }
 
 void tst_ScriptFunctions::runAs(ClientSession *f_invoker, ClientSession *f_target)
 {
-    m_command = std::make_unique<CommandContext>(*f_invoker, m_server->parts(), QStringList{QString::number(f_target->sessionId())}, QStringLiteral("test"));
+    m_command = std::make_unique<CommandContext>(f_invoker->identity(), m_server->parts(), QStringList{QString::number(f_target->sessionId())}, QStringLiteral("test"));
 }
 
 void tst_ScriptFunctions::init()
@@ -123,7 +124,7 @@ void tst_ScriptFunctions::init()
     l_info.id = QStringLiteral("test.script");
     l_info.uses = {QStringLiteral("commands"), QStringLiteral("rules"), QStringLiteral("text-filters")};
     m_context = std::make_unique<ServerPluginContext>(m_server->parts().services, l_info);
-    m_invoker->setAuthenticated(false);
+    m_invoker->person().setAuthenticated(false);
     runAs(m_invoker, m_target);
 }
 
@@ -152,7 +153,7 @@ void tst_ScriptFunctions::commandGetsItsContextAndArguments()
 
     const QStringList l_arguments{QStringLiteral("ü"), QStringLiteral("2")};
     const auto l_commands = m_server->parts().services->resolve<CommandService>(QStringLiteral("akashi.commands"));
-    CommandContext l_context(*m_invoker, m_server->parts(), l_arguments, QStringLiteral("testdice"));
+    CommandContext l_context(m_invoker->identity(), m_server->parts(), l_arguments, QStringLiteral("testdice"));
     l_commands->handler(QStringLiteral("testdice"))(l_context);
     QCOMPARE(l_seen.identity_id, m_invoker->sessionId());
     QCOMPARE(l_seen.arguments, l_arguments);
@@ -269,23 +270,23 @@ void tst_ScriptFunctions::failedMigrationIsUndone()
 void tst_ScriptFunctions::builtInSanctionNeedsTheInvokersPermission()
 {
     QVERIFY(!akashi_target_set_sanction(command(), 0, TEXT_ARG("muted"), 1));
-    QVERIFY(!m_target->hasSanction(sanction::muted));
+    QVERIFY(!m_target->person().hasSanction(sanction::muted));
 
-    m_invoker->setAuthenticated(true);
+    m_invoker->person().setAuthenticated(true);
     QVERIFY(akashi_target_set_sanction(command(), 0, TEXT_ARG("muted"), 1));
     QVERIFY(akashi_target_has_sanction(command(), 0, TEXT_ARG("muted")));
 
     // Lifting it takes the same permission.
-    m_invoker->setAuthenticated(false);
+    m_invoker->person().setAuthenticated(false);
     QVERIFY(!akashi_target_set_sanction(command(), 0, TEXT_ARG("muted"), 0));
-    QVERIFY(m_target->hasSanction(sanction::muted));
-    m_target->setSanction(sanction::muted, false);
+    QVERIFY(m_target->person().hasSanction(sanction::muted));
+    m_target->person().setSanction(sanction::muted, false);
 }
 
 void tst_ScriptFunctions::ownSanctionIsUpToTheScript()
 {
     QVERIFY(akashi_target_set_sanction(command(), 0, TEXT_ARG("sparkle"), 1));
-    QVERIFY(m_target->hasSanction(QStringLiteral("sparkle")));
+    QVERIFY(m_target->person().hasSanction(QStringLiteral("sparkle")));
     QVERIFY(akashi_target_set_sanction(command(), 0, TEXT_ARG("sparkle"), 0));
 }
 
@@ -293,12 +294,12 @@ void tst_ScriptFunctions::movingSomebodyNeedsTheInvokersPermission()
 {
     QVERIFY(m_server->parts().world->areaCount() > 1);
     QVERIFY(!akashi_target_change_area(command(), 0, 1));
-    QCOMPARE(m_target->areaId(), 0);
+    QCOMPARE(m_target->identity().areaId(), 0);
 
     // Moving oneself takes nothing.
     runAs(m_invoker, m_invoker);
     QVERIFY(akashi_target_change_area(command(), 0, 1));
-    QCOMPARE(m_invoker->areaId(), 1);
+    QCOMPARE(m_invoker->identity().areaId(), 1);
     QVERIFY(!akashi_target_change_area(command(), 0, 9999));
     QVERIFY(akashi_target_change_area(command(), 0, 0));
 }

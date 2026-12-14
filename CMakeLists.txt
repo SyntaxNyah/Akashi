@@ -130,6 +130,8 @@ set(AKASHI_SOURCES
   src/core/scheduler.cpp
   src/core/include/core/scheduler.h
   src/include/akashi/schedule.h
+  src/core/client_person.cpp
+  src/core/client_person.h
   src/core/client_session.cpp
   src/core/client_session.h
   src/core/command_context.cpp
@@ -163,6 +165,8 @@ set(AKASHI_SOURCES
   src/core/client_identity.cpp
   src/core/include/core/client_identity.h
   src/core/server_settings.h
+  src/core/outbox.cpp
+  src/core/outbox.h
   src/core/server.cpp
   src/core/server.h
   src/core/core_text_filters.cpp

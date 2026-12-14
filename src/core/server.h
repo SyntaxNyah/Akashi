@@ -27,6 +27,7 @@
 #include "core/text_data.h"
 #include "world/floodguard.h"
 
+#include <QList>
 #include <QObject>
 #include <QString>
 
@@ -40,6 +41,7 @@ class Actions;
 class Area;
 class Connection;
 class ConsoleMenu;
+class ClientSession;
 class CoreTextFilters;
 class DatabaseService;
 class DatabaseTasks;
@@ -182,6 +184,8 @@ class AKASHI_CORE_EXPORT Server : public QObject
     // The IC rate limit of the whole server; areas each have their own.
     Floodguard m_message_floodguard;
     PlayerDirectory m_players;
+    // The oldest first.
+    QList<ClientSession *> m_sessions;
     PlayerList m_player_list;
 
     std::unique_ptr<LoginSetup> m_login_setup;

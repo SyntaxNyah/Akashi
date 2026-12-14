@@ -8,7 +8,7 @@
 #include "core/authenticator_registry.h"
 #include "core/broadcaster.h"
 #include "core/character_list.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/permission_registry.h"
 #include "core/server_parts.h"
 #include "core/text_filter_registry.h"
@@ -26,40 +26,47 @@
 
 namespace akashi {
 
-ClientIdentity::ClientIdentity(int f_id, ClientSession *f_session, const ServerParts &f_parts) :
-    QObject(f_session),
+ClientIdentity::ClientIdentity(int f_id, ClientPerson &f_person, const ServerParts &f_parts) :
+    QObject(&f_person),
     m_id(f_id),
-    m_session(f_session),
+    m_person(f_person),
     m_parts(f_parts)
-{}
+{
+    connect(&m_person, &ClientPerson::afkChanged, this, &ClientIdentity::showAfk);
+}
+
+void ClientIdentity::showAfk(bool f_is_afk)
+{
+    static const QString s_mark = QStringLiteral(" [AFK]");
+    QString l_name = m_showname;
+    if (l_name.endsWith(s_mark)) {
+        l_name.chop(s_mark.size());
+    }
+    setShowname(f_is_afk ? l_name + s_mark : l_name);
+}
 
 Actor ClientIdentity::actor() const
 {
-    return {.client_session_id = m_session->sessionId(),
+    return {.client_session_id = m_person.sessionId(),
             .client_identity_id = m_id,
             .character_id = m_parts.characters->idOf(m_character),
             .character = m_character,
             .showname = m_showname,
             .ooc_name = m_ooc_name,
-            .ipid = m_session->ipid()};
+            .ipid = m_person.ipid};
 }
 
 void ClientIdentity::sendPacket(const Packet &f_packet)
 {
     Packet l_packet = f_packet;
-    if (m_session->identities.size() > 1) {
+    if (m_person.identities.size() > 1) {
         l_packet.setPlayer(m_id);
     }
-    m_session->write(l_packet);
+    m_person.write(l_packet);
 }
 
 void ClientIdentity::sendServerMessage(const QString &f_message) { sendPacket(serverMessage(*m_parts.settings, f_message)); }
 Area *ClientIdentity::area() const { return m_parts.world->areaById(m_area_id); }
-
-bool ClientIdentity::isAuthenticated() const { return m_session->isAuthenticated(); }
-bool ClientIdentity::isGlobalEnabled() const { return m_session->isGlobalEnabled(); }
-bool ClientIdentity::isAdvertEnabled() const { return m_session->isAdvertEnabled(); }
-bool ClientIdentity::isPmMuted() const { return m_session->isPmMuted(); }
 
 void ClientIdentity::setOocName(const QString &f_name)
 {
@@ -124,19 +131,19 @@ void ClientIdentity::restore(const State &f_state)
 
 static PermissionQuery permissionQuery(const ClientIdentity &f_identity, const ServerParts &f_parts, const QString &f_permission, int f_area_id)
 {
-    const ClientSession &l_session = *f_identity.session();
+    const ClientPerson &l_person = f_identity.person();
     return {.permission = f_permission,
             .client_identity_id = f_identity.id(),
             .area_id = f_area_id,
             .floor_id = f_parts.world->floorIdForArea(f_area_id),
-            .is_authenticated = l_session.isAuthenticated(),
+            .is_authenticated = l_person.isAuthenticated(),
             // With a login system from a plugin the role counts, so only the
             // one password of the server opens everything.
             .auth_type = f_parts.authenticators->activeId() == QStringLiteral("password") ? QStringLiteral("simple") : QStringLiteral("advanced"),
-            .acl_role_id = l_session.aclRoleId(),
-            .ipid = l_session.ipid(),
-            .is_joined = l_session.isJoined(),
-            .sanctions = l_session.sanctions};
+            .acl_role_id = l_person.aclRoleId(),
+            .ipid = l_person.ipid,
+            .is_joined = l_person.isJoined(),
+            .sanctions = l_person.sanctions()};
 }
 
 bool ClientIdentity::canPerform(const QString &f_permission) const { return canPerformIn(f_permission, m_area_id); }
@@ -179,11 +186,11 @@ void ClientIdentity::startSplashCooldown() { m_last_splash_time = QDateTime::cur
 std::optional<QString> ClientIdentity::applyTextFilters(const QString &f_text, TextChannel f_channel) const
 {
     TextFilterContext l_context;
-    l_context.client_session_id = m_session->sessionId();
+    l_context.client_session_id = m_person.sessionId();
     l_context.client_identity_id = m_id;
-    l_context.ipid = m_session->ipid();
+    l_context.ipid = m_person.ipid;
     l_context.channel = f_channel;
-    return m_parts.text_filters->apply(f_text, m_session->sanctions, f_channel, l_context);
+    return m_parts.text_filters->apply(f_text, m_person.sanctions(), f_channel, l_context);
 }
 
 // What rules and observers get to see. Values of the event itself win, like the
@@ -191,7 +198,7 @@ std::optional<QString> ClientIdentity::applyTextFilters(const QString &f_text, T
 static RuleContext ruleContext(const ClientIdentity &f_identity, const ServerParts &f_parts, const QVariantMap &f_values, int f_area_id)
 {
     RuleContext l_context;
-    l_context.client_session_id = f_identity.session()->sessionId();
+    l_context.client_session_id = f_identity.person().sessionId();
     l_context.client_identity_id = f_identity.id();
     l_context.area_id = f_area_id;
     l_context.floor_id = f_parts.world->floorIdForArea(f_area_id);

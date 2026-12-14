@@ -3,7 +3,6 @@
 #include "akashi/logging_categories.h"
 #include "akashi/permissions.h"
 #include "core/actions.h"
-#include "core/client_session.h"
 #include "core/command_service.h"
 #include "core/console_menu.h"
 #include "core/database_service.h"
@@ -385,10 +384,10 @@ bool ServerPluginContext::addPacketInterceptor(const QString &f_header, int f_or
     }
     return l_packets->outboundInterceptors().registerInterceptor(
         f_header, f_order,
-        [l_interceptor = std::move(f_interceptor)](Packet &f_packet, PacketContext &f_client) {
+        [l_interceptor = std::move(f_interceptor)](Packet &f_packet, int f_session_id) {
             QString l_header = f_packet.header();
             QStringList l_fields = f_packet.fields();
-            if (!l_interceptor(l_header, l_fields, f_client.sessionId())) {
+            if (!l_interceptor(l_header, l_fields, f_session_id)) {
                 return PacketInterceptors::Verdict::Drop;
             }
             f_packet.setHeader(l_header);

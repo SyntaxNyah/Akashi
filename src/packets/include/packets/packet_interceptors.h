@@ -14,8 +14,6 @@
 
 namespace akashi {
 
-class PacketContext;
-
 // An ordered, owner-tracked chain of packet rewriters, run on every
 // outbound packet just before it reaches a client. Each recipient's chain
 // sees its own copy, so interceptors tailor or suppress what individual
@@ -30,7 +28,7 @@ class AKASHI_CORE_EXPORT PacketInterceptors
         Drop
     };
 
-    using Interceptor = std::function<Verdict(Packet &f_packet, PacketContext &f_context)>;
+    using Interceptor = std::function<Verdict(Packet &f_packet, int f_session_id)>;
 
     // Registers an interceptor for one header, or for every packet with an
     // empty header. Lower order runs earlier; equal orders keep their
@@ -42,8 +40,9 @@ class AKASHI_CORE_EXPORT PacketInterceptors
 
     // Runs the chain. Each interceptor matches against the packet's
     // current header, so a rewrite mid-chain changes who sees it next.
-    // False means an interceptor dropped the packet.
-    bool intercept(Packet &f_packet, PacketContext &f_context) const;
+    // False means an interceptor dropped the packet. The session is the one
+    // that gets it.
+    bool intercept(Packet &f_packet, int f_session_id) const;
 
     int size() const { return m_entries.size(); }
 

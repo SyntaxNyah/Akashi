@@ -63,17 +63,17 @@ struct Rig
         for (int i = 0; i < 2; ++i) {
             connections.append(new akashi::FakeConnection(true));
             clients.append(new akashi::ClientSession({.world = &world, .characters = &characters}, connections.last(), players.takeId()));
-            clients.last()->setAreaId(0);
+            clients.last()->identity().setAreaId(0);
             world.areaById(0)->enter(-1, i);
-            players.addSession(clients.last());
+            players.addClient(&clients.last()->person());
         }
     }
     ~Rig() { qDeleteAll(clients); }
 
     void moveTo(int f_area, akashi::ClientSession *f_client)
     {
-        world.areaById(f_client->areaId())->leave(-1, f_client->sessionId());
-        f_client->setAreaId(f_area);
+        world.areaById(f_client->identity().areaId())->leave(-1, f_client->sessionId());
+        f_client->identity().setAreaId(f_area);
         world.areaById(f_area)->enter(-1, f_client->sessionId());
     }
 
@@ -346,7 +346,7 @@ void tst_Actions::aPluginMayRemoveTheAreaWhileAsked()
     Rig l_rig;
     QVector<int> l_mapping;
     for (akashi::ClientSession *l_client : std::as_const(l_rig.clients)) {
-        l_client->setAreaId(0);
+        l_client->identity().setAreaId(0);
     }
     bool l_applied = false;
     l_rig.actions.addCheck("write", 0, [&](const ActionInfo &) -> Refusal {
@@ -479,7 +479,7 @@ void tst_Actions::checksSeeWhatWasAskedFor()
 void tst_Actions::aFailedActionPutsThePlayerBack()
 {
     Rig l_rig;
-    akashi::ClientIdentity *l_player = l_rig.clients[0]->active_identity;
+    akashi::ClientIdentity *l_player = &l_rig.clients[0]->identity();
     l_player->pos = "wit";
     l_player->setShowname("Nick");
     l_player->pairing_with = 3;
@@ -515,7 +515,7 @@ void tst_Actions::theAreaCanDisappear()
             l_rig.write(l_rig.server, 1, Write{"second"});
             QCOMPARE(l_rig.world.removeArea(0, l_mapping), std::optional<QString>());
             for (akashi::ClientSession *l_client : std::as_const(l_rig.clients)) {
-                l_client->setAreaId(0);
+                l_client->identity().setAreaId(0);
             }
         }
         else {

@@ -2,7 +2,7 @@
 
 #include "core/character_list.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/player_directory.h"
 #include "protocol/ao2/players.h"
 #include "world/world.h"
@@ -17,8 +17,8 @@ Broadcaster::Broadcaster(World &f_world, PlayerDirectory &f_players, CharacterLi
 
 void Broadcaster::toAll(const Packet &f_packet) const
 {
-    const QVector<ClientSession *> l_clients = m_players.sessions();
-    for (ClientSession *l_client : l_clients) {
+    const QList<ClientPerson *> l_clients = m_players.clients();
+    for (ClientPerson *l_client : l_clients) {
         l_client->write(f_packet);
     }
 }
@@ -49,11 +49,10 @@ void Broadcaster::takenCharacters(const Area &f_area) const
 
 Packet Broadcaster::takenCharactersFor(const Area &f_area, const ClientIdentity &f_identity) const
 {
-    const ClientSession &l_session = *f_identity.session();
     QList<bool> l_taken(m_characters.count(), false);
     const QList<int> l_taken_ids = f_area.charactersTaken();
     for (int i = 0; i < l_taken.size(); ++i) {
-        l_taken[i] = l_taken_ids.contains(i) || (l_session.isCharCursed() && !l_session.charCurseList().contains(i));
+        l_taken[i] = l_taken_ids.contains(i) || !f_identity.person().mayPlay(i);
     }
     return ao2::CharactersTakenToClient{.taken = l_taken}.write();
 }

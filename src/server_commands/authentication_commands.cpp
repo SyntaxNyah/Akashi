@@ -3,7 +3,7 @@
 #include "akashi/command_context.h"
 #include "core/authenticator_registry.h"
 #include "core/client_identity.h"
-#include "core/client_session.h"
+#include "core/client_person.h"
 #include "core/command_service.h"
 #include "core/permission_registry.h"
 #include "core/server_database.h"
@@ -216,7 +216,7 @@ void cmdLogout(CommandContext &f_context)
     f_context.setAuthenticated(false);
     f_context.setAclRoleId(QString());
     f_context.setModeratorName(QString());
-    f_context.identity().session()->write(ao2::LoginToClient{.result = QStringLiteral("-1")}.write());
+    f_context.identity().person().write(ao2::LoginToClient{.result = QStringLiteral("-1")}.write());
     f_context.reply("Logged out.");
 }
 
