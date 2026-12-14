@@ -1,6 +1,5 @@
 // AI-generated: written by Claude.
 #include "core/rule_actions.h"
-#include "core/server_parts.h"
 #include "plugins/service_registry.h"
 #include "world/area.h"
 #include "world/evidence_store.h"
@@ -689,8 +688,7 @@ static akashi::World *buildCharacterWorld(akashi::RuleRegistry &f_registry, akas
     static QSettings s_blank_ini(QStringLiteral("tst_world_blank_areas.ini"), QSettings::IniFormat);
     auto *l_world = new akashi::World(&f_registry, &f_services, &s_blank_ini, f_parent);
     f_services.registerService(std::shared_ptr<akashi::World>(l_world, [](auto *) {}));
-    static const akashi::ServerParts s_no_parts;
-    akashi::registerCoreRuleActions(s_no_parts, f_registry);
+    akashi::registerCoreRuleActions({}, f_registry);
     l_world->createFloor(QStringLiteral("Yard"));
     l_world->renameArea(0, QStringLiteral("Hall"));
     l_world->createArea(QStringLiteral("Annex"), 0);

@@ -1,6 +1,5 @@
 // AI-generated: written by Claude.
 #include "core/console_menu.h"
-#include "core/server_parts.h"
 
 #include <QTest>
 
@@ -24,13 +23,11 @@ class tst_ConsoleMenu : public QObject
     // drivable here - they read the server on open. The protocol suite and
     // the live playtests cover them.
     ConsoleMenu *makeMenu(QByteArray *f_capture, bool f_vt);
-
-    const ServerParts m_parts;
 };
 
 ConsoleMenu *tst_ConsoleMenu::makeMenu(QByteArray *f_capture, bool f_vt)
 {
-    auto *l_menu = new ConsoleMenu(m_parts, this);
+    auto *l_menu = new ConsoleMenu({}, this);
     l_menu->setSink([f_capture](const QByteArray &f_bytes) { f_capture->append(f_bytes); });
     // VT sequences only exist together with the interactive repaint mode.
     l_menu->setInteractive(f_vt, f_vt);

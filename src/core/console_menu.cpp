@@ -8,7 +8,6 @@
 #include "core/permission_registry.h"
 #include "core/player_directory.h"
 #include "core/server_database.h"
-#include "core/server_parts.h"
 #include "core/server_settings.h"
 #include "plugins/plugin_manager.h"
 #include "plugins/service_registry.h"
@@ -77,7 +76,7 @@ ConsoleMenu *ConsoleMenu::activeSession()
     return s_active_session;
 }
 
-ConsoleMenu::ConsoleMenu(const ServerParts &f_parts, QObject *parent) :
+ConsoleMenu::ConsoleMenu(const Parts &f_parts, QObject *parent) :
     QObject(parent),
     m_parts(f_parts),
     m_action_source(this)
@@ -654,7 +653,7 @@ void ConsoleMenu::openAuthentication()
 // accounts.
 void ConsoleMenu::openListUsers()
 {
-    const AccountStore &l_accounts = m_parts.database->accounts;
+    const AccountStore &l_accounts = *m_parts.accounts;
     const QStringList l_users = l_accounts.names();
     if (l_users.isEmpty()) {
         printOut(QStringLiteral("No users are in the database."));
@@ -678,7 +677,7 @@ void ConsoleMenu::openAddUserPrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_parts.database->accounts.create(f_username, f_password, AclRolesHandler::NONE_ID)
+            printOut(m_parts.accounts->create(f_username, f_password, AclRolesHandler::NONE_ID)
                          ? QStringLiteral("Created user %1. Assign a role to give them permissions.").arg(f_username)
                          : QStringLiteral("Unable to create user %1; does a user with that name already exist?").arg(f_username));
             openAuthentication();
@@ -695,7 +694,7 @@ void ConsoleMenu::openRemoveUserPrompt()
             openAuthentication();
             return;
         }
-        printOut(m_parts.database->accounts.remove(f_username)
+        printOut(m_parts.accounts->remove(f_username)
                      ? QStringLiteral("Removed user %1.").arg(f_username)
                      : QStringLiteral("Unable to remove user %1; does it exist?").arg(f_username));
         openAuthentication();
@@ -721,7 +720,7 @@ void ConsoleMenu::openAssignRolePrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_parts.database->accounts.setRole(f_username, f_role_id)
+            printOut(m_parts.accounts->setRole(f_username, f_role_id)
                          ? QStringLiteral("Assigned role %1 to user %2.").arg(f_role_id, f_username)
                          : QStringLiteral("%1 wasn't found!").arg(f_username));
             openAuthentication();
@@ -742,7 +741,7 @@ void ConsoleMenu::openChangePasswordPrompt()
                 openAuthentication();
                 return;
             }
-            printOut(m_parts.database->accounts.setPassword(f_username, f_password)
+            printOut(m_parts.accounts->setPassword(f_username, f_password)
                          ? QStringLiteral("Changed the password of %1.").arg(f_username)
                          : QStringLiteral("There was an error changing the password; does %1 exist?").arg(f_username));
             openAuthentication();

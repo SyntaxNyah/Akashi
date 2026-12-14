@@ -311,10 +311,6 @@ void Server::buildCore()
 
     m_permissions = new PermissionRegistry;
     m_rules = new RuleRegistry;
-    registerCoreRuleActions(m_parts, *m_rules);
-
-    m_console_menu = new ConsoleMenu(m_parts, this);
-    m_services->registerService(std::shared_ptr<ConsoleMenu>(m_console_menu, [](auto *) {}));
 
     m_scheduler = new Scheduler(this);
     m_services->registerService(std::shared_ptr<Scheduler>(m_scheduler, [](auto *) {}));
@@ -369,6 +365,9 @@ void Server::buildCore()
         }
     });
     createActions();
+    registerCoreRuleActions({.players = &m_players, .world = m_world, .characters = &m_characters, .text_filters = m_text_filters, .broadcaster = m_broadcaster.get(), .area_updates = m_area_updates, .settings = m_settings}, *m_rules);
+    m_console_menu = new ConsoleMenu({.players = &m_players, .world = m_world, .broadcaster = m_broadcaster.get(), .services = m_services, .config = m_config_store, .settings = m_settings, .authenticators = m_logins, .accounts = &m_database->accounts, .roles = m_roles}, this);
+    m_services->registerService(std::shared_ptr<ConsoleMenu>(m_console_menu, [](auto *) {}));
     m_moderation = std::make_shared<CoreModerationService>(*m_database, m_players, m_characters, *m_scheduler, *m_log_service, *m_rules, m_services);
     m_services->registerService(m_moderation);
 
