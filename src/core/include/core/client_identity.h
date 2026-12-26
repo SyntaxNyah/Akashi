@@ -84,6 +84,10 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     QString pos;
     QString offset;
     QString flipping;
+    // Where they stand in the preview of their pair group. Until they speak
+    // from there, nobody sees it on the stage.
+    QString next_offset;
+    QString next_flipping;
     QString emote;
     QString look; // what the last message brought with a MEX
     // The last pair request that went out with a message. It ends with a new
@@ -110,6 +114,8 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
         QString pos;
         QString offset;
         QString flipping;
+        QString next_offset;
+        QString next_flipping;
         QString emote;
         QString look;
         int pairing_with = -1;

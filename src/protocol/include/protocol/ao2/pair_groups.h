@@ -46,7 +46,7 @@ struct PROTOCOL_EXPORT PairGroupToClient
     akashi::Packet write() const;
 };
 
-// PGP: where the player stands now, without saying something.
+// PGP: where the player will stand with their next message.
 struct PROTOCOL_EXPORT PairPlaceToServer
 {
     QString offset; // as in an MS, like "20&-5"

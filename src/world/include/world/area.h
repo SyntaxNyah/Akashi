@@ -80,6 +80,7 @@ class AKASHI_CORE_EXPORT Area : public QObject
         int pro_hp = 10;
         QStringList judgelog;
         QStringList last_ic_message;
+        int player_on_stage = -1;
         // Stays a QMap: the notecard reveal prints these in iteration order, so
         // the listing is deterministically alphabetical by owner.
         QMap<QString, QString> notecards;
@@ -278,6 +279,10 @@ class AKASHI_CORE_EXPORT Area : public QObject
 
     const QStringList &lastIcMessage() const { return m_state.last_ic_message; }
     void updateLastIcMessage(const QStringList &f_last_message) { m_state.last_ic_message = f_last_message; }
+
+    // Whose message is seen on the main stage, -1 when it is no player's.
+    int playerOnStage() const { return m_state.player_on_stage; }
+    void setPlayerOnStage(int f_player) { m_state.player_on_stage = f_player; }
 
     bool addNotecard(const QString &f_owner, const QString &f_notecard);
     // Hands over every notecard and clears them; reading is consuming here.

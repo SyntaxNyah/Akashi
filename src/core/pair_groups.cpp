@@ -480,11 +480,11 @@ void PairGroups::showAll(const Group &f_group) const
 void PairGroups::moveTo(ClientIdentity &f_player, const ao2::PairPlaceToServer &f_place) const
 {
     const QString l_flipping = f_place.is_flipped ? QStringLiteral("1") : QStringLiteral("0");
-    if (!isOn() || !groupOf(f_player.id()) || (f_player.offset == f_place.offset && f_player.flipping == l_flipping)) {
+    if (!isOn() || !groupOf(f_player.id()) || (f_player.next_offset == f_place.offset && f_player.next_flipping == l_flipping)) {
         return;
     }
-    f_player.offset = f_place.offset;
-    f_player.flipping = l_flipping;
+    f_player.next_offset = f_place.offset;
+    f_player.next_flipping = l_flipping;
     showMoved(f_player);
 }
 
@@ -508,7 +508,7 @@ void PairGroups::show(ClientIdentity &f_player) const
             const ClientIdentity *l_member = m_players.identityById(l_id);
             const bool l_is_invited = l_group->invited.contains(l_id);
             const bool l_is_known = l_member && !l_is_invited;
-            l_packet.members.append({.player = l_id, .offset = l_is_known ? l_member->offset : QString(), .is_flipped = l_is_known && l_member->flipping == QLatin1String("1"), .is_invited = l_is_invited});
+            l_packet.members.append({.player = l_id, .offset = l_is_known ? l_member->next_offset : QString(), .is_flipped = l_is_known && l_member->next_flipping == QLatin1String("1"), .is_invited = l_is_invited});
         }
     }
     f_player.sendPacket(l_packet.write());
@@ -523,7 +523,12 @@ std::optional<PairScene> PairGroups::sceneOf(const ClientIdentity &f_speaker, bo
     PairScene l_scene;
     const QString l_layout = layoutOf(*l_group);
     l_scene.packet = {.layout = l_layout, .focus = l_group->focus, .speaker = f_speaker.id(), .members = {}};
-    l_scene.is_comment = l_layout == COMMENTARY && l_group->focus != f_speaker.id();
+    // Nobody comments on what others say.
+    const Area *l_area = f_speaker.area();
+    l_scene.is_comment = l_layout == COMMENTARY && l_group->focus != f_speaker.id() && l_area && l_area->playerOnStage() == l_group->focus;
+    if (l_layout == COMMENTARY && !l_scene.is_comment) {
+        l_scene.packet.focus = f_speaker.id();
+    }
     l_scene.is_speaker_in_the_middle = l_layout == FOLLOW;
 
     QList<int> l_order = l_group->members;

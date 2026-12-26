@@ -274,7 +274,7 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         const QString l_position = sanitizePosition(f_line.side);
         f_line.side = l_area.side().isEmpty() ? l_position : l_area.side();
         const bool l_has_moved = l_speaker && l_speaker->pos != l_position;
-        const auto l_place = [l_speaker] { return l_speaker ? l_speaker->offset + l_speaker->flipping : QString(); };
+        const auto l_place = [l_speaker] { return l_speaker ? l_speaker->next_offset + l_speaker->next_flipping : QString(); };
         const QString l_place_before = l_place();
         if (l_speaker) {
             l_speaker->last_message = l_text;
@@ -282,10 +282,12 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             l_speaker->emote = f_line.emote;
             l_speaker->look = f_line.look;
             l_speaker->flipping = QString::number(f_line.flip);
+            l_speaker->next_flipping = l_speaker->flipping;
             l_speaker->pos = l_position;
             if (f_line.has_pair_data) {
                 l_speaker->setShowname(f_line.showname);
                 l_speaker->offset = f_line.self_offset;
+                l_speaker->next_offset = l_speaker->offset;
                 if (m_pair_groups.isOn()) {
                     const Outcome l_outcome = m_pair_groups.choose(*l_speaker, f_line.pair_requested);
                     if (!l_outcome.text.isEmpty()) {
@@ -342,6 +344,12 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         if (!l_is_comment) {
             l_area.updateLastIcMessage(l_shown.of(f_line).write().fields());
             l_area.startMessageFloodguard(m_settings.message_floodguard());
+        }
+        if (l_shown.statement) {
+            l_area.setPlayerOnStage(-1);
+        }
+        else if (!l_is_comment) {
+            l_area.setPlayerOnStage(l_speaker ? l_speaker->id() : -1);
         }
         if (l_speaker) {
             f_action.afterwards([this, l_speaker, l_is_comment, l_stands_elsewhere = l_place() != l_place_before] {

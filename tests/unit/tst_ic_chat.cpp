@@ -222,6 +222,7 @@ class tst_IcChat : public QObject
     void anOldChoiceDoesNoHarm();
     void ofTwoTheSpeakerSaysWhoIsInFront();
     void commentsComeWhileSomebodySpeaks();
+    void onlyTheFocusIsCommentedOn();
     void invitationsRunOut();
     void whoGoesAwayLeavesTheGroup();
     void onlyTheLastSpeakerGoesOn();
@@ -795,7 +796,7 @@ void tst_IcChat::theOthersSeeWhereAMemberStands()
     };
     // Alone it tells nobody.
     l_rig.pair_groups.moveTo(l_rig.player(1), l_place("20&-5", "1"));
-    QCOMPARE(l_rig.player(1).offset, QString());
+    QCOMPARE(l_rig.player(1).next_offset, QString());
     l_rig.makeGroup();
     l_rig.say(l_rig.line("one", 1), 1);
     l_rig.got(2, "PG");
@@ -804,11 +805,11 @@ void tst_IcChat::theOthersSeeWhereAMemberStands()
     l_rig.pair_groups.moveTo(l_rig.player(1), l_place("20&-100", "1"));
     QVERIFY(l_rig.got(2, "PG").isEmpty());
 
-    // The next message shows them there.
+    // On the stage they are where they last spoke.
     l_rig.got(2, "PGS");
     l_rig.say(l_rig.line("two"));
     const QStringList l_scenes = l_rig.got(2, "PGS");
-    QVERIFY(l_scenes.last().contains("\"x\":20,\"y\":-100"));
+    QVERIFY(l_scenes.last().contains("\"x\":0,\"y\":0"));
     QVERIFY(!ao2::PairPlaceToServer::read(akashi::Packet("PGP", {})));
 }
 
@@ -1022,6 +1023,34 @@ void tst_IcChat::commentsComeWhileSomebodySpeaks()
     // Turned off again, everybody waits for each other.
     l_rig.settings.pair_commentary.set(false);
     QVERIFY(!l_rig.say("third", 2).is_done);
+}
+
+void tst_IcChat::onlyTheFocusIsCommentedOn()
+{
+    Rig l_rig;
+    l_rig.settings.pair_commentary.set(true);
+    l_rig.settings.message_floodguard.set(0);
+    l_rig.makeGroup();
+    l_rig.pair_groups.leave(l_rig.player(2));
+    QVERIFY(l_rig.pair_groups.changeLayout(l_rig.player(0), "commentary").is_done);
+    const auto l_isComment = [&] { return l_rig.pair_groups.sceneOf(l_rig.player(1))->is_comment; };
+    const auto l_focus = [&] { return l_rig.pair_groups.sceneOf(l_rig.player(1))->packet.focus; };
+
+    // Nobody is on the stage yet.
+    QVERIFY(!l_isComment());
+    QCOMPARE(l_focus(), 1);
+    QVERIFY(l_rig.say("one", 0).is_done);
+    QVERIFY(l_isComment());
+    QCOMPARE(l_focus(), 0);
+    QVERIFY(l_rig.say("two", 1).is_done);
+    QVERIFY(l_isComment());
+    // Somebody who is not in the group.
+    QVERIFY(l_rig.say("three", 2).is_done);
+    QVERIFY(!l_isComment());
+    QVERIFY(l_rig.say(l_rig.line(QString(121, 'a'), 1), 1).is_done);
+    QVERIFY(!l_isComment());
+    QVERIFY(l_rig.say("four", 0).is_done);
+    QVERIFY(l_isComment());
 }
 
 void tst_IcChat::invitationsRunOut()
