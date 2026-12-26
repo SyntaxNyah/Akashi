@@ -106,7 +106,6 @@ inline const QString characters_switch = QStringLiteral("characters.switch");
 inline const QString characters_randomchar = QStringLiteral("characters.randomchar");
 inline const QString characters_charselect = QStringLiteral("characters.charselect");
 inline const QString characters_pos = QStringLiteral("characters.pos");
-inline const QString characters_pair = QStringLiteral("characters.pair");
 inline const QString messaging_afk = QStringLiteral("messaging.afk");
 inline const QString messaging_firstperson = QStringLiteral("messaging.firstperson");
 inline const QString messaging_toggleglobal = QStringLiteral("messaging.toggleglobal");
@@ -277,7 +276,6 @@ inline const QList<CatalogEntry> &catalog()
             {characters_randomchar, QStringLiteral("Random Character"), QStringLiteral("characters"), false, true},
             {characters_charselect, QStringLiteral("Character Select"), QStringLiteral("characters"), false, true},
             {characters_pos, QStringLiteral("Change Position"), QStringLiteral("characters"), false, true},
-            {characters_pair, QStringLiteral("Pair Groups"), QStringLiteral("characters"), false, true},
             {messaging_afk, QStringLiteral("AFK"), QStringLiteral("messaging"), false, true},
             {messaging_firstperson, QStringLiteral("First-Person Mode"), QStringLiteral("messaging"), false, true},
             {messaging_toggleglobal, QStringLiteral("Toggle Global Chat"), QStringLiteral("messaging"), false, true},

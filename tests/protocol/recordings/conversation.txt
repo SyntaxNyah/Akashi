@@ -321,11 +321,15 @@
 
 # A pair.
 > Anna MS#chat#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##2#0#0#%
+  Anna: CT#An Unnamed Server#You invited [1] Edgeworth.#1#%
   Anna: MS#1#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
+  Ben: CT#An Unnamed Server#[0] Phoenix wants to pair with you. Choose them as your partner or type /accept within 60 seconds, or type /deny.#1#%
   Ben: MS#1#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
   Cara: MS#1#-#Phoenix#normal#With you#def#1#0#1#0#0#0#0#0#0##-1#0#0#0#0#0#0#%
 > Ben MS#chat#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#0#0#%
+  Anna: CT#An Unnamed Server#[1] Edgeworth has joined your pair group.#1#%
   Anna: MS#1#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#Phoenix#normal#0#0#0#0#%
+  Ben: CT#An Unnamed Server#You are in a pair group with [0] Phoenix, [1] Edgeworth.#1#%
   Ben: MS#1#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#Phoenix#normal#0#0#0#0#%
   Cara: MS#1#-#Edgeworth#normal#And with you#def#1#0#2#0#0#0#0#0#0##1#Phoenix#normal#0#0#0#0#%
 > Ben CT#Ben#/pos wit#%
@@ -516,6 +520,8 @@
   Ben: CT#An Unnamed Server#There is no such evidence.#1#%
   Ben: LE#Blunt knife&Still a knife&knife.png#Paper&Torn&paper.png#%
 > Ben MS#chat#-#Edgeworth#normal#Look at this#pro#1#0#2#0#0#1#0#0#0##-1#0#0#%
+  Anna: CT#An Unnamed Server#[1] Edgeworth has left your pair group.#1#%
+  Anna: CT#An Unnamed Server#Your pair group is over.#1#%
   Anna: MS#1#-#Edgeworth#normal#Look at this#pro#1#0#2#0#0#1#0#0#0##-1#0#0#0#0#0#0#%
   Ben: LE#Blunt knife&Still a knife&knife.png#Paper&Torn&paper.png#%
   Ben: MS#1#-#Edgeworth#normal#Look at this#pro#1#0#2#0#0#1#0#0#0##-1#0#0#0#0#0#0#%

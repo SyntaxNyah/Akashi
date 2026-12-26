@@ -556,16 +556,16 @@ void ProtocolTest::pairRequestsClearOnCharacterAndAreaChanges()
     QCOMPARE(pairEcho(mover, QStringLiteral("Edgeworth"), 2, 1, QStringLiteral("asking again")), QStringLiteral("1"));
     drain(partner);
 
-    // Changing character clears the request too. The mover re-commits its
-    // position with a plain message, which never touches a pair request,
-    // and the partner still finds nobody pointing back.
+    // The pair is one of players, so it goes on with a new character. The
+    // mover re-commits its position with a plain message, which never touches
+    // a pair request, and the partner picks the new character.
     mover.send(QStringLiteral("CC#0#0#TESTHWID#%"));
     drain(mover);
     drain(partner);
     mover.send(QStringLiteral("MS#chat#-#Franziska#normal#back on the stand#def#1#0#0#0#0#0#0#0#0#%"));
     drain(mover);
     drain(partner);
-    QCOMPARE(pairEcho(partner, QStringLiteral("Phoenix"), 1, 0, QStringLiteral("who are you")), QStringLiteral("-1"));
+    QCOMPARE(pairEcho(partner, QStringLiteral("Phoenix"), 1, 0, QStringLiteral("who are you")), QStringLiteral("0"));
 }
 
 void ProtocolTest::testimonyPlaybackJumpRefreshesTheEvidenceList()

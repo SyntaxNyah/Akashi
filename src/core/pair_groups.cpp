@@ -4,6 +4,7 @@
 #include "core/client_person.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
+#include "world/area.h"
 
 #include <QTimer>
 
@@ -60,6 +61,8 @@ PairGroups::Group *PairGroups::groupOfAdmin(const ClientIdentity &f_player, QStr
     return l_group;
 }
 
+bool PairGroups::isOn() const { return m_settings.pair_groups(); }
+
 QStringList PairGroups::layouts() const
 {
     QStringList l_layouts{TOGETHER};
@@ -107,7 +110,11 @@ Outcome PairGroups::invite(ClientIdentity &f_from, const QList<int> &f_players)
     if (l_group && l_group->admin != f_from.id()) {
         return {false, QStringLiteral("Only %1 can invite others to your pair group.").arg(names({l_group->admin}))};
     }
-    if (groupThatInvited(f_from.id())) {
+    if (const Group *l_inviting = groupThatInvited(f_from.id())) {
+        // Both want the same.
+        if (f_players == QList<int>{l_inviting->admin}) {
+            return accept(f_from);
+        }
         return {false, "Accept or deny the invitation that you have first."};
     }
 
@@ -157,10 +164,15 @@ Outcome PairGroups::invite(ClientIdentity &f_from, const QList<int> &f_players)
             l_player->sendPacket(ao2::PairInvitationToClient{.player = f_from.id(), .name = nameOf(f_from), .layout = layoutOf(*l_group), .members = int(l_group->members.size()), .seconds = l_seconds}.write());
         }
         else {
-            l_player->sendServerMessage(QStringLiteral("%1 wants to pair with you. Type /accept or /deny within %2 seconds.").arg(nameOf(f_from)).arg(l_seconds));
+            l_player->sendServerMessage(QStringLiteral("%1 wants to pair with you. Choose them as your partner or type /accept within %2 seconds, or type /deny.").arg(nameOf(f_from)).arg(l_seconds));
         }
     }
     showAll(*l_group);
+    for (ClientIdentity *l_player : std::as_const(l_invited)) {
+        if (l_player->is_partner_wanted && l_player->pairing_with == f_from.char_id) {
+            l_player->sendServerMessage(accept(*l_player).text);
+        }
+    }
     return {true, "You invited " + names(l_ids) + "."};
 }
 
@@ -184,6 +196,7 @@ Outcome PairGroups::decline(ClientIdentity &f_player)
     if (!l_group) {
         return {false, NO_INVITATION};
     }
+    f_player.is_partner_wanted = false;
     takeOut(*l_group, f_player.id(), nameOf(f_player) + " does not want to pair.");
     return {true, "You declined the invitation."};
 }
@@ -194,8 +207,45 @@ Outcome PairGroups::leave(ClientIdentity &f_player)
     if (!l_group) {
         return {false, NO_GROUP};
     }
+    f_player.is_partner_wanted = false;
     takeOut(*l_group, f_player.id(), nameOf(f_player) + " has left your pair group.");
     return {true, "You left the pair group."};
+}
+
+ClientIdentity *PairGroups::playerAs(int f_character, const ClientIdentity &f_near) const
+{
+    const QList<int> l_ids = f_near.area()->identities();
+    for (const int l_id : l_ids) {
+        ClientIdentity *l_player = m_players.identityById(l_id);
+        if (l_player && l_player != &f_near && f_character >= 0 && l_player->char_id == f_character) {
+            return l_player;
+        }
+    }
+    return nullptr;
+}
+
+Outcome PairGroups::choose(ClientIdentity &f_player, int f_character)
+{
+    static const Outcome l_nothing{true, QString()};
+    // New clients invite players.
+    if (f_player.person().wants_pair_groups || f_character == f_player.pairing_with) {
+        return l_nothing;
+    }
+    const bool l_had_chosen = f_player.pairing_with >= 0;
+    // Without that player it counts as no choice, until they are there.
+    const ClientIdentity *l_partner = playerAs(f_character, f_player);
+    f_player.pairing_with = l_partner ? f_character : -1;
+
+    if (Group *l_group = groupOf(f_player.id())) {
+        const bool l_is_same = l_partner && (l_group->members.contains(l_partner->id()) || l_group->invited.contains(l_partner->id()));
+        // The client may have had that choice since before the group.
+        if (l_is_same || !l_had_chosen) {
+            return l_nothing;
+        }
+        leave(f_player);
+    }
+    f_player.is_partner_wanted = l_partner != nullptr;
+    return l_partner ? invite(f_player, {l_partner->id()}) : l_nothing;
 }
 
 Outcome PairGroups::remove(ClientIdentity &f_admin, int f_player)
@@ -258,6 +308,9 @@ Outcome PairGroups::changeOrder(ClientIdentity &f_admin, int f_player, const QSt
     Group *l_group = groupOfAdmin(f_admin, l_problem);
     if (!l_group) {
         return {false, l_problem};
+    }
+    if (l_group->members.size() == 2) {
+        return {false, "With two players, everybody says it for themselves: in front or behind."};
     }
     const qsizetype l_from = l_group->members.indexOf(f_player);
     if (l_from < 0) {
@@ -407,7 +460,7 @@ void PairGroups::show(ClientIdentity &f_player) const
     f_player.sendPacket(l_packet.write());
 }
 
-std::optional<PairScene> PairGroups::sceneOf(const ClientIdentity &f_speaker) const
+std::optional<PairScene> PairGroups::sceneOf(const ClientIdentity &f_speaker, bool f_is_in_front) const
 {
     const Group *l_group = m_settings.pair_groups() ? groupOf(f_speaker.id()) : nullptr;
     if (!l_group || l_group->members.size() < 2) {
@@ -419,7 +472,11 @@ std::optional<PairScene> PairGroups::sceneOf(const ClientIdentity &f_speaker) co
     l_scene.is_comment = l_layout == COMMENTARY && l_group->focus != f_speaker.id();
     l_scene.is_speaker_in_the_middle = l_layout == FOLLOW;
 
-    for (const int l_id : l_group->members) {
+    QList<int> l_order = l_group->members;
+    if (l_order.size() == 2) {
+        l_order.move(l_order.indexOf(f_speaker.id()), f_is_in_front ? 0 : 1);
+    }
+    for (const int l_id : std::as_const(l_order)) {
         const ClientIdentity *l_member = m_players.identityById(l_id);
         if (l_id == f_speaker.id()) {
             l_scene.packet.members.append({.player = l_id});
@@ -431,13 +488,15 @@ std::optional<PairScene> PairGroups::sceneOf(const ClientIdentity &f_speaker) co
     if (l_layout == COMMENTARY) {
         return l_scene;
     }
-    for (const int l_id : l_group->spoke) {
+    // The one who spoke last, or else anybody who has spoken before the group.
+    const QList<int> l_candidates = l_group->spoke + l_order;
+    for (const int l_id : l_candidates) {
         const ClientIdentity *l_member = m_players.identityById(l_id);
         // As in every pair, only somebody at the same position.
         const bool l_fits = l_member && l_id != f_speaker.id() && l_member->areaId() == f_speaker.areaId() && isVisible(*l_member);
         if (l_fits && l_member->pos == f_speaker.pos) {
             l_scene.partner = l_member;
-            l_scene.is_speaker_in_front = l_group->members.indexOf(f_speaker.id()) < l_group->members.indexOf(l_id);
+            l_scene.is_speaker_in_front = l_order.indexOf(f_speaker.id()) < l_order.indexOf(l_id);
             break;
         }
     }

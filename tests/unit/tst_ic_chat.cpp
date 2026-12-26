@@ -212,6 +212,11 @@ class tst_IcChat : public QObject
     void onlyTheAdminChangesAGroup();
     void aGroupIsShownWithTheMessage();
     void othersSeeAnOrdinaryPair();
+    void withoutGroupsCharactersArePaired();
+    void anOldClientInvitesByCharacter();
+    void twoOldClientsChooseEachOther();
+    void anOldChoiceDoesNoHarm();
+    void ofTwoTheSpeakerSaysWhoIsInFront();
     void commentsComeWhileSomebodySpeaks();
     void invitationsRunOut();
     void whoGoesAwayLeavesTheGroup();
@@ -746,6 +751,131 @@ void tst_IcChat::aGroupIsShownWithTheMessage()
         l_headers.append(l_packet.header());
     }
     QCOMPARE(l_headers, QStringList({"PGS", "MEX", "MS"}));
+}
+
+// What an old client sends while somebody is picked as the partner.
+static IcLine with(IcLine f_line, int f_partner)
+{
+    f_line.pair_requested = f_partner;
+    return f_line;
+}
+
+void tst_IcChat::withoutGroupsCharactersArePaired()
+{
+    Rig l_rig;
+    l_rig.settings.pair_groups.set(false);
+    QVERIFY(l_rig.say(with(l_rig.line("one"), 1)).is_done);
+    QVERIFY(l_rig.notices(1).isEmpty());
+    QVERIFY(l_rig.say(with(l_rig.line("two", 1), 0), 1).is_done);
+    QCOMPARE(l_rig.heard(0).last().other_char_id, 0);
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("no pair group"));
+}
+
+void tst_IcChat::anOldClientInvitesByCharacter()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_pair_groups = true;
+    l_rig.say(with(l_rig.line("one"), 1));
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Anna|together|1|60"));
+    // The client repeats it with every message.
+    l_rig.say(with(l_rig.line("two"), 1));
+    QVERIFY(l_rig.got(1, "PGI").isEmpty());
+    // Inviting them back is a yes. What a new client says about characters does not count.
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(1), {0}).is_done);
+    l_rig.heard(0);
+    l_rig.say(with(l_rig.line("three", 1), -1), 1);
+    QCOMPARE(l_rig.heard(0).last().other_char_id, 0);
+
+    // Picking nobody ends it.
+    l_rig.say(with(l_rig.line("four"), -1));
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(1)).contains("no pair group"));
+
+    // The new client is first. Who has picked them already does not have to answer.
+    l_rig.pair_groups.invite(l_rig.player(1), {0});
+    QVERIFY(l_rig.notices(0).contains("Choose them"));
+    l_rig.say(with(l_rig.line("five"), 1));
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("[1]"));
+
+    // Somebody else instead, who is not here yet.
+    l_rig.say(with(l_rig.line("six"), 2));
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("no pair group"));
+    l_rig.world.areaById(1)->leave(2, 2);
+    l_rig.world.areaById(0)->enter(2, 2);
+    l_rig.player(2).setAreaId(0);
+    l_rig.say(with(l_rig.line("seven"), 2));
+    QVERIFY(l_rig.notices(2).contains("wants to pair"));
+}
+
+void tst_IcChat::twoOldClientsChooseEachOther()
+{
+    Rig l_rig;
+    l_rig.say(with(l_rig.line("one"), 1));
+    QVERIFY(l_rig.notices(0).contains("You invited"));
+    l_rig.say(with(l_rig.line("two", 1), 0), 1);
+    QCOMPARE(l_rig.heard(0).last().other_char_id, 0);
+    QVERIFY(l_rig.notices(1).contains("You are in a pair group"));
+
+    // One leaves the area and comes back. The other one still wants them.
+    l_rig.player(0).pairing_with = -1;
+    l_rig.world.areaById(0)->leave(0, 0);
+    l_rig.world.areaById(1)->enter(0, 0);
+    l_rig.player(0).setAreaId(1);
+    QCoreApplication::processEvents();
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(1)).contains("no pair group"));
+    l_rig.world.areaById(1)->leave(0, 0);
+    l_rig.world.areaById(0)->enter(0, 0);
+    l_rig.player(0).setAreaId(0);
+    l_rig.heard(1);
+    l_rig.say(with(l_rig.line("three"), 1));
+    QCOMPARE(l_rig.heard(1).last().other_char_id, 1);
+}
+
+void tst_IcChat::anOldChoiceDoesNoHarm()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_pair_groups = true;
+    // After leaving, they are asked again, although their client still names the partner.
+    l_rig.say(with(l_rig.line("one"), 1));
+    l_rig.pair_groups.accept(l_rig.player(1));
+    QVERIFY(l_rig.pair_groups.leave(l_rig.player(0)).is_done);
+    l_rig.say(with(l_rig.line("two"), 1));
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("no pair group"));
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(1), {0}).is_done);
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("wants to pair"));
+    QVERIFY(l_rig.pair_groups.accept(l_rig.player(0)).is_done);
+
+    // A new character forgets the choice, and the client names it again.
+    l_rig.player(0).pairing_with = -1;
+    l_rig.say(with(l_rig.line("three"), 1));
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("[1]"));
+
+    // A plugin speaks for them and knows nothing of partners.
+    IcLine l_line;
+    l_line.message_text = "four";
+    QVERIFY(l_rig.say(l_line).is_done);
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("[1]"));
+}
+
+void tst_IcChat::ofTwoTheSpeakerSaysWhoIsInFront()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_pair_groups = true;
+    l_rig.say("one");
+    l_rig.say("two", 1);
+    l_rig.pair_groups.invite(l_rig.player(1), {0});
+    l_rig.pair_groups.accept(l_rig.player(0));
+    for (const int l_who : {0, 1}) {
+        for (const char *l_order : {"^1", "^0"}) {
+            IcLine l_line = l_rig.line(QString("%1 %2").arg(l_who).arg(l_order), l_who);
+            l_line.pair_front_back = l_order;
+            l_rig.got(1, "PGS");
+            l_rig.say(l_line, l_who);
+            QCOMPARE(l_rig.heard(0).last().pair_front_back, QString(l_order));
+            const QStringList l_scene = l_rig.got(1, "PGS").value(0).split('|');
+            QCOMPARE(l_scene.value(3) == QString("{\"uid\":%1}").arg(l_who), QString(l_order) == "^0");
+        }
+    }
+    QVERIFY(!l_rig.pair_groups.changeOrder(l_rig.player(1), 0, "front").is_done);
 }
 
 void tst_IcChat::othersSeeAnOrdinaryPair()

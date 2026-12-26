@@ -202,6 +202,7 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         f_line.showname = f_line.showname.isEmpty() ? l_speaker->showname() : f_line.showname;
         f_line.self_offset = f_line.self_offset.isEmpty() ? l_speaker->offset : f_line.self_offset;
         f_line.look = l_speaker->look;
+        f_line.pair_requested = l_speaker->pairing_with;
     }
     if (l_speaker && l_speaker->first_person) {
         f_line.emote.clear();
@@ -283,7 +284,15 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             if (f_line.has_pair_data) {
                 l_speaker->setShowname(f_line.showname);
                 l_speaker->offset = f_line.self_offset;
-                l_speaker->pairing_with = f_line.pair_requested;
+                if (m_pair_groups.isOn()) {
+                    const Outcome l_outcome = m_pair_groups.choose(*l_speaker, f_line.pair_requested);
+                    if (!l_outcome.text.isEmpty()) {
+                        l_shown.tellSpeaker(serverMessage(m_settings, l_outcome.text));
+                    }
+                }
+                else {
+                    l_speaker->pairing_with = f_line.pair_requested;
+                }
             }
         }
 
@@ -300,13 +309,19 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         }
 
         if (f_line.has_pair_data) {
-            l_shown.scene = l_speaker ? m_pair_groups.sceneOf(*l_speaker) : std::nullopt;
+            l_shown.scene = l_speaker ? m_pair_groups.sceneOf(*l_speaker, f_line.pair_front_back != QLatin1String("^1")) : std::nullopt;
             if (l_shown.scene) {
-                f_line.pair_front_back = l_shown.scene->is_speaker_in_front ? QStringLiteral("^0") : QStringLiteral("^1");
+                // Some clients cannot read an order, so it is only there when it says something.
+                if (!l_shown.scene->is_speaker_in_front) {
+                    f_line.pair_front_back = QStringLiteral("^1");
+                }
+                else if (f_line.pair_front_back == QLatin1String("^1")) {
+                    f_line.pair_front_back.clear();
+                }
                 showPartner(l_shown.scene->partner, l_shown);
             }
             else {
-                showPartner(l_speaker ? partnerOf(*l_speaker, l_area) : nullptr, l_shown);
+                showPartner(l_speaker && !m_pair_groups.isOn() ? partnerOf(*l_speaker, l_area) : nullptr, l_shown);
             }
         }
 

@@ -35,9 +35,8 @@ struct PairScene
 };
 
 // Players who appear together. Somebody invites the others and is the admin,
-// who says how the group is shown. It has nothing to do with the pairs of AO2,
-// where both choose each other: those work as always for everybody who is in no
-// group.
+// who says how the group is shown. A pair of AO2 is such a group too: old
+// clients name the character of their partner, which invites that player.
 //
 // Nobody is in two groups, or in one of another area.
 class AKASHI_CORE_EXPORT PairGroups : public QObject
@@ -54,6 +53,11 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
     Outcome accept(ClientIdentity &f_player);
     Outcome decline(ClientIdentity &f_player);
     Outcome leave(ClientIdentity &f_player);
+    // An old client names the character that it wants to stand next to, or -1,
+    // with every message. Only a new choice does something.
+    Outcome choose(ClientIdentity &f_player, int f_character);
+
+    bool isOn() const;
 
     // Only for the admin.
     Outcome remove(ClientIdentity &f_admin, int f_player);
@@ -71,8 +75,9 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
     // Sends the group again, to a client that just asked for it.
     void show(ClientIdentity &f_player) const;
 
-    // Nothing for somebody who is in no group with others.
-    std::optional<PairScene> sceneOf(const ClientIdentity &f_speaker) const;
+    // Nothing for somebody who is in no group with others. Of two, the speaker
+    // says who stands in front.
+    std::optional<PairScene> sceneOf(const ClientIdentity &f_speaker, bool f_is_in_front = true) const;
     bool isCommentAllowed(const ClientIdentity &f_speaker) const;
     // Remembers who spoke last. A comment starts the pause until the next one.
     void hasSpoken(const ClientIdentity &f_speaker, bool f_is_comment);
@@ -98,6 +103,7 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
     QString layoutOf(const Group &f_group) const;
     QString names(const QList<int> &f_players) const;
 
+    ClientIdentity *playerAs(int f_character, const ClientIdentity &f_near) const;
     void watch(const ClientIdentity &f_player);
     void hasMoved(int f_player);
     void endInvitation(int f_player, int f_number);

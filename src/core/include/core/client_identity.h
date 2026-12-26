@@ -89,6 +89,8 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     // The last pair request that went out with a message. It ends with a new
     // character or area.
     int pairing_with = -1;
+    // Until they leave or decline, that is also the answer to an invitation.
+    bool is_partner_wanted = false;
     bool first_person = false;
 
     // To notice when the same is said twice.

@@ -2,7 +2,6 @@
 
 #include "akashi/command_context.h"
 #include "akashi/command_spec.h"
-#include "akashi/permissions.h"
 #include "commands/command_registry.h"
 #include "core/client_identity.h"
 #include "core/pair_groups.h"
@@ -34,7 +33,7 @@ void PairCommands::registerIn(CommandRegistry &f_registry)
 {
     const QString l_owner = QStringLiteral("core");
     const auto l_add = [&](const char *f_name, const char *f_description, const QList<Argument> &f_arguments, const std::function<void(CommandContext &)> &f_function) {
-        f_registry.registerCommand({.name = QString::fromLatin1(f_name), .permissions = {permission::characters_pair}, .description = QString::fromLatin1(f_description), .arguments = f_arguments}, f_function, l_owner);
+        f_registry.registerCommand({.name = QString::fromLatin1(f_name), .description = QString::fromLatin1(f_description), .arguments = f_arguments}, f_function, l_owner);
     };
     const Argument l_player = Argument::number("player").from("person").meaning("the ID of a player");
     const Argument l_players = Argument::number("players").from("person").separatedBy(" ").meaning("the IDs of players");
