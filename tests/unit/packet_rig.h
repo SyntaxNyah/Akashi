@@ -101,7 +101,8 @@ struct PacketRig
     akashi::MovementActions movement{actions, players, world, characters, events, overview, broadcaster, settings};
     akashi::CharacterActions character_actions{actions, players, characters, broadcaster};
     akashi::OocChatActions ooc_chat{actions, world, players, filters, settings};
-    akashi::IcChatActions ic_chat{actions, players, filters, settings, floodguard};
+    akashi::PairGroups pair_groups{players, settings};
+    akashi::IcChatActions ic_chat{actions, players, filters, settings, pair_groups, floodguard};
     akashi::EvidenceActions evidence{actions, players};
     akashi::MusicActions music{actions, world};
     akashi::JudgeActions judge{actions, players};

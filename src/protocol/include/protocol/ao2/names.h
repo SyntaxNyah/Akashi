@@ -77,6 +77,12 @@ inline constexpr char HEADER_PU[] = "PU";
 inline constexpr char HEADER_AP[] = "AP";
 inline constexpr char HEADER_RP[] = "RP";
 
+// Not from AO2: an invitation to a pair group, the group, and the one that the
+// next MS is said in.
+inline constexpr char HEADER_PGI[] = "PGI";
+inline constexpr char HEADER_PG[] = "PG";
+inline constexpr char HEADER_PGS[] = "PGS";
+
 enum PlayerListUpdate
 {
     PLAYER_LIST_ADD = 0,

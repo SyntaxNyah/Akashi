@@ -192,6 +192,8 @@ set(AKASHI_SOURCES
   src/core/permission_setup.h
   src/core/world_editor.cpp
   src/core/world_editor.h
+  src/core/pair_groups.cpp
+  src/core/pair_groups.h
   src/core/discord_hook.cpp
   src/core/include/core/discord_hook.h
   src/include/akashi/discord_message.h
@@ -203,6 +205,8 @@ set(AKASHI_SOURCES
   src/server_commands/ban_commands.h
   src/server_commands/casing_commands.cpp
   src/server_commands/casing_commands.h
+  src/server_commands/pair_commands.cpp
+  src/server_commands/pair_commands.h
   src/server_commands/character_commands.cpp
   src/server_commands/character_commands.h
   src/server_commands/charcurse_commands.cpp

@@ -94,6 +94,8 @@ class AKASHI_CORE_EXPORT ClientPerson : public QObject
     QList<bool> casing_preferences = {false, false, false, false, false};
     // Their client asked for the looks and text effects of messages (MEX).
     bool wants_message_extras = false;
+    // Their client asked for pair groups (PG, PGI and PGS).
+    bool wants_pair_groups = false;
 
     // A MEX that came for the next packet, and the player it is from.
     struct NextExtras

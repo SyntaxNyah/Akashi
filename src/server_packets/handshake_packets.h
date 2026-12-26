@@ -15,6 +15,7 @@ class CoreModerationService;
 class Log;
 class Packet;
 class PacketRegistry;
+class PairGroups;
 class PlayerDirectory;
 class World;
 }
@@ -25,7 +26,7 @@ namespace akashi::packets {
 class AKASHI_CORE_EXPORT HandshakePackets
 {
   public:
-    HandshakePackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, const PlayerDirectory &f_players, const BanStore &f_bans, const AuthenticatorRegistry &f_authenticators, CoreModerationService &f_moderation, Log &f_log);
+    HandshakePackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, const PlayerDirectory &f_players, const BanStore &f_bans, const AuthenticatorRegistry &f_authenticators, CoreModerationService &f_moderation, const PairGroups &f_pair_groups, Log &f_log);
 
     // It has to live as long as the packets are handled.
     void registerIn(PacketRegistry &f_registry);
@@ -48,6 +49,7 @@ class AKASHI_CORE_EXPORT HandshakePackets
     const BanStore &m_bans;
     const AuthenticatorRegistry &m_authenticators;
     CoreModerationService &m_moderation;
+    const PairGroups &m_pair_groups;
     Log &m_log;
 };
 

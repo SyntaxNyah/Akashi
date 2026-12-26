@@ -7,6 +7,7 @@ class ClientIdentity;
 class IcChatActions;
 class Packet;
 class PacketRegistry;
+class PairGroups;
 }
 
 namespace akashi::packets {
@@ -15,7 +16,7 @@ namespace akashi::packets {
 class AKASHI_CORE_EXPORT IcPackets
 {
   public:
-    explicit IcPackets(IcChatActions &f_ic_chat_actions);
+    IcPackets(IcChatActions &f_ic_chat_actions, const PairGroups &f_pair_groups);
 
     // It has to live as long as the packets are handled.
     void registerIn(PacketRegistry &f_registry);
@@ -23,8 +24,10 @@ class AKASHI_CORE_EXPORT IcPackets
   private:
     void say(const Packet &f_packet, ClientIdentity &f_identity) const;
     void keepExtras(const Packet &f_packet, ClientIdentity &f_identity) const;
+    void askForPairGroups(const Packet &f_packet, ClientIdentity &f_identity) const;
 
     IcChatActions &m_ic_chat_actions;
+    const PairGroups &m_pair_groups;
 };
 
 } // namespace akashi::packets

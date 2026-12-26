@@ -71,6 +71,10 @@ Outcome CharacterActions::change(const Actor &f_actor, int f_area_id, CharacterC
         l_who->char_id = std::max(f_change.character_id, -1);
         l_who->spectator = f_change.character_id < 0;
         l_who->pairing_with = -1;
+        // How the character before looked.
+        l_who->iniswap.clear();
+        l_who->emote.clear();
+        l_who->look.clear();
         return std::nullopt;
     };
     const auto l_packets = [&](const CharacterChange &, const ClientIdentity &f_receiver) {

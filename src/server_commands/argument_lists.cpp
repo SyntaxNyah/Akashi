@@ -6,6 +6,7 @@
 #include "core/actions.h"
 #include "core/actions/background_actions.h"
 #include "core/events.h"
+#include "core/pair_groups.h"
 #include "core/permission_registry.h"
 #include "core/text_data.h"
 #include "plugins/plugin_manager.h"
@@ -83,6 +84,7 @@ void registerArgumentLists(CommandRegistry &f_registry, const ArgumentListSource
     f_registry.addArgumentList("dice", [&texts = f_sources.texts] { return plain(texts.dice_faces.keys()); }, l_owner);
     f_registry.addArgumentList("floor", [&world = f_sources.world] { return floors(world); }, l_owner);
     f_registry.addArgumentList("floor_file", [&config = f_sources.config] { return files(config.filePath("floors"), ".json"); }, l_owner);
+    f_registry.addArgumentList("pair_layout", [&groups = f_sources.pair_groups] { return plain(groups.layouts()); }, l_owner);
     f_registry.addArgumentList("plugin", [&services = f_sources.services] { return plugins(services); }, l_owner);
     f_registry.addArgumentList("role", [&roles = f_sources.roles] { return plain(roles.roleIds()); }, l_owner);
     f_registry.addArgumentList("rule", [&rules = f_sources.rules] { return plain(rules.names()); }, l_owner);

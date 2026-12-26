@@ -52,7 +52,8 @@ struct Rig
     akashi::Log log;
     akashi::Actions actions{world, players, log};
     akashi::Floodguard floodguard;
-    akashi::IcChatActions chat{actions, players, filters, settings, floodguard};
+    akashi::PairGroups pair_groups{players, settings};
+    akashi::IcChatActions chat{actions, players, filters, settings, pair_groups, floodguard};
     QList<akashi::FakeConnection *> connections;
     QList<akashi::ClientSession *> clients;
 
@@ -153,6 +154,31 @@ struct Rig
         }
         return l_extras;
     }
+    // The packets of one kind that a player got since the last time.
+    QStringList got(int f_client, const QString &f_header)
+    {
+        QStringList l_packets;
+        for (const akashi::Packet &l_packet : std::as_const(connections[f_client]->written)) {
+            if (l_packet.header() == f_header) {
+                l_packets.append(l_packet.fields().join('|'));
+            }
+        }
+        connections[f_client]->written.clear();
+        return l_packets;
+    }
+    // Anna, Bob and Cleo in one group. Anna is the admin.
+    void makeGroup()
+    {
+        world.areaById(1)->leave(2, 2);
+        world.areaById(0)->enter(2, 2);
+        player(2).setAreaId(0);
+        for (akashi::ClientSession *l_client : std::as_const(clients)) {
+            l_client->person().wants_pair_groups = true;
+        }
+        QVERIFY(pair_groups.invite(player(0), {1, 2}).is_done);
+        QVERIFY(pair_groups.accept(player(1)).is_done);
+        QVERIFY(pair_groups.accept(player(2)).is_done);
+    }
     // What the server told a player.
     QString notices(int f_client) const
     {
@@ -182,6 +208,13 @@ class tst_IcChat : public QObject
     void partnersHaveToChooseEachOther();
     void looksGoToWhoAskedForThem();
     void aChangedMessageLosesItsExtras();
+    void aGroupIsInvitedAndEnds();
+    void onlyTheAdminChangesAGroup();
+    void aGroupIsShownWithTheMessage();
+    void othersSeeAnOrdinaryPair();
+    void commentsComeWhileSomebodySpeaks();
+    void invitationsRunOut();
+    void whoGoesAwayLeavesTheGroup();
     void onlyTheLastSpeakerGoesOn();
     void evidenceCanBeRefused();
     void hiddenEvidenceIsRevealed();
@@ -635,6 +668,173 @@ void tst_IcChat::pluginsCanSpeakAndChangeWhatIsSaid()
     l_heard = l_rig.heard(0).last();
     QCOMPARE(l_heard.message_text, QString("for 0"));
     QCOMPARE(l_heard.text_color, 4);
+}
+
+void tst_IcChat::aGroupIsInvitedAndEnds()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_pair_groups = true;
+    QVERIFY(!l_rig.pair_groups.accept(l_rig.player(1)).is_done);
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {0}).is_done);
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {2}).is_done); // is elsewhere
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {9}).is_done);
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {}).is_done);
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Phoenix|together|1|60"));
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    QVERIFY(l_rig.pair_groups.accept(l_rig.player(1)).is_done);
+    QCOMPARE(l_rig.got(1, "PG"), QStringList("together|0|0|{\"uid\":0}|{\"uid\":1}"));
+    QVERIFY(l_rig.pair_groups.leave(l_rig.player(1)).is_done);
+    QCOMPARE(l_rig.got(1, "PG"), QStringList("|-1|-1"));
+    QVERIFY(!l_rig.pair_groups.leave(l_rig.player(0)).is_done);
+
+    // An old client answers in OOC.
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(1), {0}).is_done);
+    QVERIFY(l_rig.notices(0).contains("/accept"));
+    QVERIFY(l_rig.pair_groups.decline(l_rig.player(0)).is_done);
+    QVERIFY(l_rig.got(0, "PGI").isEmpty());
+
+    l_rig.settings.pair_groups.set(false);
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    QCOMPARE(l_rig.pair_groups.features(), QStringList());
+}
+
+void tst_IcChat::onlyTheAdminChangesAGroup()
+{
+    Rig l_rig;
+    l_rig.makeGroup();
+    QVERIFY(!l_rig.pair_groups.changeLayout(l_rig.player(1), "wide").is_done);
+    QVERIFY(!l_rig.pair_groups.remove(l_rig.player(1), 2).is_done);
+    QVERIFY(l_rig.pair_groups.changeLayout(l_rig.player(0), "wide").is_done);
+
+    // What is turned off is not even named.
+    QCOMPARE(l_rig.pair_groups.features(), QStringList({"pair_groups", "pair_follow", "pair_wide"}));
+    const akashi::Outcome l_outcome = l_rig.pair_groups.changeLayout(l_rig.player(0), "commentary");
+    QVERIFY(!l_outcome.is_done && !l_outcome.text.contains("commentary"));
+
+    QVERIFY(l_rig.pair_groups.changeOrder(l_rig.player(0), 2, "front").is_done);
+    QVERIFY(l_rig.pair_groups.changeFocus(l_rig.player(0), 1).is_done);
+    QCOMPARE(l_rig.got(2, "PG").last(), QString("wide|0|1|{\"uid\":2}|{\"uid\":0}|{\"uid\":1}"));
+    // Bob is there the longest.
+    QVERIFY(l_rig.pair_groups.leave(l_rig.player(0)).is_done);
+    QCOMPARE(l_rig.got(2, "PG").last(), QString("wide|1|1|{\"uid\":2}|{\"uid\":1}"));
+}
+
+void tst_IcChat::aGroupIsShownWithTheMessage()
+{
+    Rig l_rig;
+    l_rig.makeGroup();
+    IcLine l_bob = l_rig.line("one", 1);
+    l_bob.self_offset = "20&-5";
+    l_bob.look = "glow";
+    l_bob.flip = 1;
+    l_bob.side = "pro";
+    QVERIFY(l_rig.say(l_bob, 1).is_done);
+    // Nobody knows yet how the others look.
+    QCOMPARE(l_rig.got(2, "PGS"), QStringList("together|0|1|{\"uid\":1}"));
+    QVERIFY(l_rig.say("two").is_done);
+    QCOMPARE(l_rig.got(2, "PGS"), QStringList("together|0|0|{\"uid\":0}|{\"emote\":\"normal\",\"flip\":true,\"look\":\"glow\",\"name\":\"Edgeworth\",\"pos\":\"pro\",\"uid\":1,\"x\":20,\"y\":-5}"));
+
+    // It comes right before the message and its extras.
+    l_rig.clients[2]->person().wants_message_extras = true;
+    l_rig.connections[2]->written.clear();
+    IcLine l_anna = l_rig.line("three");
+    l_anna.look = "tint=ff8800";
+    QVERIFY(l_rig.say(l_anna).is_done);
+    QStringList l_headers;
+    for (const akashi::Packet &l_packet : std::as_const(l_rig.connections[2]->written)) {
+        l_headers.append(l_packet.header());
+    }
+    QCOMPARE(l_headers, QStringList({"PGS", "MEX", "MS"}));
+}
+
+void tst_IcChat::othersSeeAnOrdinaryPair()
+{
+    Rig l_rig;
+    l_rig.makeGroup();
+    l_rig.clients[2]->person().wants_pair_groups = false;
+    IcLine l_bob = l_rig.line("one", 1);
+    l_bob.self_offset = "20&-5";
+    l_rig.say(l_bob, 1);
+    IcLine l_anna = l_rig.line("two");
+    l_anna.self_offset = "-30";
+    QVERIFY(l_rig.say(l_anna).is_done);
+    ao2::IcToClient l_heard = l_rig.heard(2).value(1);
+    QCOMPARE(l_heard.other_char_id, 1);
+    QCOMPARE(l_heard.other_name, QString("Edgeworth"));
+    QCOMPARE(l_heard.other_offset, QString("20&-5"));
+    QCOMPARE(l_heard.self_offset, QString("-30"));
+
+    // With the speaker in the middle, the partner keeps the distance.
+    l_rig.pair_groups.changeLayout(l_rig.player(0), "follow");
+    l_anna.message_text = "three";
+    l_rig.say(l_anna);
+    l_heard = l_rig.heard(2).value(0);
+    QCOMPARE(l_heard.self_offset, QString("0"));
+    QCOMPARE(l_heard.other_offset, QString("50&-5"));
+    QCOMPARE(l_rig.heard(1).last().self_offset, QString("-30"));
+
+    // On different places there is nobody next to them.
+    l_rig.pair_groups.changeLayout(l_rig.player(0), "wide");
+    l_anna.message_text = "four";
+    l_anna.side = "wit";
+    l_rig.say(l_anna);
+    QCOMPARE(l_rig.heard(2).value(0).other_char_id, -1);
+}
+
+void tst_IcChat::commentsComeWhileSomebodySpeaks()
+{
+    Rig l_rig;
+    l_rig.settings.pair_commentary.set(true);
+    l_rig.settings.message_floodguard.set(60000);
+    l_rig.makeGroup();
+    QVERIFY(l_rig.pair_groups.changeLayout(l_rig.player(0), "commentary").is_done);
+    QVERIFY(l_rig.say("main").is_done);
+    QVERIFY(!l_rig.say("main again").is_done);
+    QCOMPARE(l_rig.heardText(2), QString("main"));
+
+    const QStringList l_last = l_rig.area().lastIcMessage();
+    QVERIFY(l_rig.say(l_rig.line(QString(121, 'a'), 1), 1).text.contains("120"));
+    QVERIFY(l_rig.say("comment", 1).is_done);
+    QCOMPARE(l_rig.heardText(2), QString("comment"));
+    QCOMPARE(l_rig.area().lastIcMessage(), l_last);
+    QVERIFY(!l_rig.say("too soon", 2).is_done);
+
+    // Turned off again, everybody waits for each other.
+    l_rig.settings.pair_commentary.set(false);
+    QVERIFY(!l_rig.say("third", 2).is_done);
+}
+
+void tst_IcChat::invitationsRunOut()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_pair_groups = true;
+    l_rig.settings.pair_invitation_time.set(1);
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    l_rig.connections[1]->written.clear();
+    QTRY_VERIFY(!l_rig.connections[1]->written.isEmpty());
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("-1|||0|0"));
+    QVERIFY(!l_rig.pair_groups.accept(l_rig.player(1)).is_done);
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("no pair group"));
+}
+
+void tst_IcChat::whoGoesAwayLeavesTheGroup()
+{
+    Rig l_rig;
+    l_rig.makeGroup();
+    l_rig.player(1).setAreaId(1);
+    l_rig.player(1).setAreaId(0); // an action that failed
+    QCoreApplication::processEvents();
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("Edgeworth"));
+    l_rig.player(1).setAreaId(1);
+    QCoreApplication::processEvents();
+    QVERIFY(!l_rig.pair_groups.describe(l_rig.player(0)).contains("Edgeworth"));
+
+    // Without Cleo there is nobody left, and invitations of a group that is over are over too.
+    akashi::ClientSession *l_cleo = l_rig.clients.takeLast();
+    l_rig.players.removeClient(2);
+    delete l_cleo;
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("no pair group"));
 }
 
 } // namespace unittests

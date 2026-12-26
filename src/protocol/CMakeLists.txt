@@ -28,6 +28,7 @@ add_library(akashi_protocol STATIC
     include/protocol/ao2/moderation.h
     include/protocol/ao2/music.h
     include/protocol/ao2/names.h
+    include/protocol/ao2/pair_groups.h
     include/protocol/ao2/players.h
     ao2_format.cpp
     ao2/values.h
@@ -41,6 +42,7 @@ add_library(akashi_protocol STATIC
     ao2/judge.cpp
     ao2/moderation.cpp
     ao2/music.cpp
+    ao2/pair_groups.cpp
     ao2/players.cpp
 )
 add_library(akashi::protocol ALIAS akashi_protocol)

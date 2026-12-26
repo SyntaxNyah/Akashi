@@ -61,6 +61,7 @@ class DatabaseTasks;
 class Events;
 class EvidenceActions;
 class IcChatActions;
+class PairGroups;
 class JudgeActions;
 struct JukeboxSong;
 class ListSender;
@@ -246,6 +247,7 @@ class AKASHI_CORE_EXPORT Server : public QObject
 
     std::unique_ptr<MusicActions> m_music_actions;
     std::unique_ptr<BackgroundActions> m_background_actions;
+    std::unique_ptr<PairGroups> m_pair_groups;
     std::unique_ptr<IcChatActions> m_ic_chat_actions;
     std::unique_ptr<OocChatActions> m_ooc_chat_actions;
     std::unique_ptr<EvidenceActions> m_evidence_actions;

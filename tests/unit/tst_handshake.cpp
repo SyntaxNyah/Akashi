@@ -21,7 +21,7 @@ using namespace akashi;
 // One connection that has sent nothing yet.
 struct Rig : PacketRig
 {
-    packets::HandshakePackets handshake{settings, characters, world, players, database.bans, authenticators, moderation, log};
+    packets::HandshakePackets handshake{settings, characters, world, players, database.bans, authenticators, moderation, pair_groups, log};
     packets::JoinPackets join{settings, characters, world, players, overview, broadcaster, area_updates, player_list, movement, character_actions};
 
     Rig()
@@ -123,7 +123,7 @@ void tst_Handshake::identifyAcceptsAo2AndDescribesServer()
     // The last feature is the login system that AUTH has to name.
     QVERIFY(l_got[1].startsWith("FL|noencryption|"));
     QVERIFY(l_got[1].endsWith("|auth_password"));
-    QCOMPARE(l_got[1].count('|'), 24);
+    QCOMPARE(l_got[1].count('|'), 27);
     QCOMPARE(l_got[2], QString("ASS|http://attorneyoffline.de/base/"));
 }
 

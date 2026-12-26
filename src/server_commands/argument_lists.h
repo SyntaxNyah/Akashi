@@ -8,6 +8,7 @@ class Actions;
 class BackgroundActions;
 class CommandRegistry;
 class ConfigStore;
+class PairGroups;
 class RuleRegistry;
 class ServiceRegistry;
 struct TextData;
@@ -24,6 +25,7 @@ struct ArgumentListSources
     const Actions &actions;
     const BackgroundActions &backgrounds;
     const ConfigStore &config;
+    const PairGroups &pair_groups;
     const RuleRegistry &rules;
     const ServiceRegistry &services;
     const TextData &texts;
@@ -31,7 +33,7 @@ struct ArgumentListSources
 };
 
 // The lists for Argument::from(): account, action, area, background, dice,
-// floor, floor_file, plugin, position, role, rule, sanction, status and
+// floor, floor_file, pair_layout, plugin, position, role, rule, sanction, status and
 // testimony. The sources have to live as long as the commands are used.
 //
 // Clients know these themselves: character, command, person, song, and

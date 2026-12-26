@@ -120,24 +120,27 @@ ao2::IcToClient IcChatActions::Shown::of(const ao2::IcMessage &f_line) const
     return l_message;
 }
 
-IcChatActions::IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings, Floodguard &f_floodguard) :
+IcChatActions::IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings, PairGroups &f_pair_groups, Floodguard &f_floodguard) :
     m_actions(f_actions),
     m_players(f_players),
     m_filters(f_filters),
     m_settings(f_settings),
+    m_pair_groups(f_pair_groups),
     m_floodguard(f_floodguard)
 {
     m_actions.add<IcLine>(SAY_IC, std::bind_front(&IcChatActions::say, this));
     m_actions.add(PRESENT_EVIDENCE);
 }
 
-Refusal IcChatActions::maySpeak(const ClientIdentity &f_identity, const QString &f_text) const
+Refusal IcChatActions::maySpeak(const ClientIdentity &f_identity, const QString &f_text, bool f_is_comment) const
 {
     if (!f_identity.canPerform(permission::ic_chat)) {
         return "You cannot speak while muted.";
     }
+    // Comments come while somebody else speaks, so they have their own pause.
+    const bool l_is_time = f_is_comment ? m_pair_groups.isCommentAllowed(f_identity) : f_identity.area()->isMessageAllowed();
     // The client keeps the text when nothing comes back.
-    if (!f_identity.area()->isMessageAllowed() || !m_floodguard.isMessageAllowed() || f_identity.character().isEmpty() || !f_identity.canTakePart()) {
+    if (!l_is_time || !m_floodguard.isMessageAllowed() || f_identity.character().isEmpty() || !f_identity.canTakePart()) {
         return QString();
     }
     // Nobody says the same twice, but may go on to the next statement twice.
@@ -156,6 +159,35 @@ const ClientIdentity *IcChatActions::partnerOf(const ClientIdentity &f_identity,
         }
     }
     return nullptr;
+}
+
+void IcChatActions::showPartner(const ClientIdentity *f_partner, Shown &f_shown)
+{
+    f_shown.partner.other_char_id = f_partner ? f_partner->char_id : -1;
+    f_shown.partner.other_name = f_partner ? f_partner->iniswap : QStringLiteral("0");
+    f_shown.partner.other_emote = f_partner ? f_partner->emote : QStringLiteral("0");
+    f_shown.partner.other_offset = f_partner ? f_partner->offset : QStringLiteral("0");
+    f_shown.partner.other_flip = f_partner ? f_partner->flipping : QStringLiteral("0");
+    f_shown.partner_look = f_partner ? f_partner->look : QString();
+}
+
+// For clients that cannot move the picture: the speaker goes to the middle, and
+// the partner keeps the distance.
+static void moveToMiddle(ao2::IcToClient &f_message)
+{
+    static const QLatin1Char s_separator('&');
+    const auto l_move = [](QString &f_offset, int f_distance) {
+        const QString l_y = f_offset.section(s_separator, 1, 1);
+        f_offset = QString::number(f_offset.section(s_separator, 0, 0).toInt() - f_distance);
+        if (!l_y.isEmpty()) {
+            f_offset += s_separator + l_y;
+        }
+    };
+    const int l_distance = f_message.self_offset.section(s_separator, 0, 0).toInt();
+    if (f_message.other_char_id >= 0) {
+        l_move(f_message.other_offset, l_distance);
+    }
+    l_move(f_message.self_offset, l_distance);
 }
 
 Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
@@ -186,12 +218,18 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         l_actor.showname = f_line.showname;
     }
 
+    const std::optional<PairScene> l_scene_before = l_speaker ? m_pair_groups.sceneOf(*l_speaker) : std::nullopt;
+    const bool l_is_comment = l_scene_before && l_scene_before->is_comment;
+
     const auto l_permission = [&](const ClientIdentity &f_identity) -> Refusal {
         if (f_identity.areaId() != f_area_id) {
             return "You can only speak in the area that you are in.";
         }
-        if (const Refusal l_refusal = maySpeak(f_identity, l_text)) {
+        if (const Refusal l_refusal = maySpeak(f_identity, l_text, l_is_comment)) {
             return l_refusal;
+        }
+        if (l_is_comment && l_text.size() > m_settings.pair_comment_length()) {
+            return QStringLiteral("A comment can have at most %1 characters.").arg(m_settings.pair_comment_length());
         }
         if (l_untidy || l_is_too_long) {
             return l_untidy.value_or(QString());
@@ -262,16 +300,21 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         }
 
         if (f_line.has_pair_data) {
-            const ClientIdentity *l_partner = l_speaker ? partnerOf(*l_speaker, l_area) : nullptr;
-            l_shown.partner.other_char_id = l_partner ? f_line.pair_requested : -1;
-            l_shown.partner.other_name = l_partner ? l_partner->iniswap : QStringLiteral("0");
-            l_shown.partner.other_emote = l_partner ? l_partner->emote : QStringLiteral("0");
-            l_shown.partner.other_offset = l_partner ? l_partner->offset : QStringLiteral("0");
-            l_shown.partner.other_flip = l_partner ? l_partner->flipping : QStringLiteral("0");
-            l_shown.partner_look = l_partner ? l_partner->look : QString();
+            l_shown.scene = l_speaker ? m_pair_groups.sceneOf(*l_speaker) : std::nullopt;
+            if (l_shown.scene) {
+                f_line.pair_front_back = l_shown.scene->is_speaker_in_front ? QStringLiteral("^0") : QStringLiteral("^1");
+                showPartner(l_shown.scene->partner, l_shown);
+            }
+            else {
+                showPartner(l_speaker ? partnerOf(*l_speaker, l_area) : nullptr, l_shown);
+            }
         }
 
-        testify(l_area, l_actor, l_speaker, f_line, l_shown);
+        // The testimony has what is said on the main stage. A comment can still
+        // go through it.
+        if (!l_is_comment || l_area.testimonyRecorder()->state() == TestimonyRecorder::State::Playback) {
+            testify(l_area, l_actor, l_speaker, f_line, l_shown);
+        }
         if (l_speaker) {
             l_shown.position = l_speaker->pos;
         }
@@ -279,8 +322,13 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             l_shown.notices.append({std::nullopt, false});
         }
 
-        l_area.updateLastIcMessage(l_shown.of(f_line).write().fields());
-        l_area.startMessageFloodguard(m_settings.message_floodguard());
+        if (!l_is_comment) {
+            l_area.updateLastIcMessage(l_shown.of(f_line).write().fields());
+            l_area.startMessageFloodguard(m_settings.message_floodguard());
+        }
+        if (l_speaker) {
+            f_action.afterwards([this, l_speaker, l_is_comment] { m_pair_groups.hasSpoken(*l_speaker, l_is_comment); });
+        }
         m_floodguard.start(m_settings.global_message_floodguard());
         f_action.log(log_type::IC, l_text);
         return std::nullopt;
@@ -297,6 +345,14 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         // Everybody finds the evidence at another place in their own list.
         if (l_shown.revealed_evidence >= 0 && !l_shown.statement) {
             l_message.evidence = l_spoken_in->visibleIndexByEvidenceIndex(l_shown.revealed_evidence, f_receiver.pos, f_receiver.canPerform(permission::area_cm));
+        }
+        if (l_shown.scene && !l_shown.statement) {
+            if (f_receiver.person().wants_pair_groups) {
+                l_list.append(l_shown.scene->packet.write());
+            }
+            else if (l_shown.scene->is_speaker_in_the_middle) {
+                moveToMiddle(l_message);
+            }
         }
         if (f_receiver.person().wants_message_extras && !l_shown.statement) {
             ao2::MessageExtrasToClient l_extras;

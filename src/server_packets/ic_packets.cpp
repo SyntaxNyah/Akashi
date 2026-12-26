@@ -4,6 +4,7 @@
 #include "core/actions/ic_chat_actions.h"
 #include "core/client_identity.h"
 #include "core/client_person.h"
+#include "core/pair_groups.h"
 #include "packets/packet_registry.h"
 #include "protocol/ao2/ic.h"
 #include "protocol/ao2/names.h"
@@ -16,8 +17,9 @@ namespace akashi::packets {
 // A longer value of a MEX is left out.
 static const int LONGEST_EXTRA = 500;
 
-IcPackets::IcPackets(IcChatActions &f_ic_chat_actions) :
-    m_ic_chat_actions(f_ic_chat_actions)
+IcPackets::IcPackets(IcChatActions &f_ic_chat_actions, const PairGroups &f_pair_groups) :
+    m_ic_chat_actions(f_ic_chat_actions),
+    m_pair_groups(f_pair_groups)
 {}
 
 void IcPackets::registerIn(PacketRegistry &f_registry)
@@ -25,6 +27,7 @@ void IcPackets::registerIn(PacketRegistry &f_registry)
     const QString l_owner = QStringLiteral("core");
     f_registry.registerHandler({ao2::HEADER_MS, permission::user}, std::bind_front(&IcPackets::say, this), l_owner);
     f_registry.registerHandler({ao2::HEADER_MEX, permission::user}, std::bind_front(&IcPackets::keepExtras, this), l_owner);
+    f_registry.registerHandler({ao2::HEADER_PG, permission::user}, std::bind_front(&IcPackets::askForPairGroups, this), l_owner);
 }
 
 void IcPackets::say(const Packet &f_packet, ClientIdentity &f_identity) const
@@ -60,6 +63,12 @@ void IcPackets::keepExtras(const Packet &f_packet, ClientIdentity &f_identity) c
         }
     }
     f_identity.person().next_extras = {f_identity.id(), *l_extras};
+}
+
+void IcPackets::askForPairGroups(const Packet &, ClientIdentity &f_identity) const
+{
+    f_identity.person().wants_pair_groups = true;
+    m_pair_groups.show(f_identity);
 }
 
 } // namespace akashi::packets

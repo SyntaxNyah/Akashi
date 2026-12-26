@@ -90,6 +90,7 @@
 #include "server_commands/config_commands.h"
 #include "server_commands/help_commands.h"
 #include "server_commands/music_commands.h"
+#include "server_commands/pair_commands.h"
 #include "server_commands/permission_commands.h"
 #include "server_commands/plugin_commands.h"
 #include "server_commands/roleplay_commands.h"
@@ -400,7 +401,8 @@ void Server::createActions()
     // Those that others use come first.
     m_music_actions = std::make_unique<MusicActions>(*m_actions, *m_world);
     m_background_actions = std::make_unique<BackgroundActions>(*m_actions, *m_music_actions, *m_config_store, *m_settings);
-    m_ic_chat_actions = std::make_unique<IcChatActions>(*m_actions, m_players, *m_text_filters, *m_settings, m_message_floodguard);
+    m_pair_groups = std::make_unique<PairGroups>(m_players, *m_settings);
+    m_ic_chat_actions = std::make_unique<IcChatActions>(*m_actions, m_players, *m_text_filters, *m_settings, *m_pair_groups, m_message_floodguard);
     m_ooc_chat_actions = std::make_unique<OocChatActions>(*m_actions, *m_world, m_players, *m_text_filters, *m_settings);
     m_evidence_actions = std::make_unique<EvidenceActions>(*m_actions, m_players);
     m_area_actions = std::make_unique<AreaActions>(*m_actions, m_players, *m_settings);
@@ -511,6 +513,8 @@ void Server::registerCommands()
     l_group("Courtroom", "Chat", "chat");
     l_add(std::make_shared<CharacterCommands>(*m_character_actions, m_players, m_characters));
     l_group("Courtroom", "Characters", "person");
+    l_add(std::make_shared<PairCommands>(*m_pair_groups));
+    l_group("Courtroom", "Pair groups", "people");
     l_add(std::make_shared<RoleplayCommands>(*m_notecard_actions, *m_timer_actions, *m_world, *m_settings, *m_broadcaster, m_texts));
     l_group("Courtroom", "Dice and roleplay", "dice");
     l_add(std::make_shared<CasingCommands>(*m_area_actions, *m_evidence_actions, *m_testimony_actions));
@@ -536,7 +540,7 @@ void Server::registerCommands()
     l_add(std::make_shared<ConfigCommands>(*m_config_store, *m_setting_pages, *m_log_service));
     registerPluginCommands(*m_commands);
     l_group("Server", "Server", "gear");
-    registerArgumentLists(*m_commands, {.roles = *m_roles, .accounts = m_database->accounts, .actions = *m_actions, .backgrounds = *m_background_actions, .config = *m_config_store, .rules = *m_rules, .services = *m_services, .texts = m_texts, .world = *m_world});
+    registerArgumentLists(*m_commands, {.roles = *m_roles, .accounts = m_database->accounts, .actions = *m_actions, .backgrounds = *m_background_actions, .config = *m_config_store, .pair_groups = *m_pair_groups, .rules = *m_rules, .services = *m_services, .texts = m_texts, .world = *m_world});
 }
 
 void Server::registerPackets()
@@ -546,10 +550,10 @@ void Server::registerPackets()
         f_packets->registerIn(m_packets->handlers());
         m_core_handlers.append(f_packets);
     };
-    l_add(std::make_shared<HandshakePackets>(*m_settings, m_characters, *m_world, m_players, m_database->bans, *m_logins, *m_moderation, *m_log_service));
+    l_add(std::make_shared<HandshakePackets>(*m_settings, m_characters, *m_world, m_players, m_database->bans, *m_logins, *m_moderation, *m_pair_groups, *m_log_service));
     l_add(std::make_shared<JoinPackets>(*m_settings, m_characters, *m_world, m_players, *m_area_overview, *m_broadcaster, *m_area_updates, m_player_list, *m_movement_actions, *m_character_actions));
     l_add(std::make_shared<ChatPackets>(*m_settings, *m_ooc_chat_actions, *m_commands, *m_setting_pages, *m_lists, *m_text_filters, *m_login, *m_log_service));
-    l_add(std::make_shared<IcPackets>(*m_ic_chat_actions));
+    l_add(std::make_shared<IcPackets>(*m_ic_chat_actions, *m_pair_groups));
     l_add(std::make_shared<EvidencePackets>(*m_evidence_actions));
     l_add(std::make_shared<MusicPackets>(*m_music_actions, *m_movement_actions, *m_world));
     l_add(std::make_shared<JudgePackets>(*m_judge_actions));

@@ -8,6 +8,7 @@
 #include "core/client_identity.h"
 #include "core/client_person.h"
 #include "core/moderation_service.h"
+#include "core/pair_groups.h"
 #include "core/player_directory.h"
 #include "core/server_settings.h"
 #include "log/log.h"
@@ -29,20 +30,21 @@
 namespace akashi::packets {
 
 // What the server can do besides the one login system that runs.
-static QStringList serverFeatures()
+static QStringList serverFeatures(const PairGroups &f_pair_groups)
 {
-    return {
-        "noencryption", "yellowtext", "prezoom",
-        "flipping", "customobjections", "fastloading",
-        "deskmod", "evidence", "cccc_ic_support",
-        "arup", "casing_alerts", "modcall_reason",
-        "looping_sfx", "additive", "effects",
-        "y_offset", "expanded_desk_mods", "auth_packet", "custom_blips",
-        // Not from AO2: CMD and CML, AP and RP, STL, and MEX.
-        "command_packets", "several_players", "settings_list", "message_extras"};
+    return QStringList{
+               "noencryption", "yellowtext", "prezoom",
+               "flipping", "customobjections", "fastloading",
+               "deskmod", "evidence", "cccc_ic_support",
+               "arup", "casing_alerts", "modcall_reason",
+               "looping_sfx", "additive", "effects",
+               "y_offset", "expanded_desk_mods", "auth_packet", "custom_blips",
+               // Not from AO2: CMD and CML, AP and RP, STL, and MEX.
+               "command_packets", "several_players", "settings_list", "message_extras"} +
+           f_pair_groups.features();
 }
 
-HandshakePackets::HandshakePackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, const PlayerDirectory &f_players, const BanStore &f_bans, const AuthenticatorRegistry &f_authenticators, CoreModerationService &f_moderation, Log &f_log) :
+HandshakePackets::HandshakePackets(const ServerSettings &f_settings, const CharacterList &f_characters, const World &f_world, const PlayerDirectory &f_players, const BanStore &f_bans, const AuthenticatorRegistry &f_authenticators, CoreModerationService &f_moderation, const PairGroups &f_pair_groups, Log &f_log) :
     m_settings(f_settings),
     m_characters(f_characters),
     m_world(f_world),
@@ -50,6 +52,7 @@ HandshakePackets::HandshakePackets(const ServerSettings &f_settings, const Chara
     m_bans(f_bans),
     m_authenticators(f_authenticators),
     m_moderation(f_moderation),
+    m_pair_groups(f_pair_groups),
     m_log(f_log)
 {}
 
@@ -123,7 +126,7 @@ void HandshakePackets::identify(const Packet &f_packet, ClientIdentity &f_identi
 
     // AUTH has to name the system that runs, and it stays the same until the
     // server stops. "auth_packet" only says that the server answers with AUTH.
-    f_identity.sendPacket(ao2::FeaturesToClient{.names = serverFeatures() + QStringList{QStringLiteral("auth_") + m_authenticators.activeId()}}.write());
+    f_identity.sendPacket(ao2::FeaturesToClient{.names = serverFeatures(m_pair_groups) + QStringList{QStringLiteral("auth_") + m_authenticators.activeId()}}.write());
 
     if (const QUrl l_assets = m_settings.assetUrl(); l_assets.isValid()) {
         f_identity.sendPacket(ao2::AssetUrlToClient{.url = QString::fromUtf8(l_assets.toEncoded(QUrl::EncodeSpaces))}.write());

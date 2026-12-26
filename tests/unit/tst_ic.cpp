@@ -24,7 +24,7 @@ class tst_Ic : public QObject
 void tst_Ic::passesOnWhatThePlayerSays()
 {
     PacketRig l_rig;
-    packets::IcPackets l_packets(l_rig.ic_chat);
+    packets::IcPackets l_packets(l_rig.ic_chat, l_rig.pair_groups);
     l_packets.registerIn(l_rig.packets.handlers());
     QStringList l_said;
     const auto l_check = [&l_said](const ActionInfo &f_info) -> Refusal {
@@ -52,7 +52,7 @@ void tst_Ic::passesOnWhatThePlayerSays()
 // Nick, who speaks, and what clients got of it.
 struct Rig : PacketRig
 {
-    packets::IcPackets ic{ic_chat};
+    packets::IcPackets ic{ic_chat, pair_groups};
 
     Rig()
     {

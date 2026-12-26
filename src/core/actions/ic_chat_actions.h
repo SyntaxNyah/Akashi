@@ -2,6 +2,7 @@
 
 #include "akashi_core_export.h"
 #include "core/actions.h"
+#include "core/pair_groups.h"
 #include "protocol/ao2/ic.h"
 
 #include <QObject>
@@ -53,7 +54,7 @@ struct AKASHI_CORE_EXPORT IcLine : public ao2::IcToServer
 class AKASHI_CORE_EXPORT IcChatActions
 {
   public:
-    IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings, Floodguard &f_floodguard);
+    IcChatActions(Actions &f_actions, const PlayerDirectory &f_players, const TextFilterRegistry &f_filters, const ServerSettings &f_settings, PairGroups &f_pair_groups, Floodguard &f_floodguard);
 
     Outcome say(const Actor &f_actor, int f_area_id, IcLine f_line);
 
@@ -72,6 +73,8 @@ class AKASHI_CORE_EXPORT IcChatActions
         // With the partner, if there is one.
         ao2::IcToClient partner;
         QString partner_look;
+        // The pair group that the speaker is in.
+        std::optional<PairScene> scene;
         // Where the speaker stands. Empty leaves what the message says.
         QString position;
         bool is_title = false;
@@ -87,8 +90,10 @@ class AKASHI_CORE_EXPORT IcChatActions
         void tellArea(const Packet &f_packet) { notices.append({f_packet, false}); }
     };
 
-    Refusal maySpeak(const ClientIdentity &f_identity, const QString &f_text) const;
+    Refusal maySpeak(const ClientIdentity &f_identity, const QString &f_text, bool f_is_comment) const;
     const ClientIdentity *partnerOf(const ClientIdentity &f_identity, const Area &f_area) const;
+    // Puts the partner next to the speaker, or nobody.
+    static void showPartner(const ClientIdentity *f_partner, Shown &f_shown);
     Outcome presentEvidence(const Actor &f_actor, int f_area_id, int &f_index, int &f_revealed);
     void testify(Area &f_area, const Actor &f_actor, ClientIdentity *f_speaker, const IcLine &f_line, Shown &f_shown) const;
     void replay(Area &f_area, const Actor &f_actor, ClientIdentity *f_speaker, const QString &f_text, Shown &f_shown) const;
@@ -99,6 +104,7 @@ class AKASHI_CORE_EXPORT IcChatActions
     const PlayerDirectory &m_players;
     const TextFilterRegistry &m_filters;
     const ServerSettings &m_settings;
+    PairGroups &m_pair_groups;
     Floodguard &m_floodguard;
 };
 
