@@ -122,6 +122,8 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
     void endIfAlone(Group &f_group);
     void tell(const Group &f_group, const QString &f_text) const;
     void showAll(const Group &f_group) const;
+    // The others can comment before the focused member has said anything.
+    void giveStageToFocus(const Group &f_group) const;
 
     const PlayerDirectory &m_players;
     const ServerSettings &m_settings;

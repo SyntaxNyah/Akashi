@@ -117,8 +117,8 @@ Outcome PairGroups::invite(ClientIdentity &f_from, const QList<int> &f_players)
         return {false, QStringLiteral("Only %1 can invite others to your pair group.").arg(names({l_group->admin}))};
     }
     if (const Group *l_inviting = groupThatInvited(f_from.id())) {
-        // Both want the same.
-        if (f_players == QList<int>{l_inviting->admin}) {
+        // Both want the same, whichever of the members was picked.
+        if (f_players.size() == 1 && l_inviting->members.contains(f_players.constFirst())) {
             return accept(f_from);
         }
         return {false, "Accept or deny the invitation that you have first."};
@@ -310,9 +310,20 @@ Outcome PairGroups::changeLayout(ClientIdentity &f_admin, const QString &f_layou
         return {false, "The layouts are: " + layouts().join(QStringLiteral(", ")) + "."};
     }
     l_group->layout = l_layout;
+    giveStageToFocus(*l_group);
     showAll(*l_group);
     tell(*l_group, "Your pair group is shown like this now: " + l_layout + ".");
     return {true, QString()};
+}
+
+void PairGroups::giveStageToFocus(const Group &f_group) const
+{
+    const ClientIdentity *l_focus = m_players.identityById(f_group.focus);
+    Area *l_area = l_focus ? l_focus->area() : nullptr;
+    // Whoever is not in the group keeps the stage.
+    if (l_area && layoutOf(f_group) == COMMENTARY && isVisible(*l_focus) && f_group.members.contains(l_area->playerOnStage())) {
+        l_area->setPlayerOnStage(f_group.focus);
+    }
 }
 
 Outcome PairGroups::changeFocus(ClientIdentity &f_admin, int f_player)
@@ -326,6 +337,7 @@ Outcome PairGroups::changeFocus(ClientIdentity &f_admin, int f_player)
         return {false, "That player is not in your pair group."};
     }
     l_group->focus = f_player;
+    giveStageToFocus(*l_group);
     showAll(*l_group);
     tell(*l_group, names({f_player}) + " has the main stage now.");
     return {true, QString()};

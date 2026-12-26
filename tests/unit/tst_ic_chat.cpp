@@ -223,6 +223,8 @@ class tst_IcChat : public QObject
     void ofTwoTheSpeakerSaysWhoIsInFront();
     void commentsComeWhileSomebodySpeaks();
     void onlyTheFocusIsCommentedOn();
+    void commentsBeginWithTheLayout();
+    void askingAnyMemberAcceptsTheInvitation();
     void invitationsRunOut();
     void whoGoesAwayLeavesTheGroup();
     void onlyTheLastSpeakerGoesOn();
@@ -1023,6 +1025,47 @@ void tst_IcChat::commentsComeWhileSomebodySpeaks()
     // Turned off again, everybody waits for each other.
     l_rig.settings.pair_commentary.set(false);
     QVERIFY(!l_rig.say("third", 2).is_done);
+}
+
+void tst_IcChat::commentsBeginWithTheLayout()
+{
+    Rig l_rig;
+    l_rig.settings.pair_commentary.set(true);
+    l_rig.settings.message_floodguard.set(0);
+    l_rig.makeGroup();
+    l_rig.pair_groups.leave(l_rig.player(2));
+    const auto l_changeTo = [&](const QString &f_layout) { return l_rig.pair_groups.changeLayout(l_rig.player(0), f_layout).is_done; };
+    const auto l_isComment = [&] { return l_rig.pair_groups.sceneOf(l_rig.player(1))->is_comment; };
+
+    // Nobody has seen Anna yet.
+    QVERIFY(l_rig.say("one", 1).is_done);
+    QVERIFY(l_changeTo("commentary"));
+    QVERIFY(!l_isComment());
+
+    QVERIFY(l_changeTo("together"));
+    QVERIFY(l_rig.say("two", 0).is_done);
+    QVERIFY(l_rig.say("three", 1).is_done);
+    QVERIFY(l_changeTo("commentary"));
+    QVERIFY(l_isComment());
+
+    // A stranger keeps the stage.
+    QVERIFY(l_changeTo("together"));
+    QVERIFY(l_rig.say("four", 2).is_done);
+    QVERIFY(l_changeTo("commentary"));
+    QVERIFY(!l_isComment());
+}
+
+void tst_IcChat::askingAnyMemberAcceptsTheInvitation()
+{
+    for (const int l_member : {0, 1}) {
+        Rig l_rig;
+        l_rig.makeGroup();
+        l_rig.pair_groups.leave(l_rig.player(2));
+        QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {2}).is_done);
+        QVERIFY(l_rig.pair_groups.invite(l_rig.player(2), {l_member}).is_done);
+        QVERIFY(!l_rig.pair_groups.accept(l_rig.player(2)).is_done); // is done already
+        QVERIFY(l_rig.pair_groups.describe(l_rig.player(2)).contains("[1]"));
+    }
 }
 
 void tst_IcChat::onlyTheFocusIsCommentedOn()
