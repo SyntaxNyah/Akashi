@@ -775,11 +775,13 @@ void tst_IcChat::othersSeeAnOrdinaryPair()
     QCOMPARE(l_rig.heard(1).last().self_offset, QString("-30"));
 
     // On different places there is nobody next to them.
-    l_rig.pair_groups.changeLayout(l_rig.player(0), "wide");
-    l_anna.message_text = "four";
     l_anna.side = "wit";
-    l_rig.say(l_anna);
-    QCOMPARE(l_rig.heard(2).value(0).other_char_id, -1);
+    for (const char *l_layout : {"together", "follow", "wide"}) {
+        l_rig.pair_groups.changeLayout(l_rig.player(0), l_layout);
+        l_anna.message_text = l_layout;
+        l_rig.say(l_anna);
+        QCOMPARE(l_rig.heard(2).value(0).other_char_id, -1);
+    }
 }
 
 void tst_IcChat::commentsComeWhileSomebodySpeaks()

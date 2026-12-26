@@ -433,8 +433,9 @@ std::optional<PairScene> PairGroups::sceneOf(const ClientIdentity &f_speaker) co
     }
     for (const int l_id : l_group->spoke) {
         const ClientIdentity *l_member = m_players.identityById(l_id);
+        // As in every pair, only somebody at the same position.
         const bool l_fits = l_member && l_id != f_speaker.id() && l_member->areaId() == f_speaker.areaId() && isVisible(*l_member);
-        if (l_fits && (l_layout != WIDE || l_member->pos == f_speaker.pos)) {
+        if (l_fits && l_member->pos == f_speaker.pos) {
             l_scene.partner = l_member;
             l_scene.is_speaker_in_front = l_group->members.indexOf(f_speaker.id()) < l_group->members.indexOf(l_id);
             break;
