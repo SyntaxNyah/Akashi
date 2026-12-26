@@ -57,6 +57,10 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
     // with every message. Only a new choice does something.
     Outcome choose(ClientIdentity &f_player, int f_character);
 
+    // Names the group of an admin, or the next one of somebody in none. It is
+    // only for people to read: two groups can have the same. Empty is no name.
+    Outcome rename(ClientIdentity &f_player, const QString &f_name);
+
     bool isOn() const;
 
     // Only for the admin.
@@ -85,6 +89,7 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
   private:
     struct Group
     {
+        QString name;
         QString layout;
         int admin = -1;
         int focus = -1;

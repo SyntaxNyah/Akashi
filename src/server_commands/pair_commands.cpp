@@ -25,6 +25,7 @@ void PairCommands::cmdGroupPair(CommandContext &f_context)
 }
 
 void PairCommands::cmdPairLayout(CommandContext &f_context) { replyWith(f_context, m_groups.changeLayout(f_context.identity(), f_context.argument(0))); }
+void PairCommands::cmdPairName(CommandContext &f_context) { replyWith(f_context, m_groups.rename(f_context.identity(), f_context.value("name").toString())); }
 void PairCommands::cmdPairFocus(CommandContext &f_context) { replyWith(f_context, m_groups.changeFocus(f_context.identity(), f_context.value("player").toInt())); }
 void PairCommands::cmdPairOrder(CommandContext &f_context) { replyWith(f_context, m_groups.changeOrder(f_context.identity(), f_context.value("player").toInt(), f_context.argument(1))); }
 void PairCommands::cmdPairRemove(CommandContext &f_context) { replyWith(f_context, m_groups.remove(f_context.identity(), f_context.value("player").toInt())); }
@@ -43,6 +44,7 @@ void PairCommands::registerIn(CommandRegistry &f_registry)
     l_add("leavegroup", "Leaves your pair group.", {}, [this](CommandContext &f_context) { replyWith(f_context, m_groups.leave(f_context.identity())); });
     l_add("pairgroup", "Shows who is in your pair group.", {}, [this](CommandContext &f_context) { f_context.reply(m_groups.describe(f_context.identity())); });
     l_add("pairlayout", "Changes how your pair group is shown.", {Argument::text("layout").from("pair_layout")}, std::bind_front(&PairCommands::cmdPairLayout, this));
+    l_add("pairname", "Names your pair group, or the next one that you start. Without a name it has none.", {Argument::rest("name").orNothing()}, std::bind_front(&PairCommands::cmdPairName, this));
     l_add("pairfocus", "Gives a player of your pair group the main stage.", {l_player}, std::bind_front(&PairCommands::cmdPairFocus, this));
     l_add("pairorder", "Moves a player of your pair group to the front or the back.", {l_player, Argument::choice("where", {"front", "back", "up", "down"})}, std::bind_front(&PairCommands::cmdPairOrder, this));
     l_add("pairremove", "Takes a player out of your pair group.", {l_player}, std::bind_front(&PairCommands::cmdPairRemove, this));

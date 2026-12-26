@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 
 namespace akashi {
 
@@ -25,6 +26,11 @@ static QString nameOf(const ClientIdentity &f_player)
     const QString l_name = f_player.actor().displayName();
     return QStringLiteral("[%1] %2").arg(QString::number(f_player.id()), l_name.isEmpty() ? f_player.oocName() : l_name);
 }
+
+static constexpr int LONGEST_NAME = 40;
+
+// How a sentence speaks of the group: pair group "Defence".
+static QString groupCalled(const QString &f_name) { return f_name.isEmpty() ? QStringLiteral("pair group") : QStringLiteral("pair group \"%1\"").arg(f_name); }
 
 // Without a message nobody knows how they look.
 static bool isVisible(const ClientIdentity &f_player) { return f_player.char_id >= 0 && !f_player.emote.isEmpty() && !f_player.iniswap.isEmpty(); }
@@ -147,7 +153,7 @@ Outcome PairGroups::invite(ClientIdentity &f_from, const QList<int> &f_players)
 
     if (!l_group) {
         const int l_id = f_from.id();
-        m_groups.push_back(std::make_unique<Group>(Group{.layout = TOGETHER, .admin = l_id, .focus = l_id, .members = {l_id}, .joined = {l_id}}));
+        m_groups.push_back(std::make_unique<Group>(Group{.name = std::exchange(f_from.next_group_name, QString()), .layout = TOGETHER, .admin = l_id, .focus = l_id, .members = {l_id}, .joined = {l_id}}));
         l_group = m_groups.back().get();
         watch(f_from);
     }
@@ -161,10 +167,10 @@ Outcome PairGroups::invite(ClientIdentity &f_from, const QList<int> &f_players)
         watch(*l_player);
         QTimer::singleShot(l_seconds * 1000, this, [this, l_id, l_number] { endInvitation(l_id, l_number); });
         if (l_player->person().wants_pair_groups) {
-            l_player->sendPacket(ao2::PairInvitationToClient{.player = f_from.id(), .name = nameOf(f_from), .layout = layoutOf(*l_group), .members = int(l_group->members.size()), .seconds = l_seconds}.write());
+            l_player->sendPacket(ao2::PairInvitationToClient{.player = f_from.id(), .name = nameOf(f_from), .layout = layoutOf(*l_group), .members = int(l_group->members.size()), .seconds = l_seconds, .group = l_group->name}.write());
         }
         else {
-            l_player->sendServerMessage(QStringLiteral("%1 wants to pair with you. Choose them as your partner or type /accept within %2 seconds, or type /deny.").arg(nameOf(f_from)).arg(l_seconds));
+            l_player->sendServerMessage(QStringLiteral("%1 wants to pair with you%2. Choose them as your partner or type /accept within %3 seconds, or type /deny.").arg(nameOf(f_from), l_group->name.isEmpty() ? QString() : " in the " + groupCalled(l_group->name), QString::number(l_seconds)));
         }
     }
     showAll(*l_group);
@@ -187,7 +193,7 @@ Outcome PairGroups::accept(ClientIdentity &f_player)
     l_group->members.append(f_player.id());
     l_group->joined.append(f_player.id());
     showAll(*l_group);
-    return {true, "You are in a pair group with " + names(l_group->members) + "."};
+    return {true, "You are in a " + groupCalled(l_group->name) + " with " + names(l_group->members) + "."};
 }
 
 Outcome PairGroups::decline(ClientIdentity &f_player)
@@ -269,6 +275,29 @@ Outcome PairGroups::remove(ClientIdentity &f_admin, int f_player)
     return {true, QString()};
 }
 
+Outcome PairGroups::rename(ClientIdentity &f_player, const QString &f_name)
+{
+    const QString l_name = f_name.simplified();
+    if (l_name.size() > LONGEST_NAME) {
+        return {false, QStringLiteral("The name of a pair group can have at most %1 characters.").arg(LONGEST_NAME)};
+    }
+    if (isOn() && !groupOf(f_player.id())) {
+        f_player.next_group_name = l_name;
+        return {true, l_name.isEmpty() ? QStringLiteral("Your next pair group has no name.") : "Your next pair group is called \"" + l_name + "\"."};
+    }
+    QString l_problem;
+    Group *l_group = groupOfAdmin(f_player, l_problem);
+    if (!l_group) {
+        return {false, l_problem};
+    }
+    if (l_name != l_group->name) {
+        l_group->name = l_name;
+        showAll(*l_group);
+        tell(*l_group, l_name.isEmpty() ? QStringLiteral("Your pair group has no name now.") : "Your pair group is called \"" + l_name + "\" now.");
+    }
+    return {true, QString()};
+}
+
 Outcome PairGroups::changeLayout(ClientIdentity &f_admin, const QString &f_layout)
 {
     QString l_problem;
@@ -329,7 +358,7 @@ Outcome PairGroups::changeOrder(ClientIdentity &f_admin, int f_player, const QSt
 QString PairGroups::describe(const ClientIdentity &f_player) const
 {
     if (const Group *l_group = groupOf(f_player.id())) {
-        QString l_text = QStringLiteral("Your pair group (%1), from front to back: %2. Admin: %3.").arg(layoutOf(*l_group), names(l_group->members), names({l_group->admin}));
+        QString l_text = QStringLiteral("Your %1 (%2), from front to back: %3. Admin: %4.").arg(groupCalled(l_group->name), layoutOf(*l_group), names(l_group->members), names({l_group->admin}));
         if (!l_group->invited.isEmpty()) {
             l_text += " Invited: " + names(l_group->invited.keys()) + ".";
         }
@@ -455,7 +484,7 @@ void PairGroups::show(ClientIdentity &f_player) const
     }
     ao2::PairGroupToClient l_packet;
     if (const Group *l_group = groupOf(f_player.id())) {
-        l_packet = {.layout = layoutOf(*l_group), .admin = l_group->admin, .focus = l_group->focus, .members = l_group->members, .invited = l_group->invited.keys()};
+        l_packet = {.layout = layoutOf(*l_group), .admin = l_group->admin, .focus = l_group->focus, .name = l_group->name, .members = l_group->members, .invited = l_group->invited.keys()};
     }
     f_player.sendPacket(l_packet.write());
 }

@@ -210,6 +210,9 @@ class tst_IcChat : public QObject
     void aChangedMessageLosesItsExtras();
     void aGroupIsInvitedAndEnds();
     void onlyTheAdminChangesAGroup();
+    void theAdminNamesTheGroup();
+    void aGroupIsNamedBeforeTheInvitation();
+    void groupsCanHaveTheSameName();
     void aGroupIsShownWithTheMessage();
     void othersSeeAnOrdinaryPair();
     void withoutGroupsCharactersArePaired();
@@ -685,12 +688,12 @@ void tst_IcChat::aGroupIsInvitedAndEnds()
     QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {9}).is_done);
     QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {}).is_done);
     QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
-    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Phoenix|together|1|60"));
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Phoenix|together|1|60|"));
     QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
     QVERIFY(l_rig.pair_groups.accept(l_rig.player(1)).is_done);
-    QCOMPARE(l_rig.got(1, "PG"), QStringList("together|0|0|{\"uid\":0}|{\"uid\":1}"));
+    QCOMPARE(l_rig.got(1, "PG"), QStringList("together|0|0||{\"uid\":0}|{\"uid\":1}"));
     QVERIFY(l_rig.pair_groups.leave(l_rig.player(1)).is_done);
-    QCOMPARE(l_rig.got(1, "PG"), QStringList("|-1|-1"));
+    QCOMPARE(l_rig.got(1, "PG"), QStringList("|-1|-1|"));
     QVERIFY(!l_rig.pair_groups.leave(l_rig.player(0)).is_done);
 
     // An old client answers in OOC.
@@ -719,10 +722,68 @@ void tst_IcChat::onlyTheAdminChangesAGroup()
 
     QVERIFY(l_rig.pair_groups.changeOrder(l_rig.player(0), 2, "front").is_done);
     QVERIFY(l_rig.pair_groups.changeFocus(l_rig.player(0), 1).is_done);
-    QCOMPARE(l_rig.got(2, "PG").last(), QString("wide|0|1|{\"uid\":2}|{\"uid\":0}|{\"uid\":1}"));
+    QCOMPARE(l_rig.got(2, "PG").last(), QString("wide|0|1||{\"uid\":2}|{\"uid\":0}|{\"uid\":1}"));
     // Bob is there the longest.
     QVERIFY(l_rig.pair_groups.leave(l_rig.player(0)).is_done);
-    QCOMPARE(l_rig.got(2, "PG").last(), QString("wide|1|1|{\"uid\":2}|{\"uid\":1}"));
+    QCOMPARE(l_rig.got(2, "PG").last(), QString("wide|1|1||{\"uid\":2}|{\"uid\":1}"));
+}
+
+void tst_IcChat::theAdminNamesTheGroup()
+{
+    Rig l_rig;
+    l_rig.makeGroup();
+    QVERIFY(!l_rig.pair_groups.rename(l_rig.player(1), "Defence").is_done);
+    QVERIFY(l_rig.pair_groups.rename(l_rig.player(0), "  The \n Defence ").is_done);
+    QCOMPARE(l_rig.got(2, "PG").last().section('|', 3, 3), QString("The Defence"));
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(1)).contains("\"The Defence\""));
+    QVERIFY(!l_rig.pair_groups.rename(l_rig.player(0), QString(41, 'a')).is_done);
+    QCOMPARE(l_rig.got(2, "PG").size(), 0);
+
+    // An invited player reads it too.
+    QVERIFY(l_rig.pair_groups.remove(l_rig.player(0), 2).is_done);
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {2}).is_done);
+    QCOMPARE(l_rig.got(2, "PGI").last().section('|', 5), QString("The Defence"));
+    QVERIFY(l_rig.pair_groups.accept(l_rig.player(2)).is_done);
+    QVERIFY(l_rig.pair_groups.rename(l_rig.player(0), "").is_done);
+    QCOMPARE(l_rig.got(2, "PG").last().section('|', 3, 3), QString());
+}
+
+void tst_IcChat::aGroupIsNamedBeforeTheInvitation()
+{
+    Rig l_rig;
+    l_rig.clients[1]->person().wants_pair_groups = true;
+    QVERIFY(l_rig.pair_groups.rename(l_rig.player(0), "Defence").is_done);
+    // What was not started does not use it up.
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(0), {9}).is_done);
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Phoenix|together|1|60|Defence"));
+    QVERIFY(l_rig.pair_groups.accept(l_rig.player(1)).is_done);
+    QVERIFY(l_rig.pair_groups.leave(l_rig.player(0)).is_done);
+
+    // It was for that group only.
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    QCOMPARE(l_rig.got(1, "PGI").last().section('|', 5), QString());
+}
+
+void tst_IcChat::groupsCanHaveTheSameName()
+{
+    Rig l_rig;
+    l_rig.world.areaById(1)->leave(2, 2);
+    l_rig.world.areaById(0)->enter(2, 2);
+    l_rig.player(2).setAreaId(0);
+    for (const int l_id : {0, 2}) {
+        QVERIFY(l_rig.pair_groups.rename(l_rig.player(l_id), "Defence").is_done);
+    }
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
+    QVERIFY(l_rig.pair_groups.accept(l_rig.player(1)).is_done);
+    QVERIFY(!l_rig.pair_groups.invite(l_rig.player(2), {1}).is_done);
+    QVERIFY(l_rig.pair_groups.describe(l_rig.player(1)).contains("Edgeworth"));
+    QVERIFY(l_rig.pair_groups.leave(l_rig.player(1)).is_done);
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(2), {1}).is_done);
+    QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {}).text != QString());
+    QVERIFY(l_rig.pair_groups.accept(l_rig.player(1)).is_done);
+    const QString l_text = l_rig.pair_groups.describe(l_rig.player(1));
+    QVERIFY2(l_text.contains("\"Defence\"") && l_text.contains("[2]") && !l_text.contains("[0]"), qPrintable(l_text));
 }
 
 void tst_IcChat::aGroupIsShownWithTheMessage()
@@ -776,7 +837,7 @@ void tst_IcChat::anOldClientInvitesByCharacter()
     Rig l_rig;
     l_rig.clients[1]->person().wants_pair_groups = true;
     l_rig.say(with(l_rig.line("one"), 1));
-    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Anna|together|1|60"));
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("0|[0] Anna|together|1|60|"));
     // The client repeats it with every message.
     l_rig.say(with(l_rig.line("two"), 1));
     QVERIFY(l_rig.got(1, "PGI").isEmpty());
@@ -945,7 +1006,7 @@ void tst_IcChat::invitationsRunOut()
     QVERIFY(l_rig.pair_groups.invite(l_rig.player(0), {1}).is_done);
     l_rig.connections[1]->written.clear();
     QTRY_VERIFY(!l_rig.connections[1]->written.isEmpty());
-    QCOMPARE(l_rig.got(1, "PGI"), QStringList("-1|||0|0"));
+    QCOMPARE(l_rig.got(1, "PGI"), QStringList("-1|||0|0|"));
     QVERIFY(!l_rig.pair_groups.accept(l_rig.player(1)).is_done);
     QVERIFY(l_rig.pair_groups.describe(l_rig.player(0)).contains("no pair group"));
 }

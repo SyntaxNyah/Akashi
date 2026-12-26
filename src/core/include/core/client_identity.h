@@ -91,6 +91,8 @@ class AKASHI_CORE_EXPORT ClientIdentity : public QObject
     int pairing_with = -1;
     // Until they leave or decline, that is also the answer to an invitation.
     bool is_partner_wanted = false;
+    // For the next pair group that they start.
+    QString next_group_name;
     bool first_person = false;
 
     // To notice when the same is said twice.

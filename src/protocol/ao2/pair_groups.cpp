@@ -11,12 +11,12 @@ static QString toText(const QJsonObject &f_object) { return QString::fromUtf8(QJ
 
 akashi::Packet PairInvitationToClient::write() const
 {
-    return akashi::Packet(QLatin1String(HEADER_PGI), {QString::number(player), name, layout, QString::number(members), QString::number(seconds)});
+    return akashi::Packet(QLatin1String(HEADER_PGI), {QString::number(player), name, layout, QString::number(members), QString::number(seconds), group});
 }
 
 akashi::Packet PairGroupToClient::write() const
 {
-    QStringList l_fields{layout, QString::number(admin), QString::number(focus)};
+    QStringList l_fields{layout, QString::number(admin), QString::number(focus), name};
     for (const int l_player : members) {
         l_fields.append(toText({{"uid", l_player}}));
     }

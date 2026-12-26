@@ -19,6 +19,7 @@ struct PROTOCOL_EXPORT PairInvitationToClient
     QString layout;
     int members = 0;
     int seconds = 0;
+    QString group;
 
     akashi::Packet write() const;
 };
@@ -29,6 +30,7 @@ struct PROTOCOL_EXPORT PairGroupToClient
     QString layout;
     int admin = -1;
     int focus = -1;
+    QString name;
     QList<int> members; // from front to back
     QList<int> invited;
 

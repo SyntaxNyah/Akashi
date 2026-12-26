@@ -20,6 +20,7 @@ class PairCommands
   private:
     void cmdGroupPair(CommandContext &f_context);
     void cmdPairLayout(CommandContext &f_context);
+    void cmdPairName(CommandContext &f_context);
     void cmdPairFocus(CommandContext &f_context);
     void cmdPairOrder(CommandContext &f_context);
     void cmdPairRemove(CommandContext &f_context);
