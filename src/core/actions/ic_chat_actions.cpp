@@ -274,6 +274,8 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
         const QString l_position = sanitizePosition(f_line.side);
         f_line.side = l_area.side().isEmpty() ? l_position : l_area.side();
         const bool l_has_moved = l_speaker && l_speaker->pos != l_position;
+        const auto l_place = [l_speaker] { return l_speaker ? l_speaker->offset + l_speaker->flipping : QString(); };
+        const QString l_place_before = l_place();
         if (l_speaker) {
             l_speaker->last_message = l_text;
             l_speaker->iniswap = f_line.char_name;
@@ -342,7 +344,12 @@ Outcome IcChatActions::say(const Actor &f_actor, int f_area_id, IcLine f_line)
             l_area.startMessageFloodguard(m_settings.message_floodguard());
         }
         if (l_speaker) {
-            f_action.afterwards([this, l_speaker, l_is_comment] { m_pair_groups.hasSpoken(*l_speaker, l_is_comment); });
+            f_action.afterwards([this, l_speaker, l_is_comment, l_stands_elsewhere = l_place() != l_place_before] {
+                m_pair_groups.hasSpoken(*l_speaker, l_is_comment);
+                if (l_stands_elsewhere) {
+                    m_pair_groups.showMoved(*l_speaker);
+                }
+            });
         }
         m_floodguard.start(m_settings.global_message_floodguard());
         f_action.log(log_type::IC, l_text);

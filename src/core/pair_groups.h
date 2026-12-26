@@ -76,6 +76,11 @@ class AKASHI_CORE_EXPORT PairGroups : public QObject
     // What the client is told that it can use.
     QStringList features() const;
 
+    // Where the player stands from now on, also for the next message of others.
+    void moveTo(ClientIdentity &f_player, const ao2::PairPlaceToServer &f_place) const;
+    // Tells the others in the group after somebody has moved.
+    void showMoved(const ClientIdentity &f_player) const;
+
     // Sends the group again, to a client that just asked for it.
     void show(ClientIdentity &f_player) const;
 

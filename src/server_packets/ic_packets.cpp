@@ -28,6 +28,7 @@ void IcPackets::registerIn(PacketRegistry &f_registry)
     f_registry.registerHandler({ao2::HEADER_MS, permission::user}, std::bind_front(&IcPackets::say, this), l_owner);
     f_registry.registerHandler({ao2::HEADER_MEX, permission::user}, std::bind_front(&IcPackets::keepExtras, this), l_owner);
     f_registry.registerHandler({ao2::HEADER_PG, permission::user}, std::bind_front(&IcPackets::askForPairGroups, this), l_owner);
+    f_registry.registerHandler({ao2::HEADER_PGP, permission::user}, std::bind_front(&IcPackets::moveInPairGroup, this), l_owner);
 }
 
 void IcPackets::say(const Packet &f_packet, ClientIdentity &f_identity) const
@@ -69,6 +70,13 @@ void IcPackets::askForPairGroups(const Packet &, ClientIdentity &f_identity) con
 {
     f_identity.person().wants_pair_groups = true;
     m_pair_groups.show(f_identity);
+}
+
+void IcPackets::moveInPairGroup(const Packet &f_packet, ClientIdentity &f_identity) const
+{
+    if (const auto l_place = ao2::PairPlaceToServer::read(f_packet)) {
+        m_pair_groups.moveTo(f_identity, *l_place);
+    }
 }
 
 } // namespace akashi::packets

@@ -477,6 +477,24 @@ void PairGroups::showAll(const Group &f_group) const
     }
 }
 
+void PairGroups::moveTo(ClientIdentity &f_player, const ao2::PairPlaceToServer &f_place) const
+{
+    const QString l_flipping = f_place.is_flipped ? QStringLiteral("1") : QStringLiteral("0");
+    if (!isOn() || !groupOf(f_player.id()) || (f_player.offset == f_place.offset && f_player.flipping == l_flipping)) {
+        return;
+    }
+    f_player.offset = f_place.offset;
+    f_player.flipping = l_flipping;
+    showMoved(f_player);
+}
+
+void PairGroups::showMoved(const ClientIdentity &f_player) const
+{
+    if (const Group *l_group = groupOf(f_player.id())) {
+        showAll(*l_group);
+    }
+}
+
 void PairGroups::show(ClientIdentity &f_player) const
 {
     if (!f_player.person().wants_pair_groups) {
@@ -484,7 +502,14 @@ void PairGroups::show(ClientIdentity &f_player) const
     }
     ao2::PairGroupToClient l_packet;
     if (const Group *l_group = groupOf(f_player.id())) {
-        l_packet = {.layout = layoutOf(*l_group), .admin = l_group->admin, .focus = l_group->focus, .name = l_group->name, .members = l_group->members, .invited = l_group->invited.keys()};
+        l_packet = {.layout = layoutOf(*l_group), .admin = l_group->admin, .focus = l_group->focus, .name = l_group->name, .members = {}};
+        const QList<int> l_all = l_group->members + l_group->invited.keys();
+        for (const int l_id : l_all) {
+            const ClientIdentity *l_member = m_players.identityById(l_id);
+            const bool l_is_invited = l_group->invited.contains(l_id);
+            const bool l_is_known = l_member && !l_is_invited;
+            l_packet.members.append({.player = l_id, .offset = l_is_known ? l_member->offset : QString(), .is_flipped = l_is_known && l_member->flipping == QLatin1String("1"), .is_invited = l_is_invited});
+        }
     }
     f_player.sendPacket(l_packet.write());
 }

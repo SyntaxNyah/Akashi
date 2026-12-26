@@ -212,6 +212,7 @@ class tst_IcChat : public QObject
     void onlyTheAdminChangesAGroup();
     void theAdminNamesTheGroup();
     void aGroupIsNamedBeforeTheInvitation();
+    void theOthersSeeWhereAMemberStands();
     void groupsCanHaveTheSameName();
     void aGroupIsShownWithTheMessage();
     void othersSeeAnOrdinaryPair();
@@ -784,6 +785,31 @@ void tst_IcChat::groupsCanHaveTheSameName()
     QVERIFY(l_rig.pair_groups.accept(l_rig.player(1)).is_done);
     const QString l_text = l_rig.pair_groups.describe(l_rig.player(1));
     QVERIFY2(l_text.contains("\"Defence\"") && l_text.contains("[2]") && !l_text.contains("[0]"), qPrintable(l_text));
+}
+
+void tst_IcChat::theOthersSeeWhereAMemberStands()
+{
+    Rig l_rig;
+    const auto l_place = [](const QString &f_offset, const QString &f_flip) {
+        return *ao2::PairPlaceToServer::read(akashi::Packet("PGP", {f_offset, f_flip}));
+    };
+    // Alone it tells nobody.
+    l_rig.pair_groups.moveTo(l_rig.player(1), l_place("20&-5", "1"));
+    QCOMPARE(l_rig.player(1).offset, QString());
+    l_rig.makeGroup();
+    l_rig.say(l_rig.line("one", 1), 1);
+    l_rig.got(2, "PG");
+    l_rig.pair_groups.moveTo(l_rig.player(1), l_place("20&-500", "1"));
+    QCOMPARE(l_rig.got(2, "PG"), QStringList("together|0|0||{\"uid\":0}|{\"flip\":true,\"uid\":1,\"x\":20,\"y\":-100}|{\"uid\":2}"));
+    l_rig.pair_groups.moveTo(l_rig.player(1), l_place("20&-100", "1"));
+    QVERIFY(l_rig.got(2, "PG").isEmpty());
+
+    // The next message shows them there.
+    l_rig.got(2, "PGS");
+    l_rig.say(l_rig.line("two"));
+    const QStringList l_scenes = l_rig.got(2, "PGS");
+    QVERIFY(l_scenes.last().contains("\"x\":20,\"y\":-100"));
+    QVERIFY(!ao2::PairPlaceToServer::read(akashi::Packet("PGP", {})));
 }
 
 void tst_IcChat::aGroupIsShownWithTheMessage()

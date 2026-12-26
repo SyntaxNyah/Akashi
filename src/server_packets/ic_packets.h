@@ -25,6 +25,7 @@ class AKASHI_CORE_EXPORT IcPackets
     void say(const Packet &f_packet, ClientIdentity &f_identity) const;
     void keepExtras(const Packet &f_packet, ClientIdentity &f_identity) const;
     void askForPairGroups(const Packet &f_packet, ClientIdentity &f_identity) const;
+    void moveInPairGroup(const Packet &f_packet, ClientIdentity &f_identity) const;
 
     IcChatActions &m_ic_chat_actions;
     const PairGroups &m_pair_groups;

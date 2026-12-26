@@ -81,6 +81,7 @@ inline constexpr char HEADER_RP[] = "RP";
 // next MS is said in.
 inline constexpr char HEADER_PGI[] = "PGI";
 inline constexpr char HEADER_PG[] = "PG";
+inline constexpr char HEADER_PGP[] = "PGP";
 inline constexpr char HEADER_PGS[] = "PGS";
 
 enum PlayerListUpdate
